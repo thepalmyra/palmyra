@@ -86,13 +86,37 @@ async function authorizeAdmin(request: NextRequest) {
   return { client, response: null };
 }
 
+function errorResponse(message: string, status: number) {
+  return NextResponse.json({ error: message }, { status });
+}
+
+function cleanOptionalText(value: unknown, maxLength: number) {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") return undefined;
+
+  const cleaned = value.trim();
+
+  if (cleaned.length > maxLength) return undefined;
+
+  return cleaned || null;
+}
+
+function isValidTrackingLink(value: string | null) {
+  if (!value) return true;
+
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 export async function GET(request: NextRequest) {
   try {
     const auth = await authorizeAdmin(request);
 
-    if (auth.response) {
-      return auth.response;
-    }
+    if (auth.response) return auth.response;
 
     const { data, error } = await auth.client!
       .from("orders")
@@ -116,6 +140,8 @@ export async function GET(request: NextRequest) {
           "state",
           "pincode",
           "country",
+          "tracking_id",
+          "tracking_link",
         ].join(", ")
       )
       .order("created_at", { ascending: false })
@@ -123,11 +149,7 @@ export async function GET(request: NextRequest) {
 
     if (error) {
       console.error("Admin order query failed:", error.message);
-
-      return NextResponse.json(
-        { error: "Unable to load orders." },
-        { status: 500 }
-      );
+      return errorResponse("Unable to load orders.", 500);
     }
 
     return NextResponse.json(
@@ -140,11 +162,7 @@ export async function GET(request: NextRequest) {
     );
   } catch (error) {
     console.error("Admin GET error:", error);
-
-    return NextResponse.json(
-      { error: "An unexpected error occurred." },
-      { status: 500 }
-    );
+    return errorResponse("An unexpected error occurred.", 500);
   }
 }
 
@@ -152,67 +170,108 @@ export async function PATCH(request: NextRequest) {
   try {
     const auth = await authorizeAdmin(request);
 
-    if (auth.response) {
-      return auth.response;
-    }
+    if (auth.response) return auth.response;
 
-    let body: { id?: unknown; status?: unknown };
+    let body: {
+      id?: unknown;
+      status?: unknown;
+      tracking_id?: unknown;
+      tracking_link?: unknown;
+    };
 
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json(
-        { error: "Invalid request body." },
-        { status: 400 }
-      );
+      return errorResponse("Invalid request body.", 400);
     }
 
-    const { id, status } = body;
+    const { id } = body;
 
     if (
       (typeof id !== "number" && typeof id !== "string") ||
-      !String(id).trim() ||
-      typeof status !== "string" ||
-      !allowedStatuses.includes(
-        status as (typeof allowedStatuses)[number]
-      )
+      !String(id).trim()
     ) {
-      return NextResponse.json(
-        { error: "Invalid order ID or fulfilment status." },
-        { status: 400 }
-      );
+      return errorResponse("Invalid order ID.", 400);
+    }
+
+    const hasStatus = body.status !== undefined;
+    const hasTrackingId = body.tracking_id !== undefined;
+    const hasTrackingLink = body.tracking_link !== undefined;
+
+    if (!hasStatus && !hasTrackingId && !hasTrackingLink) {
+      return errorResponse("No order changes were provided.", 400);
+    }
+
+    const updates: Record<string, string | null> = {};
+
+    if (hasStatus) {
+      if (
+        typeof body.status !== "string" ||
+        !allowedStatuses.includes(
+          body.status as (typeof allowedStatuses)[number]
+        )
+      ) {
+        return errorResponse("Invalid fulfilment status.", 400);
+      }
+
+      updates.status = body.status;
+    }
+
+    if (hasTrackingId) {
+      const trackingId = cleanOptionalText(body.tracking_id, 150);
+
+      if (trackingId === undefined) {
+        return errorResponse("Invalid tracking ID.", 400);
+      }
+
+      updates.tracking_id = trackingId;
+    }
+
+    if (hasTrackingLink) {
+      const trackingLink = cleanOptionalText(body.tracking_link, 2048);
+
+      if (trackingLink === undefined) {
+        return errorResponse("Invalid tracking link.", 400);
+      }
+
+      if (!isValidTrackingLink(trackingLink)) {
+        return errorResponse(
+          "Tracking link must be a valid HTTP or HTTPS URL.",
+          400
+        );
+      }
+
+      updates.tracking_link = trackingLink;
     }
 
     const { data, error } = await auth.client!
       .from("orders")
-      .update({ status })
+      .update(updates)
       .eq("id", id)
-      .select("id, order_number, status, payment_status")
+      .select(
+        [
+          "id",
+          "order_number",
+          "status",
+          "payment_status",
+          "tracking_id",
+          "tracking_link",
+        ].join(", ")
+      )
       .maybeSingle();
 
     if (error) {
       console.error("Admin order update failed:", error.message);
-
-      return NextResponse.json(
-        { error: "Unable to update the order." },
-        { status: 500 }
-      );
+      return errorResponse("Unable to update the order.", 500);
     }
 
     if (!data) {
-      return NextResponse.json(
-        { error: "Order not found." },
-        { status: 404 }
-      );
+      return errorResponse("Order not found.", 404);
     }
 
     return NextResponse.json({ order: data });
   } catch (error) {
     console.error("Admin PATCH error:", error);
-
-    return NextResponse.json(
-      { error: "An unexpected error occurred." },
-      { status: 500 }
-    );
+    return errorResponse("An unexpected error occurred.", 500);
   }
 }
