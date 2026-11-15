@@ -4,6 +4,7 @@
 import "./admin-polish.css";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
 
 const navigation = [
   {
@@ -13,7 +14,7 @@ const navigation = [
   },
   {
     label: "Orders",
-    href: "/admin",
+    href: "/admin/orders",
     icon: "orders",
   },
   {
@@ -32,6 +33,14 @@ const navigation = [
     icon: "analytics",
   },
 ];
+
+function isNavigationActive(pathname: string, href: string) {
+  if (href === "/admin") {
+    return pathname === "/admin";
+  }
+
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 function NavIcon({ name }: { name: string }) {
   const common = {
@@ -56,6 +65,7 @@ function NavIcon({ name }: { name: string }) {
           <rect x="14" y="14" width="7" height="7" rx="1.5" />
         </svg>
       );
+
     case "orders":
       return (
         <svg {...common}>
@@ -64,6 +74,7 @@ function NavIcon({ name }: { name: string }) {
           <path d="M8 11h8M8 15h8M8 19h4" />
         </svg>
       );
+
     case "products":
       return (
         <svg {...common}>
@@ -71,6 +82,7 @@ function NavIcon({ name }: { name: string }) {
           <path d="m3 12 9 5 9-5M3 16l9 5 9-5M12 13v8" />
         </svg>
       );
+
     case "videos":
       return (
         <svg {...common}>
@@ -78,6 +90,7 @@ function NavIcon({ name }: { name: string }) {
           <path d="m10 9 5 3-5 3V9Z" />
         </svg>
       );
+
     default:
       return (
         <svg {...common}>
@@ -120,7 +133,9 @@ function SidebarLink({
       >
         <NavIcon name={icon} />
       </span>
+
       <span>{label}</span>
+
       {active && (
         <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#D9B878]" />
       )}
@@ -131,11 +146,13 @@ function SidebarLink({
 export default function AdminLayout({
   children,
 }: Readonly<{
-  children: React.ReactNode;
+  children: ReactNode;
 }>) {
   const pathname = usePathname();
 
-  const isOverview = pathname === "/admin";
+  const currentPage = navigation.find((item) =>
+    isNavigationActive(pathname, item.href)
+  );
 
   return (
     <div className="min-h-screen bg-[#0B0C0F] text-zinc-100">
@@ -147,10 +164,12 @@ export default function AdminLayout({
           <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#D9B878]/30 bg-[#D9B878]/10 text-xl font-semibold tracking-tight text-[#E5C98F]">
             P
           </span>
+
           <span className="min-w-0">
             <span className="block text-lg font-semibold tracking-[0.19em] text-white">
               PALMYRA
             </span>
+
             <span className="mt-1 block text-[9px] font-medium tracking-[0.22em] text-zinc-500">
               COMMERCE ADMIN
             </span>
@@ -161,22 +180,15 @@ export default function AdminLayout({
           <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-600">
             Workspace
           </p>
-          <nav className="space-y-1.5" aria-label="Admin navigation">
-            {navigation.map((item) => {
-              const active =
-                item.href === "/admin"
-                  ? isOverview
-                  : pathname === item.href ||
-                    pathname.startsWith(`${item.href}/`);
 
-              return (
-                <SidebarLink
-                  key={item.label}
-                  {...item}
-                  active={active}
-                />
-              );
-            })}
+          <nav className="space-y-1.5" aria-label="Admin navigation">
+            {navigation.map((item) => (
+              <SidebarLink
+                key={item.label}
+                {...item}
+                active={isNavigationActive(pathname, item.href)}
+              />
+            ))}
           </nav>
         </div>
 
@@ -184,13 +196,16 @@ export default function AdminLayout({
           <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4">
             <div className="flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
+
               <span className="text-xs font-medium text-zinc-300">
                 Admin workspace
               </span>
             </div>
+
             <p className="mt-2 text-xs leading-5 text-zinc-500">
               Manage your store, orders and content from one place.
             </p>
+
             <Link
               href="/"
               className="mt-4 inline-flex items-center gap-2 text-xs font-medium text-[#D9B878] transition hover:text-[#F0D7A5]"
@@ -198,6 +213,7 @@ export default function AdminLayout({
               View storefront <span aria-hidden="true">↗</span>
             </Link>
           </div>
+
           <p className="mt-4 text-center text-[10px] tracking-wide text-zinc-700">
             PALMYRA ADMINISTRATION
           </p>
@@ -211,15 +227,12 @@ export default function AdminLayout({
               <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#D9B878]/25 bg-[#D9B878]/10 text-lg font-semibold text-[#E5C98F] lg:hidden">
                 P
               </span>
+
               <div>
                 <p className="text-sm font-semibold text-white">
-                  {navigation.find((item) =>
-                    item.href === "/admin"
-                      ? isOverview
-                      : pathname === item.href ||
-                        pathname.startsWith(`${item.href}/`)
-                  )?.label ?? "Administration"}
+                  {currentPage?.label ?? "Administration"}
                 </p>
+
                 <p className="mt-1 text-xs text-zinc-500">
                   Palmyra / Admin workspace
                 </p>
@@ -240,11 +253,7 @@ export default function AdminLayout({
             aria-label="Mobile admin navigation"
           >
             {navigation.map((item) => {
-              const active =
-                item.href === "/admin"
-                  ? isOverview
-                  : pathname === item.href ||
-                    pathname.startsWith(`${item.href}/`);
+              const active = isNavigationActive(pathname, item.href);
 
               return (
                 <Link
