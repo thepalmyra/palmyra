@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -22,14 +23,14 @@ type ProductDraft = {
   is_out_of_stock: boolean;
 };
 
-const money = (value: number | null | undefined) =>
+const money = (value: number) =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 0,
-  }).format(Number(value ?? 0));
+  }).format(value);
 
-function discountPercent(mrp: number, price: number) {
+function getDiscount(mrp: number, price: number) {
   if (!mrp || mrp <= 0 || price < 0 || price > mrp) return 0;
   return Math.round(((mrp - price) / mrp) * 100);
 }
@@ -69,7 +70,6 @@ export default function AdminProductsPage() {
       }
 
       const response = await fetch("/api/admin/products", {
-        method: "GET",
         headers: {
           Authorization: `Bearer ${session.access_token}`,
         },
@@ -99,22 +99,22 @@ export default function AdminProductsPage() {
       }
 
       if (!Array.isArray(result.products)) {
-        throw new Error("The products API returned an unexpected response.");
+        throw new Error("Unexpected products API response.");
       }
 
       const received: Product[] = result.products.map(
-        (product: Record<string, unknown>) => ({
-          id: String(product.id ?? ""),
-          name: String(product.name ?? "Unnamed product"),
-          price: Number(product.price ?? 0),
+        (item: Record<string, unknown>) => ({
+          id: String(item.id ?? ""),
+          name: String(item.name ?? "Unnamed product"),
+          price: Number(item.price ?? 0),
           original_price:
-            product.original_price == null
+            item.original_price == null
               ? null
-              : Number(product.original_price),
-          image: String(product.image ?? ""),
-          category: String(product.category ?? "Uncategorised"),
-          is_on_sale: product.is_on_sale === true,
-          is_out_of_stock: product.is_out_of_stock === true,
+              : Number(item.original_price),
+          image: String(item.image ?? ""),
+          category: String(item.category ?? "Uncategorised"),
+          is_on_sale: item.is_on_sale === true,
+          is_out_of_stock: item.is_out_of_stock === true,
         })
       );
 
@@ -187,24 +187,37 @@ export default function AdminProductsPage() {
     });
   }, [products, search, categoryFilter]);
 
-  const totalProducts = products.length;
-  const saleProducts = products.filter(
-    (product) => product.is_on_sale && !product.is_out_of_stock
-  ).length;
-  const outOfStockProducts = products.filter(
-    (product) => product.is_out_of_stock
-  ).length;
   const changedProducts = products.filter((product) => {
     const draft = drafts[product.id];
+    if (!draft) return false;
 
     return (
-      draft &&
-      (draft.price !== String(product.price) ||
-        draft.original_price !== String(product.original_price ?? "") ||
-        draft.is_on_sale !== product.is_on_sale ||
-        draft.is_out_of_stock !== product.is_out_of_stock)
+      draft.price !== String(product.price) ||
+      draft.original_price !== String(product.original_price ?? "") ||
+      draft.is_on_sale !== product.is_on_sale ||
+      draft.is_out_of_stock !== product.is_out_of_stock
     );
   }).length;
+
+  const saleCount = products.filter(
+    (product) => product.is_on_sale && !product.is_out_of_stock
+  ).length;
+
+  const outOfStockCount = products.filter(
+    (product) => product.is_out_of_stock
+  ).length;
+
+  const hasChanges = (product: Product) => {
+    const draft = drafts[product.id];
+    if (!draft) return false;
+
+    return (
+      draft.price !== String(product.price) ||
+      draft.original_price !== String(product.original_price ?? "") ||
+      draft.is_on_sale !== product.is_on_sale ||
+      draft.is_out_of_stock !== product.is_out_of_stock
+    );
+  };
 
   const updateDraft = (
     id: string,
@@ -218,26 +231,12 @@ export default function AdminProductsPage() {
       },
     }));
 
-    setNotice("");
     setError("");
-  };
-
-  const hasChanges = (product: Product) => {
-    const draft = drafts[product.id];
-
-    if (!draft) return false;
-
-    return (
-      draft.price !== String(product.price) ||
-      draft.original_price !== String(product.original_price ?? "") ||
-      draft.is_on_sale !== product.is_on_sale ||
-      draft.is_out_of_stock !== product.is_out_of_stock
-    );
+    setNotice("");
   };
 
   const saveProduct = async (product: Product) => {
     const draft = drafts[product.id];
-
     if (!draft) return;
 
     const priceText = draft.price.trim();
@@ -246,7 +245,7 @@ export default function AdminProductsPage() {
     const original_price = Number(mrpText);
 
     if (
-      priceText === "" ||
+      !priceText ||
       !Number.isSafeInteger(price) ||
       price <= 0
     ) {
@@ -256,7 +255,7 @@ export default function AdminProductsPage() {
     }
 
     if (
-      mrpText === "" ||
+      !mrpText ||
       !Number.isSafeInteger(original_price) ||
       original_price <= 0
     ) {
@@ -267,7 +266,7 @@ export default function AdminProductsPage() {
 
     if (price > original_price) {
       setError(
-        `Selling price for ${product.name} cannot be greater than its MRP.`
+        `Selling price for ${product.name} cannot be higher than its MRP.`
       );
       setNotice("");
       return;
@@ -355,10 +354,10 @@ export default function AdminProductsPage() {
         },
       }));
 
-      setNotice(`${product.name} has been updated successfully.`);
+      setNotice(`${product.name} saved successfully.`);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to save product changes."
+        err instanceof Error ? err.message : "Unable to save product."
       );
     } finally {
       setSavingId(null);
@@ -369,20 +368,20 @@ export default function AdminProductsPage() {
     return (
       <main className="products-page">
         <section className="access-card">
-          <div className="access-mark">P</div>
-          <p className="eyebrow">PALMYRA COMMERCE</p>
+          <div className="access-icon">P</div>
+          <p className="eyebrow">PALMYRA ADMIN</p>
           <h1>
             {signedOut ? "Sign-in required" : "Administrator access only"}
           </h1>
-          <p className="access-copy">
+          <p className="muted">
             {signedOut
-              ? "Sign in with your administrator account to manage product pricing."
-              : "Your signed-in account is not authorized to manage products."}
+              ? "Sign in with your administrator account to manage products."
+              : "Your account is not authorized to manage products."}
           </p>
           <Link href="/login?next=/admin/products" className="primary-button">
-            Go to sign in <span>→</span>
+            Sign in
           </Link>
-          <Link href="/admin" className="quiet-link">
+          <Link href="/admin" className="back-link">
             Return to Admin
           </Link>
         </section>
@@ -396,157 +395,114 @@ export default function AdminProductsPage() {
       <div className="page-inner">
         <header className="page-header">
           <div>
-            <div className="breadcrumb">
-              <span>COMMERCE</span>
-              <span className="breadcrumb-divider">/</span>
-              <span>PRODUCTS</span>
-            </div>
-            <h1>Product management</h1>
-            <p className="page-description">
-              Manage product pricing, offers and availability from one place.
+            <div className="breadcrumb">ADMIN <span>/</span> PRODUCTS</div>
+            <h1>Products</h1>
+            <p className="subtitle">
+              Update product prices and availability.
             </p>
           </div>
 
           <div className="header-actions">
             <Link href="/" className="secondary-button">
-              <span>↗</span> View store
+              View Store ↗
             </Link>
             <button
               type="button"
-              className="primary-button refresh-button"
+              className="refresh-button"
               onClick={() => void loadProducts()}
               disabled={loading}
             >
-              <span className={loading ? "refresh-icon spinning" : "refresh-icon"}>
-                ↻
-              </span>
-              {loading ? "Refreshing" : "Refresh"}
+              {loading ? "Loading..." : "↻ Refresh"}
             </button>
           </div>
         </header>
 
-        <section className="overview-grid">
-          <article className="overview-card">
-            <div className="overview-top">
-              <span className="overview-label">TOTAL PRODUCTS</span>
-              <span className="overview-icon">◇</span>
-            </div>
-            <strong className="overview-value">
-              {loading ? "—" : totalProducts.toString().padStart(2, "0")}
+        <section className="summary-grid">
+          <div className="summary-card">
+            <span>Total products</span>
+            <strong>{loading ? "—" : products.length}</strong>
+          </div>
+          <div className="summary-card">
+            <span>On Sale</span>
+            <strong>{loading ? "—" : saleCount}</strong>
+          </div>
+          <div className="summary-card">
+            <span>Out of Stock</span>
+            <strong>{loading ? "—" : outOfStockCount}</strong>
+          </div>
+          <div className="summary-card">
+            <span>Unsaved changes</span>
+            <strong className={changedProducts > 0 ? "blue-text" : ""}>
+              {loading ? "—" : changedProducts}
             </strong>
-            <span className="overview-foot">Products in your catalogue</span>
-          </article>
-
-          <article className="overview-card">
-            <div className="overview-top">
-              <span className="overview-label">ON SALE</span>
-              <span className="overview-icon gold">%</span>
-            </div>
-            <strong className="overview-value">
-              {loading ? "—" : saleProducts.toString().padStart(2, "0")}
-            </strong>
-            <span className="overview-foot">Products with sale enabled</span>
-          </article>
-
-          <article className="overview-card">
-            <div className="overview-top">
-              <span className="overview-label">OUT OF STOCK</span>
-              <span className="overview-icon muted">○</span>
-            </div>
-            <strong className="overview-value">
-              {loading ? "—" : outOfStockProducts.toString().padStart(2, "0")}
-            </strong>
-            <span className="overview-foot">Unavailable for checkout</span>
-          </article>
-
-          <article className="overview-card">
-            <div className="overview-top">
-              <span className="overview-label">UNSAVED CHANGES</span>
-              <span className="overview-icon gold">✎</span>
-            </div>
-            <strong className="overview-value">
-              {loading ? "—" : changedProducts.toString().padStart(2, "0")}
-            </strong>
-            <span className="overview-foot">Products waiting to be saved</span>
-          </article>
+          </div>
         </section>
 
-        <section className="management-panel">
-          <div className="panel-heading">
+        <section className="catalogue">
+          <div className="catalogue-heading">
             <div>
-              <p className="eyebrow">YOUR CATALOGUE</p>
-              <h2>Products</h2>
-              <p className="panel-description">
-                Edit MRP and selling price. Discounts are calculated automatically.
-              </p>
+              <h2>Manage catalogue</h2>
+              <p>Change MRP, selling price and product availability.</p>
             </div>
-            <span className="catalogue-count">
-              {filteredProducts.length}{" "}
-              {filteredProducts.length === 1 ? "PRODUCT" : "PRODUCTS"}
+            <span className="product-count">
+              {filteredProducts.length} products
             </span>
           </div>
 
-          <div className="toolbar">
-            <label className="search-box">
-              <span className="search-icon">⌕</span>
-              <input
-                type="search"
-                placeholder="Search products or category..."
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </label>
+          <div className="filters">
+            <input
+              type="search"
+              className="search-input"
+              placeholder="Search products..."
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
 
-            <label className="filter-box">
-              <span>Category</span>
-              <select
-                value={categoryFilter}
-                onChange={(event) => setCategoryFilter(event.target.value)}
-              >
-                <option value="all">All categories</option>
-                {categories.map((category) => (
-                  <option value={category} key={category}>
-                    {category}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <select
+              className="category-select"
+              value={categoryFilter}
+              onChange={(event) => setCategoryFilter(event.target.value)}
+              aria-label="Filter by category"
+            >
+              <option value="all">All categories</option>
+              {categories.map((category) => (
+                <option value={category} key={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
           </div>
 
           {error && (
-            <div className="feedback error-feedback" role="alert">
-              <span>!</span>
+            <div className="feedback error" role="alert">
               {error}
             </div>
           )}
 
           {notice && (
-            <div className="feedback success-feedback" role="status">
-              <span>✓</span>
-              {notice}
+            <div className="feedback success" role="status">
+              ✓ {notice}
             </div>
           )}
 
           {loading ? (
-            <div className="loading-state">
+            <div className="empty-state">
               <div className="loader" />
-              <strong>Loading your catalogue</strong>
-              <span>Connecting securely to your product database...</span>
+              <strong>Loading products...</strong>
+              <span>Please wait while your catalogue loads.</span>
             </div>
           ) : products.length === 0 ? (
             <div className="empty-state">
-              <span className="empty-symbol">◇</span>
-              <h3>No products found</h3>
-              <p>Your products will appear here once they are available.</p>
+              <strong>No products found</strong>
+              <span>Your catalogue is currently empty.</span>
             </div>
           ) : filteredProducts.length === 0 ? (
             <div className="empty-state">
-              <span className="empty-symbol">⌕</span>
-              <h3>No matching products</h3>
-              <p>Try another search term or category.</p>
+              <strong>No matching products</strong>
+              <span>Try another search or category.</span>
               <button
                 type="button"
-                className="text-button"
+                className="clear-button"
                 onClick={() => {
                   setSearch("");
                   setCategoryFilter("all");
@@ -563,121 +519,123 @@ export default function AdminProductsPage() {
 
                 const changed = hasChanges(product);
                 const saving = savingId === product.id;
-                const currentPrice = Number(draft.price);
-                const currentMrp = Number(draft.original_price);
-                const discount =
-                  Number.isFinite(currentPrice) &&
-                  Number.isFinite(currentMrp)
-                    ? discountPercent(currentMrp, currentPrice)
-                    : 0;
+                const price = Number(draft.price);
+                const mrp = Number(draft.original_price);
+                const validPrices =
+                  Number.isSafeInteger(price) &&
+                  Number.isSafeInteger(mrp) &&
+                  price > 0 &&
+                  mrp > 0 &&
+                  price <= mrp;
+
+                const discount = validPrices
+                  ? getDiscount(mrp, price)
+                  : 0;
 
                 return (
-                  <article className="product-row" key={product.id}>
-                    <div className="product-main">
+                  <article className="product-card" key={product.id}>
+                    <div className="product-top">
                       <div className="product-image">
                         {product.image ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={product.image} alt={product.name} />
                         ) : (
-                          <span>PALMYRA</span>
+                          <span>P</span>
                         )}
                       </div>
 
-                      <div className="product-identity">
-                        <span className="product-category">
-                          {product.category || "GENERAL"}
+                      <div className="product-info">
+                        <span className="category-label">
+                          {product.category}
                         </span>
                         <h3>{product.name}</h3>
-                        <span className="product-reference">
-                          ID: {product.id}
-                        </span>
+                        <span className="product-id">ID: {product.id}</span>
 
-                        <div className="product-badges">
+                        <div className="badges">
                           {draft.is_out_of_stock ? (
-                            <span className="status-badge unavailable">
+                            <span className="badge unavailable">
                               Out of Stock
                             </span>
                           ) : draft.is_on_sale ? (
-                            <span className="status-badge on-sale">
+                            <span className="badge sale">
                               On Sale
                             </span>
                           ) : null}
 
-                          {discount > 0 && (
-                            <span className="discount-badge">
-                              {discount}% OFF
-                            </span>
-                          )}
                           {changed && (
-                            <span className="unsaved-badge">Unsaved</span>
+                            <span className="badge pending">Unsaved</span>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    <div className="pricing-editor">
-                      <label className="price-field">
-                        <span className="field-heading">
-                          MRP <span className="field-hint">Maximum retail price</span>
-                        </span>
-                        <span className="price-input-wrap">
-                          <span className="rupee">₹</span>
-                          <input
-                            type="number"
-                            min="1"
-                            step="1"
-                            inputMode="numeric"
-                            value={draft.original_price}
-                            onChange={(event) =>
-                              updateDraft(product.id, {
-                                original_price: event.target.value,
-                              })
-                            }
-                            aria-label={`MRP for ${product.name}`}
-                            placeholder="Enter MRP"
-                          />
-                        </span>
-                      </label>
+                    <div className="price-section">
+                      <div className="section-label">PRODUCT PRICING</div>
 
-                      <label className="price-field selling-field">
-                        <span className="field-heading">
-                          Selling price <span className="field-hint">Customer price</span>
-                        </span>
-                        <span className="price-input-wrap selling-input-wrap">
-                          <span className="rupee">₹</span>
-                          <input
-                            type="number"
-                            min="1"
-                            step="1"
-                            inputMode="numeric"
-                            value={draft.price}
-                            onChange={(event) =>
-                              updateDraft(product.id, {
-                                price: event.target.value,
-                              })
-                            }
-                            aria-label={`Selling price for ${product.name}`}
-                            placeholder="Enter selling price"
-                          />
-                        </span>
-                      </label>
+                      <div className="price-grid">
+                        <label className="price-field">
+                          <span>MRP</span>
+                          <div className="input-wrap">
+                            <span>₹</span>
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              inputMode="numeric"
+                              value={draft.original_price}
+                              onChange={(event) =>
+                                updateDraft(product.id, {
+                                  original_price: event.target.value,
+                                })
+                              }
+                              placeholder="Enter MRP"
+                              aria-label={`MRP for ${product.name}`}
+                            />
+                          </div>
+                        </label>
 
-                      <div className="discount-preview">
+                        <label className="price-field">
+                          <span>Selling Price</span>
+                          <div className="input-wrap selling-input">
+                            <span>₹</span>
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              inputMode="numeric"
+                              value={draft.price}
+                              onChange={(event) =>
+                                updateDraft(product.id, {
+                                  price: event.target.value,
+                                })
+                              }
+                              placeholder="Enter price"
+                              aria-label={`Selling price for ${product.name}`}
+                            />
+                          </div>
+                        </label>
+                      </div>
+
+                      <div className="discount-line">
                         <span>Discount</span>
-                        <strong>{discount}%</strong>
-                        <small>
-                          {discount > 0
-                            ? `${money(currentMrp - currentPrice)} saved`
+                        <strong>
+                          {validPrices ? `${discount}% OFF` : "Check prices"}
+                        </strong>
+                        <span className="saving-text">
+                          {validPrices && discount > 0
+                            ? `Customer saves ${money(mrp - price)}`
                             : "No discount"}
-                        </small>
+                        </span>
                       </div>
                     </div>
 
-                    <div className="product-controls">
-                      <label className="control-item">
+                    <div className="settings-section">
+                      <div className="section-label">PRODUCT SETTINGS</div>
+
+                      <label className="setting-row">
                         <span>
                           <strong>Sale label</strong>
-                          <small>Show On Sale</small>
+                          <small>Show the On Sale label</small>
                         </span>
                         <input
                           type="checkbox"
@@ -690,10 +648,10 @@ export default function AdminProductsPage() {
                         />
                       </label>
 
-                      <label className="control-item">
+                      <label className="setting-row">
                         <span>
-                          <strong>Availability</strong>
-                          <small>Out of Stock</small>
+                          <strong>Out of Stock</strong>
+                          <small>Prevent customers from buying</small>
                         </span>
                         <input
                           type="checkbox"
@@ -707,11 +665,11 @@ export default function AdminProductsPage() {
                       </label>
                     </div>
 
-                    <div className="product-save">
-                      <span className={changed ? "save-state pending" : "save-state"}>
-                        <span className="save-dot" />
-                        {changed ? "Changes pending" : "Saved"}
-                      </span>
+                    <div className="save-area">
+                      <div className={changed ? "save-status changed" : "save-status"}>
+                        <span className="status-dot" />
+                        {changed ? "Unsaved changes" : "All changes saved"}
+                      </div>
 
                       <button
                         type="button"
@@ -719,16 +677,7 @@ export default function AdminProductsPage() {
                         disabled={saving || !changed}
                         onClick={() => void saveProduct(product)}
                       >
-                        {saving ? (
-                          <>
-                            <span className="button-spinner" />
-                            Saving
-                          </>
-                        ) : (
-                          <>
-                            Save changes <span>→</span>
-                          </>
-                        )}
+                        {saving ? "Saving..." : "Save Changes"}
                       </button>
                     </div>
                   </article>
@@ -738,9 +687,8 @@ export default function AdminProductsPage() {
           )}
         </section>
 
-        <footer className="page-footer">
-          <span>PALMYRA COMMERCE</span>
-          <span>Product management</span>
+        <footer className="footer">
+          PALMYRA ADMIN <span>PRODUCT MANAGEMENT</span>
         </footer>
       </div>
 
@@ -751,313 +699,193 @@ export default function AdminProductsPage() {
 
 const styles = `
   .products-page {
-    min-height: 100%;
     width: 100%;
-    color: #f3f0e9;
+    min-height: 100%;
+    color: #f1f4f8;
     font-family: inherit;
   }
 
   .page-inner {
     width: 100%;
-    max-width: 1500px;
+    max-width: 1250px;
     margin: 0 auto;
   }
 
   .page-header {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 24px;
-    margin-bottom: 30px;
+    gap: 18px;
+    margin-bottom: 22px;
   }
 
   .breadcrumb {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    margin-bottom: 13px;
-    color: #c7ad77;
+    margin-bottom: 9px;
+    color: #8e9bad;
     font-size: 10px;
     font-weight: 800;
-    letter-spacing: 1.8px;
+    letter-spacing: 1.5px;
   }
 
-  .breadcrumb-divider {
-    color: #57534a;
+  .breadcrumb span {
+    padding: 0 5px;
+    color: #566273;
   }
 
   .page-header h1 {
     margin: 0;
-    color: #f5f1e8;
-    font-size: clamp(28px, 3.2vw, 38px);
-    font-weight: 700;
-    letter-spacing: -1.5px;
+    font-size: clamp(27px, 4vw, 35px);
+    font-weight: 750;
+    letter-spacing: -1px;
   }
 
-  .page-description {
-    margin: 9px 0 0;
-    color: #918d83;
+  .subtitle {
+    margin: 7px 0 0;
+    color: #9aa5b4;
     font-size: 13px;
-    line-height: 1.7;
   }
 
   .header-actions {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    gap: 9px;
   }
 
-  .primary-button,
-  .secondary-button {
+  .secondary-button,
+  .refresh-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 9px;
     min-height: 42px;
-    padding: 0 16px;
+    padding: 0 14px;
+    border: 1px solid #384456;
     border-radius: 9px;
+    background: #1b2430;
+    color: #e7edf5;
+    font: inherit;
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 650;
     text-decoration: none;
     cursor: pointer;
-    transition: 160ms ease;
   }
 
-  .primary-button {
-    border: 1px solid #d5b879;
-    background: #d5b879;
-    color: #17150f;
+  .refresh-button {
+    border-color: #3478e5;
+    background: #2563c7;
+    color: white;
   }
 
-  .primary-button:hover {
-    border-color: #e7ce99;
-    background: #e7ce99;
-  }
-
-  .primary-button:disabled {
-    opacity: 0.6;
+  .refresh-button:disabled {
+    opacity: .6;
     cursor: wait;
   }
 
-  .secondary-button {
-    border: 1px solid #39372f;
-    background: #171714;
-    color: #e7e1d5;
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
   }
 
-  .secondary-button:hover {
-    border-color: #8e7951;
-    background: #201e18;
+  .summary-card {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    padding: 17px;
+    border: 1px solid #303b4a;
+    border-radius: 12px;
+    background: #19212c;
   }
 
-  .refresh-icon {
-    display: inline-block;
-    font-size: 18px;
+  .summary-card span {
+    color: #a3afbd;
+    font-size: 11px;
+  }
+
+  .summary-card strong {
+    color: #f4f7fb;
+    font-size: 27px;
     line-height: 1;
   }
 
-  .spinning {
-    animation: spin 1s linear infinite;
+  .summary-card strong.blue-text {
+    color: #65a4ff;
   }
 
-  @keyframes spin {
-    to { transform: rotate(360deg); }
-  }
-
-  .overview-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 13px;
-    margin-bottom: 26px;
-  }
-
-  .overview-card {
-    min-width: 0;
-    padding: 18px 19px;
-    border: 1px solid #302e27;
+  .catalogue {
+    overflow: hidden;
+    border: 1px solid #303b4a;
     border-radius: 13px;
-    background: linear-gradient(145deg, #1a1915, #141411);
+    background: #171f29;
   }
 
-  .overview-top {
+  .catalogue-heading {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 12px;
+    padding: 20px;
+    border-bottom: 1px solid #303b4a;
   }
 
-  .overview-label {
-    color: #969184;
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 1.35px;
-  }
-
-  .overview-icon {
-    display: grid;
-    width: 28px;
-    height: 28px;
-    place-items: center;
-    border: 1px solid #484237;
-    border-radius: 8px;
-    color: #ded6c4;
-    font-size: 17px;
-  }
-
-  .overview-icon.gold {
-    border-color: #665535;
-    background: #2a2418;
-    color: #dfc185;
-  }
-
-  .overview-icon.muted {
-    color: #a7a193;
-  }
-
-  .overview-value {
-    display: block;
-    margin-top: 15px;
-    color: #f5f0e5;
-    font-size: 30px;
+  .catalogue-heading h2 {
+    margin: 0;
+    font-size: 18px;
     font-weight: 700;
-    letter-spacing: -1px;
-    font-variant-numeric: tabular-nums;
   }
 
-  .overview-foot {
-    display: block;
-    margin-top: 5px;
-    color: #858176;
+  .catalogue-heading p {
+    margin: 6px 0 0;
+    color: #9aa5b4;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .product-count {
+    flex-shrink: 0;
+    color: #aab7c7;
     font-size: 11px;
   }
 
-  .management-panel {
-    overflow: hidden;
-    border: 1px solid #302e27;
-    border-radius: 15px;
-    background: #151512;
+  .filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 210px;
+    gap: 10px;
+    padding: 15px 20px;
+    border-bottom: 1px solid #303b4a;
   }
 
-  .panel-heading {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 15px;
-    padding: 23px 24px 20px;
-    border-bottom: 1px solid #302e27;
-  }
-
-  .eyebrow {
-    margin: 0 0 8px;
-    color: #c7ad77;
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 1.8px;
-  }
-
-  .panel-heading h2 {
-    margin: 0;
-    color: #f2eee5;
-    font-size: 21px;
-    font-weight: 700;
-    letter-spacing: -0.5px;
-  }
-
-  .panel-description {
-    margin: 7px 0 0;
-    color: #918d83;
-    font-size: 12px;
-    line-height: 1.6;
-  }
-
-  .catalogue-count {
-    padding: 7px 10px;
-    border: 1px solid #39362c;
-    border-radius: 7px;
-    color: #c5b991;
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 1px;
-  }
-
-  .toolbar {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 17px 24px;
-    border-bottom: 1px solid #302e27;
-  }
-
-  .search-box {
-    display: flex;
-    align-items: center;
-    flex: 1;
-    min-width: 180px;
-    height: 42px;
-    padding: 0 12px;
-    border: 1px solid #38362f;
-    border-radius: 8px;
-    background: #10100e;
-  }
-
-  .search-icon {
-    margin-right: 9px;
-    color: #b9a06d;
-    font-size: 21px;
-  }
-
-  .search-box input {
+  .search-input,
+  .category-select {
     width: 100%;
     min-width: 0;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    color: #f2eee5;
-    font: inherit;
-    font-size: 12px;
-  }
-
-  .search-box input::placeholder {
-    color: #706d64;
-  }
-
-  .filter-box {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 42px;
+    height: 43px;
     padding: 0 12px;
-    border: 1px solid #38362f;
+    border: 1px solid #3b4859;
     border-radius: 8px;
-    background: #10100e;
-  }
-
-  .filter-box span {
-    color: #8d897e;
-    font-size: 11px;
-  }
-
-  .filter-box select {
-    max-width: 180px;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    color: #e8e1d4;
+    outline: none;
+    background: #111923;
+    color: #f1f4f8;
     font: inherit;
-    font-size: 12px;
+    font-size: 13px;
   }
 
-  .filter-box option {
-    background: #171714;
+  .search-input::placeholder {
+    color: #788697;
+  }
+
+  .search-input:focus,
+  .category-select:focus {
+    border-color: #4389ee;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, .15);
+  }
+
+  .category-select option {
+    background: #171f29;
   }
 
   .feedback {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    margin: 16px 24px 0;
+    margin: 14px 20px 0;
     padding: 12px 14px;
     border: 1px solid;
     border-radius: 8px;
@@ -1066,44 +894,40 @@ const styles = `
     overflow-wrap: anywhere;
   }
 
-  .feedback > span {
-    font-weight: 900;
+  .feedback.error {
+    border-color: #854747;
+    background: #2b1c20;
+    color: #ffb8b8;
   }
 
-  .error-feedback {
-    border-color: #70413d;
-    background: #251816;
-    color: #f0b4aa;
-  }
-
-  .success-feedback {
-    border-color: #4b6247;
-    background: #172019;
-    color: #b9d5ad;
+  .feedback.success {
+    border-color: #37634d;
+    background: #172a23;
+    color: #a9e4c1;
   }
 
   .product-list {
-    padding: 0 24px;
-  }
-
-  .product-row {
     display: grid;
-    grid-template-columns: minmax(210px, 1.15fr) minmax(300px, 1.5fr) minmax(160px, 0.8fr) 150px;
-    align-items: center;
-    gap: 20px;
-    padding: 22px 0;
-    border-bottom: 1px solid #302e27;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+    padding: 16px;
   }
 
-  .product-row:last-child {
-    border-bottom: 0;
+  .product-card {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid #354253;
+    border-radius: 11px;
+    background: #1c2632;
   }
 
-  .product-main {
+  .product-top {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 13px;
     min-width: 0;
+    padding-bottom: 15px;
+    border-bottom: 1px solid #354253;
   }
 
   .product-image {
@@ -1113,13 +937,12 @@ const styles = `
     height: 82px;
     place-items: center;
     overflow: hidden;
-    border: 1px solid #39362e;
+    border: 1px solid #3b4859;
     border-radius: 9px;
-    background: #201f1a;
-    color: #b9a777;
-    font-size: 8px;
+    background: #121b26;
+    color: #8fbaff;
+    font-size: 22px;
     font-weight: 800;
-    letter-spacing: 1px;
   }
 
   .product-image img {
@@ -1128,533 +951,496 @@ const styles = `
     object-fit: contain;
   }
 
-  .product-identity {
+  .product-info {
     min-width: 0;
   }
 
-  .product-category {
-    color: #c5aa70;
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 1.2px;
+  .category-label {
+    color: #76aaff;
+    font-size: 10px;
+    font-weight: 750;
+    letter-spacing: .8px;
     text-transform: uppercase;
   }
 
-  .product-identity h3 {
-    margin: 6px 0;
-    color: #f1ede4;
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 1.45;
+  .product-info h3 {
+    margin: 5px 0;
+    color: #f3f6fa;
+    font-size: 15px;
+    line-height: 1.4;
     overflow-wrap: anywhere;
   }
 
-  .product-reference {
-    display: block;
-    color: #77746a;
+  .product-id {
+    color: #8390a0;
     font-size: 9px;
     overflow-wrap: anywhere;
   }
 
-  .product-badges {
+  .badges {
     display: flex;
     flex-wrap: wrap;
     gap: 5px;
-    margin-top: 9px;
+    margin-top: 8px;
   }
 
-  .status-badge,
-  .discount-badge,
-  .unsaved-badge {
+  .badge {
     display: inline-flex;
     align-items: center;
-    min-height: 20px;
-    padding: 0 7px;
+    min-height: 21px;
+    padding: 2px 7px;
+    border: 1px solid;
     border-radius: 5px;
     font-size: 9px;
+    font-weight: 750;
+  }
+
+  .badge.sale {
+    border-color: #315d92;
+    background: #1b3452;
+    color: #a8ceff;
+  }
+
+  .badge.unavailable {
+    border-color: #82504e;
+    background: #392321;
+    color: #ffb7b0;
+  }
+
+  .badge.pending {
+    border-color: #49658a;
+    background: #24364d;
+    color: #b5d1f8;
+  }
+
+  .price-section,
+  .settings-section {
+    padding: 15px 0;
+    border-bottom: 1px solid #354253;
+  }
+
+  .section-label {
+    margin-bottom: 12px;
+    color: #9aa8b9;
+    font-size: 9px;
     font-weight: 800;
+    letter-spacing: 1.2px;
   }
 
-  .status-badge.on-sale {
-    border: 1px solid #665638;
-    background: #2a2418;
-    color: #e2c98f;
-  }
-
-  .status-badge.unavailable {
-    border: 1px solid #70413d;
-    background: #281b18;
-    color: #e8aaa0;
-  }
-
-  .discount-badge {
-    border: 1px solid #455b43;
-    background: #1b251a;
-    color: #b7d5a8;
-  }
-
-  .unsaved-badge {
-    border: 1px solid #665638;
-    background: #2a2418;
-    color: #e2c98f;
-  }
-
-  .pricing-editor {
+  .price-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr 82px;
-    align-items: end;
-    gap: 9px;
-    min-width: 0;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
   }
 
   .price-field {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
     min-width: 0;
   }
 
-  .field-heading {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    color: #d8d2c6;
-    font-size: 11px;
-    font-weight: 700;
+  .price-field > span {
+    color: #dce4ed;
+    font-size: 12px;
+    font-weight: 650;
   }
 
-  .field-hint {
-    color: #77746a;
-    font-size: 9px;
-    font-weight: 400;
-  }
-
-  .price-input-wrap {
+  .input-wrap {
     display: flex;
     align-items: center;
-    height: 39px;
+    height: 49px;
     min-width: 0;
-    padding: 0 9px;
-    border: 1px solid #454137;
-    border-radius: 7px;
-    background: #10100e;
-    transition: border-color 150ms ease;
+    padding: 0 11px;
+    border: 1px solid #48576a;
+    border-radius: 8px;
+    background: #111923;
   }
 
-  .price-input-wrap:focus-within {
-    border-color: #c6a76c;
-    box-shadow: 0 0 0 2px rgba(198, 167, 108, 0.1);
+  .input-wrap:focus-within {
+    border-color: #4389ee;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, .15);
   }
 
-  .selling-input-wrap {
-    border-color: #655638;
-    background: #1c1a14;
+  .input-wrap > span {
+    margin-right: 7px;
+    color: #aab8c8;
+    font-size: 14px;
   }
 
-  .rupee {
-    margin-right: 5px;
-    color: #b6a47e;
-    font-size: 12px;
-  }
-
-  .price-input-wrap input {
+  .input-wrap input {
     width: 100%;
     min-width: 0;
+    height: 100%;
     padding: 0;
     border: 0;
-    outline: 0;
+    outline: none;
     background: transparent;
-    color: #f2eee5;
+    color: #f5f8fc;
     font: inherit;
-    font-size: 13px;
+    font-size: 17px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
 
-  .price-input-wrap input::-webkit-inner-spin-button,
-  .price-input-wrap input::-webkit-outer-spin-button {
+  .input-wrap input::-webkit-inner-spin-button,
+  .input-wrap input::-webkit-outer-spin-button {
     margin: 0;
     appearance: none;
   }
 
-  .price-input-wrap input[type="number"] {
+  .input-wrap input[type="number"] {
     appearance: textfield;
   }
 
-  .discount-preview {
+  .selling-input {
+    border-color: #3977c9;
+    background: #14243a;
+  }
+
+  .discount-line {
     display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding-bottom: 2px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin-top: 12px;
+    color: #a7b4c3;
+    font-size: 11px;
   }
 
-  .discount-preview > span {
-    color: #858176;
-    font-size: 9px;
+  .discount-line strong {
+    color: #82b5ff;
+    font-size: 13px;
   }
 
-  .discount-preview strong {
-    color: #c8b17d;
-    font-size: 18px;
-    font-variant-numeric: tabular-nums;
+  .saving-text {
+    color: #8e9cad;
   }
 
-  .discount-preview small {
-    color: #77746a;
-    font-size: 9px;
-    white-space: nowrap;
-  }
-
-  .product-controls {
-    display: grid;
-    gap: 11px;
-  }
-
-  .control-item {
+  .setting-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 12px;
+    min-height: 51px;
     cursor: pointer;
   }
 
-  .control-item strong {
+  .setting-row + .setting-row {
+    border-top: 1px solid #303b4a;
+  }
+
+  .setting-row strong {
     display: block;
-    color: #ded8cc;
+    color: #e5ebf2;
+    font-size: 12px;
+  }
+
+  .setting-row small {
+    display: block;
+    margin-top: 4px;
+    color: #8e9cad;
     font-size: 10px;
-    font-weight: 700;
   }
 
-  .control-item small {
-    display: block;
-    margin-top: 3px;
-    color: #77746a;
-    font-size: 9px;
-  }
-
-  .control-item input {
+  .setting-row input {
     flex: 0 0 auto;
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: #c9ad74;
+    width: 22px;
+    height: 22px;
+    accent-color: #347ee5;
     cursor: pointer;
   }
 
-  .product-save {
+  .save-area {
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 11px;
-  }
-
-  .save-state {
-    display: inline-flex;
     align-items: center;
-    gap: 6px;
-    color: #8caa82;
-    font-size: 9px;
-    white-space: nowrap;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 15px;
   }
 
-  .save-state.pending {
-    color: #d8bd81;
+  .save-status {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: #8fb99d;
+    font-size: 10px;
   }
 
-  .save-dot {
-    width: 6px;
-    height: 6px;
+  .save-status.changed {
+    color: #91bcf5;
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     background: currentColor;
   }
 
   .save-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-width: 130px;
-    min-height: 37px;
-    padding: 0 12px;
-    border: 1px solid #c7a96e;
-    border-radius: 7px;
-    background: #c7a96e;
-    color: #17140e;
+    min-height: 44px;
+    padding: 0 17px;
+    border: 1px solid #3478e5;
+    border-radius: 8px;
+    background: #2563c7;
+    color: white;
     font: inherit;
-    font-size: 10px;
-    font-weight: 800;
+    font-size: 12px;
+    font-weight: 750;
     cursor: pointer;
-    transition: 150ms ease;
+    transition: background .15s ease;
   }
 
   .save-button:hover:not(:disabled) {
-    border-color: #e1c78f;
-    background: #e1c78f;
+    background: #3479df;
   }
 
   .save-button:disabled {
-    border-color: #38362e;
-    background: #24231e;
-    color: #77746a;
+    border-color: #3b4859;
+    background: #303b49;
+    color: #8793a2;
     cursor: not-allowed;
   }
 
-  .button-spinner {
-    width: 11px;
-    height: 11px;
-    border: 2px solid rgba(20, 18, 13, 0.25);
-    border-top-color: #17140e;
-    border-radius: 50%;
-    animation: spin 0.7s linear infinite;
-  }
-
-  .loading-state,
   .empty-state {
     display: flex;
+    min-height: 220px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 260px;
-    padding: 35px 20px;
+    gap: 9px;
+    padding: 25px;
     text-align: center;
   }
 
-  .loader {
-    width: 27px;
-    height: 27px;
-    margin-bottom: 17px;
-    border: 2px solid #39362e;
-    border-top-color: #c7a96e;
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-  }
-
-  .loading-state strong,
-  .empty-state h3 {
-    margin: 0;
-    color: #eee8dc;
+  .empty-state strong {
+    color: #e9eef5;
     font-size: 14px;
   }
 
-  .loading-state span,
-  .empty-state p {
-    margin: 8px 0 0;
-    color: #858176;
-    font-size: 11px;
-    line-height: 1.7;
+  .empty-state span {
+    color: #94a1b1;
+    font-size: 12px;
   }
 
-  .empty-symbol {
-    margin-bottom: 12px;
-    color: #c7a96e;
-    font-size: 28px;
+  .loader {
+    width: 25px;
+    height: 25px;
+    border: 3px solid #354253;
+    border-top-color: #4389ee;
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
   }
 
-  .text-button {
-    margin-top: 16px;
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .clear-button {
+    margin-top: 5px;
     border: 0;
     background: transparent;
-    color: #d6b979;
+    color: #83b5ff;
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     cursor: pointer;
   }
 
-  .page-footer {
+  .footer {
     display: flex;
     justify-content: space-between;
-    gap: 12px;
-    padding: 20px 2px;
-    color: #706d63;
+    gap: 10px;
+    padding: 18px 2px;
+    color: #8190a2;
     font-size: 9px;
-    letter-spacing: 1.1px;
+    letter-spacing: 1px;
+  }
+
+  .footer span {
+    color: #657487;
   }
 
   .access-card {
-    width: 100%;
-    max-width: 430px;
-    margin: 70px auto;
-    padding: 34px;
-    border: 1px solid #39362e;
-    border-radius: 15px;
-    background: #171714;
+    max-width: 420px;
+    margin: 50px auto;
+    padding: 28px;
+    border: 1px solid #354253;
+    border-radius: 13px;
+    background: #19212c;
     text-align: center;
   }
 
-  .access-mark {
+  .access-icon {
     display: grid;
     width: 48px;
     height: 48px;
-    margin: 0 auto 18px;
+    margin: 0 auto 15px;
     place-items: center;
-    border: 1px solid #c7a96e;
-    border-radius: 13px;
-    color: #d8bd81;
-    font-size: 25px;
+    border: 1px solid #4389ee;
+    border-radius: 12px;
+    color: #83b5ff;
+    font-size: 23px;
     font-weight: 800;
   }
 
-  .access-card h1 {
-    margin: 0;
-    color: #f1ede4;
-    font-size: 23px;
+  .eyebrow {
+    color: #83b5ff;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
   }
 
-  .access-copy {
-    margin: 12px 0 0;
-    color: #969184;
+  .access-card h1 {
+    margin: 8px 0;
+    font-size: 22px;
+  }
+
+  .muted {
+    color: #9aa5b4;
     font-size: 12px;
     line-height: 1.7;
   }
 
   .access-card .primary-button {
-    width: 100%;
-    margin-top: 24px;
+    display: block;
+    margin-top: 20px;
+    padding: 13px;
+    border-radius: 8px;
+    background: #2563c7;
+    color: white;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
   }
 
-  .quiet-link {
-    display: block;
+  .back-link {
+    display: inline-block;
     margin-top: 17px;
-    color: #aaa394;
+    color: #a9b7c8;
     font-size: 11px;
     text-decoration: none;
   }
 
-  @media (max-width: 1250px) {
-    .product-row {
-      grid-template-columns: minmax(190px, 1fr) minmax(280px, 1.35fr);
-      gap: 20px;
-    }
-
-    .product-controls {
-      grid-column: 1;
-      grid-row: 2;
-      grid-template-columns: 1fr 1fr;
-    }
-
-    .product-save {
-      grid-column: 2;
-      grid-row: 2;
-      flex-direction: row;
-      align-items: center;
-      justify-content: flex-end;
-    }
-  }
-
-  @media (max-width: 800px) {
-    .overview-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .product-row {
+  @media (max-width: 900px) {
+    .product-list {
       grid-template-columns: 1fr;
-      gap: 18px;
     }
 
-    .product-controls {
-      grid-column: auto;
-      grid-row: auto;
-    }
-
-    .product-save {
-      grid-column: auto;
-      grid-row: auto;
-      justify-content: space-between;
-    }
-
-    .pricing-editor {
-      grid-template-columns: 1fr 1fr 82px;
+    .product-card {
+      padding: 17px;
     }
   }
 
-  @media (max-width: 560px) {
+  @media (max-width: 600px) {
     .page-header {
       align-items: stretch;
+      flex-direction: column;
     }
 
     .header-actions {
-      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
     }
 
     .header-actions > * {
-      flex: 1;
+      width: 100%;
     }
 
-    .overview-grid {
+    .summary-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 9px;
     }
 
-    .overview-card {
+    .summary-card {
       padding: 14px;
     }
 
-    .overview-value {
-      font-size: 25px;
+    .summary-card strong {
+      font-size: 24px;
     }
 
-    .toolbar {
-      align-items: stretch;
-      flex-direction: column;
-      padding: 14px;
+    .catalogue-heading {
+      align-items: flex-start;
+      padding: 16px;
     }
 
-    .filter-box {
-      justify-content: space-between;
-    }
-
-    .filter-box select {
-      max-width: 65%;
-    }
-
-    .panel-heading {
-      padding: 18px 15px;
+    .filters {
+      grid-template-columns: 1fr;
+      padding: 13px;
     }
 
     .product-list {
-      padding: 0 15px;
+      padding: 10px;
+      gap: 10px;
     }
 
-    .pricing-editor {
-      grid-template-columns: 1fr 1fr;
+    .product-card {
+      padding: 14px;
     }
 
-    .discount-preview {
-      grid-column: 1 / -1;
-      flex-direction: row;
-      align-items: center;
-      gap: 9px;
-      padding: 7px 0 0;
+    .product-image {
+      flex-basis: 68px;
+      width: 68px;
+      height: 74px;
     }
 
-    .discount-preview strong {
-      font-size: 14px;
+    .price-grid {
+      gap: 8px;
     }
 
-    .product-controls {
-      grid-template-columns: 1fr 1fr;
+    .input-wrap {
+      height: 52px;
+      padding: 0 9px;
     }
 
-    .product-save {
+    .input-wrap input {
+      font-size: 18px;
+    }
+
+    .save-area {
       align-items: stretch;
       flex-direction: column;
+      gap: 10px;
+    }
+
+    .save-status {
+      min-height: 18px;
     }
 
     .save-button {
       width: 100%;
+      min-height: 50px;
+      font-size: 14px;
     }
 
-    .page-footer {
+    .footer {
       font-size: 8px;
     }
   }
 
   @media (max-width: 360px) {
-    .product-controls {
-      grid-template-columns: 1fr;
+    .product-top {
+      align-items: flex-start;
     }
 
-    .overview-label {
-      font-size: 8px;
+    .product-image {
+      flex-basis: 58px;
+      width: 58px;
+      height: 64px;
+    }
+
+    .price-field > span {
+      font-size: 11px;
+    }
+
+    .input-wrap input {
+      font-size: 16px;
+    }
+
+    .discount-line {
+      gap: 6px;
+      font-size: 10px;
     }
   }
 `;
