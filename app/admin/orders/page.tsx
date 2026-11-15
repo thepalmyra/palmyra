@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
@@ -161,9 +161,16 @@ export default function AdminOrdersPage() {
   const [filter, setFilter] = useState("all");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
+  // Keep the latest access state available to the stable loadOrders callback.
+  const accessRef = useRef<AccessState>("checking");
+
+  useEffect(() => {
+    accessRef.current = access;
+  }, [access]);
+
   const loadOrders = useCallback(async () => {
     // Keep the existing dashboard visible during a refresh.
-    if (access !== "ready") {
+    if (accessRef.current !== "ready") {
       setAccess("checking");
     }
 
@@ -247,13 +254,13 @@ export default function AdminOrdersPage() {
           : "Unable to connect to the orders API.",
       );
 
-      if (access !== "ready") {
+      if (accessRef.current !== "ready") {
         setAccess("error");
       }
     } finally {
       setLoading(false);
     }
-  }, [supabase, access]);
+  }, [supabase]);
 
   useEffect(() => {
     void loadOrders();
@@ -416,7 +423,9 @@ export default function AdminOrdersPage() {
     const trackingLink = selectedOrder.tracking_link?.trim() || "";
 
     if (trackingLink && !safeTrackingUrl(trackingLink)) {
-      setError("Enter a valid tracking link beginning with http:// or https://.");
+      setError(
+        "Enter a valid tracking link beginning with http:// or https://.",
+      );
       return;
     }
 
@@ -469,7 +478,8 @@ export default function AdminOrdersPage() {
 
       if (!response.ok) {
         throw new Error(
-          result.error || `Unable to save tracking details (${response.status}).`,
+          result.error ||
+            `Unable to save tracking details (${response.status}).`,
         );
       }
 
@@ -561,7 +571,10 @@ export default function AdminOrdersPage() {
                 must use the administrator account to access customer
                 orders.
               </p>
-              <Link href="/login?next=/admin/orders" className="admin-auth-button">
+              <Link
+                href="/login?next=/admin/orders"
+                className="admin-auth-button"
+              >
                 Go to sign in <span>→</span>
               </Link>
             </>
@@ -574,7 +587,10 @@ export default function AdminOrdersPage() {
                 manage store orders. Sign in with the configured
                 administrator account.
               </p>
-              <Link href="/login?next=/admin/orders" className="admin-auth-button">
+              <Link
+                href="/login?next=/admin/orders"
+                className="admin-auth-button"
+              >
                 Return to sign in <span>→</span>
               </Link>
             </>
@@ -634,7 +650,9 @@ export default function AdminOrdersPage() {
             letter-spacing: 3px;
             text-decoration: none;
           }
-          .admin-auth-brand span { color: #d6b36a; }
+          .admin-auth-brand span {
+            color: #d6b36a;
+          }
           .admin-auth-caption {
             margin: 9px 0 34px;
             color: #888;
@@ -642,7 +660,8 @@ export default function AdminOrdersPage() {
             font-weight: 700;
             letter-spacing: 2px;
           }
-          .admin-auth-icon, .admin-loader {
+          .admin-auth-icon,
+          .admin-loader {
             width: 48px;
             height: 48px;
             display: grid;
@@ -663,9 +682,23 @@ export default function AdminOrdersPage() {
             border-radius: 50%;
             animation: admin-spin 0.8s linear infinite;
           }
-          @keyframes admin-spin { to { transform: rotate(360deg); } }
-          h1 { margin: 0; color: #fff; font-size: 26px; line-height: 1.3; }
-          p { margin: 14px 0 0; color: #aaa; font-size: 14px; line-height: 1.8; }
+          @keyframes admin-spin {
+            to {
+              transform: rotate(360deg);
+            }
+          }
+          h1 {
+            margin: 0;
+            color: #fff;
+            font-size: 26px;
+            line-height: 1.3;
+          }
+          p {
+            margin: 14px 0 0;
+            color: #aaa;
+            font-size: 14px;
+            line-height: 1.8;
+          }
           .admin-auth-button {
             width: 100%;
             min-height: 48px;
@@ -685,8 +718,13 @@ export default function AdminOrdersPage() {
             text-decoration: none;
             cursor: pointer;
           }
-          .admin-auth-button:hover { background: #e5c98f; }
-          .admin-auth-button:disabled { opacity: 0.6; cursor: not-allowed; }
+          .admin-auth-button:hover {
+            background: #e5c98f;
+          }
+          .admin-auth-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+          }
           .admin-auth-divider {
             display: flex;
             align-items: center;
@@ -710,10 +748,18 @@ export default function AdminOrdersPage() {
             font-size: 13px;
             text-decoration: none;
           }
-          .admin-back-link:hover { color: #e5c98f; }
-          .admin-security-note { margin-top: 22px; color: #666; font-size: 11px; }
+          .admin-back-link:hover {
+            color: #e5c98f;
+          }
+          .admin-security-note {
+            margin-top: 22px;
+            color: #666;
+            font-size: 11px;
+          }
           @media (max-width: 480px) {
-            .admin-auth-card { padding: 28px 20px; }
+            .admin-auth-card {
+              padding: 28px 20px;
+            }
           }
         `}</style>
       </div>
@@ -846,7 +892,10 @@ export default function AdminOrdersPage() {
           flex-wrap: wrap;
           margin: 22px 0 16px;
         }
-        .admin-page .dashboard-search { flex: 1; min-width: 220px; }
+        .admin-page .dashboard-search {
+          flex: 1;
+          min-width: 220px;
+        }
         .admin-page .dashboard-search,
         .admin-page .dashboard-filter {
           min-height: 43px;
@@ -900,9 +949,16 @@ export default function AdminOrdersPage() {
           font-size: 12px;
           vertical-align: top;
         }
-        .admin-page .dashboard-table tbody tr:last-child td { border-bottom: 0; }
-        .admin-page .dashboard-table tbody tr:hover td { background: #19191b; }
-        .admin-page .dashboard-strong { color: #fff; font-weight: 750; }
+        .admin-page .dashboard-table tbody tr:last-child td {
+          border-bottom: 0;
+        }
+        .admin-page .dashboard-table tbody tr:hover td {
+          background: #19191b;
+        }
+        .admin-page .dashboard-strong {
+          color: #fff;
+          font-weight: 750;
+        }
         .admin-page .dashboard-muted {
           margin-top: 6px;
           color: #96938c;
@@ -923,11 +979,31 @@ export default function AdminOrdersPage() {
           text-transform: uppercase;
           white-space: nowrap;
         }
-        .admin-page .status-green { border-color: #286342; background: #11251a; color: #8fe0ad; }
-        .admin-page .status-yellow { border-color: #66521f; background: #241d0d; color: #f2d58a; }
-        .admin-page .status-red { border-color: #6c2c34; background: #281215; color: #ff9ca5; }
-        .admin-page .status-blue { border-color: #294d7a; background: #111d2c; color: #9bc8ff; }
-        .admin-page .status-purple { border-color: #513b7a; background: #1c142a; color: #d0b4ff; }
+        .admin-page .status-green {
+          border-color: #286342;
+          background: #11251a;
+          color: #8fe0ad;
+        }
+        .admin-page .status-yellow {
+          border-color: #66521f;
+          background: #241d0d;
+          color: #f2d58a;
+        }
+        .admin-page .status-red {
+          border-color: #6c2c34;
+          background: #281215;
+          color: #ff9ca5;
+        }
+        .admin-page .status-blue {
+          border-color: #294d7a;
+          background: #111d2c;
+          color: #9bc8ff;
+        }
+        .admin-page .status-purple {
+          border-color: #513b7a;
+          background: #1c142a;
+          color: #d0b4ff;
+        }
         .admin-page .dashboard-status-select {
           width: 130px;
           max-width: 100%;
@@ -1014,8 +1090,13 @@ export default function AdminOrdersPage() {
           font-size: 12px;
           line-height: 1.6;
         }
-        .admin-page .dashboard-detail + .dashboard-detail { border-top: 1px solid #2b2a2d; }
-        .admin-page .dashboard-detail-label { flex-shrink: 0; color: #96938c; }
+        .admin-page .dashboard-detail + .dashboard-detail {
+          border-top: 1px solid #2b2a2d;
+        }
+        .admin-page .dashboard-detail-label {
+          flex-shrink: 0;
+          color: #96938c;
+        }
         .admin-page .dashboard-detail-value {
           min-width: 0;
           color: #f4f1e9;
@@ -1026,7 +1107,9 @@ export default function AdminOrdersPage() {
           padding: 12px 0;
           border-bottom: 1px solid #2b2a2d;
         }
-        .admin-page .dashboard-item:last-child { border-bottom: 0; }
+        .admin-page .dashboard-item:last-child {
+          border-bottom: 0;
+        }
         .admin-page .dashboard-item-name {
           color: #fff;
           font-size: 13px;
@@ -1056,7 +1139,9 @@ export default function AdminOrdersPage() {
           color: #f4f1e9;
           font-size: 13px;
         }
-        .admin-page .tracking-field { margin-top: 15px; }
+        .admin-page .tracking-field {
+          margin-top: 15px;
+        }
         .admin-page .tracking-label {
           display: block;
           margin-bottom: 8px;
@@ -1092,24 +1177,48 @@ export default function AdminOrdersPage() {
           text-decoration: none;
           overflow-wrap: anywhere;
         }
-        .admin-page .tracking-open:hover { text-decoration: underline; }
+        .admin-page .tracking-open:hover {
+          text-decoration: underline;
+        }
         @media (max-width: 1000px) {
-          .admin-page .dashboard-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .admin-page .dashboard-metrics {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
         }
         @media (max-width: 650px) {
-          .admin-page .dashboard-heading { flex-direction: column; }
-          .admin-page .dashboard-actions { width: 100%; }
+          .admin-page .dashboard-heading {
+            flex-direction: column;
+          }
+          .admin-page .dashboard-actions {
+            width: 100%;
+          }
           .admin-page .dashboard-actions a,
-          .admin-page .dashboard-actions button { flex: 1; }
-          .admin-page .dashboard-toolbar { align-items: stretch; flex-direction: column; }
+          .admin-page .dashboard-actions button {
+            flex: 1;
+          }
+          .admin-page .dashboard-toolbar {
+            align-items: stretch;
+            flex-direction: column;
+          }
           .admin-page .dashboard-search,
-          .admin-page .dashboard-filter { width: 100%; min-width: 0; }
-          .admin-page .dashboard-results { white-space: normal; }
-          .admin-page .dashboard-drawer { padding: 18px; }
-          .admin-page .dashboard-detail { gap: 12px; }
+          .admin-page .dashboard-filter {
+            width: 100%;
+            min-width: 0;
+          }
+          .admin-page .dashboard-results {
+            white-space: normal;
+          }
+          .admin-page .dashboard-drawer {
+            padding: 18px;
+          }
+          .admin-page .dashboard-detail {
+            gap: 12px;
+          }
         }
         @media (max-width: 380px) {
-          .admin-page .dashboard-metrics { grid-template-columns: 1fr; }
+          .admin-page .dashboard-metrics {
+            grid-template-columns: 1fr;
+          }
         }
       `}</style>
 
@@ -1142,25 +1251,35 @@ export default function AdminOrdersPage() {
         <div className="dashboard-metric">
           <div className="dashboard-metric-label">Total orders</div>
           <div className="dashboard-metric-value">{metrics.total}</div>
-          <div className="dashboard-metric-note">Orders returned by the API</div>
+          <div className="dashboard-metric-note">
+            Orders returned by the API
+          </div>
         </div>
 
         <div className="dashboard-metric">
           <div className="dashboard-metric-label">Paid orders</div>
           <div className="dashboard-metric-value">{metrics.paid}</div>
-          <div className="dashboard-metric-note">Payments marked successful</div>
+          <div className="dashboard-metric-note">
+            Payments marked successful
+          </div>
         </div>
 
         <div className="dashboard-metric">
           <div className="dashboard-metric-label">Pending fulfilment</div>
           <div className="dashboard-metric-value">{metrics.pending}</div>
-          <div className="dashboard-metric-note">Orders awaiting processing</div>
+          <div className="dashboard-metric-note">
+            Orders awaiting processing
+          </div>
         </div>
 
         <div className="dashboard-metric">
           <div className="dashboard-metric-label">Paid revenue</div>
-          <div className="dashboard-metric-value">{money(metrics.revenue)}</div>
-          <div className="dashboard-metric-note">Total value of paid orders shown</div>
+          <div className="dashboard-metric-value">
+            {money(metrics.revenue)}
+          </div>
+          <div className="dashboard-metric-note">
+            Total value of paid orders shown
+          </div>
         </div>
       </section>
 
@@ -1237,28 +1356,48 @@ export default function AdminOrdersPage() {
               filteredOrders.map((order) => (
                 <tr key={String(order.id)}>
                   <td>
-                    <div className="dashboard-strong">{getOrderNumber(order)}</div>
-                    <div className="dashboard-muted">{formatDate(order.created_at)}</div>
+                    <div className="dashboard-strong">
+                      {getOrderNumber(order)}
+                    </div>
+                    <div className="dashboard-muted">
+                      {formatDate(order.created_at)}
+                    </div>
                   </td>
 
                   <td>
-                    <div className="dashboard-strong">{getCustomerName(order)}</div>
-                    <div className="dashboard-muted">{order.email || "No email"}</div>
-                    <div className="dashboard-muted">{order.phone || "No phone"}</div>
+                    <div className="dashboard-strong">
+                      {getCustomerName(order)}
+                    </div>
+                    <div className="dashboard-muted">
+                      {order.email || "No email"}
+                    </div>
+                    <div className="dashboard-muted">
+                      {order.phone || "No phone"}
+                    </div>
                   </td>
 
                   <td>
-                    <div className="dashboard-strong">{money(getTotal(order))}</div>
+                    <div className="dashboard-strong">
+                      {money(getTotal(order))}
+                    </div>
                   </td>
 
                   <td>
-                    <span className={`dashboard-status ${statusClass(order.payment_status)}`}>
+                    <span
+                      className={`dashboard-status ${statusClass(
+                        order.payment_status,
+                      )}`}
+                    >
                       {order.payment_status || "pending"}
                     </span>
                   </td>
 
                   <td>
-                    <span className={`dashboard-status ${statusClass(order.status)}`}>
+                    <span
+                      className={`dashboard-status ${statusClass(
+                        order.status,
+                      )}`}
+                    >
                       {order.status || "pending"}
                     </span>
                   </td>
@@ -1275,9 +1414,14 @@ export default function AdminOrdersPage() {
                       }
                       disabled={updatingId === String(order.id)}
                       onChange={(event) =>
-                        void updateStatus(order, event.target.value as OrderStatus)
+                        void updateStatus(
+                          order,
+                          event.target.value as OrderStatus,
+                        )
                       }
-                      aria-label={`Update status for ${getOrderNumber(order)}`}
+                      aria-label={`Update status for ${getOrderNumber(
+                        order,
+                      )}`}
                     >
                       {STATUS_OPTIONS.map((status) => (
                         <option key={status} value={status}>
@@ -1362,7 +1506,10 @@ export default function AdminOrdersPage() {
                 ["Address", selectedOrder.address],
                 ["City", selectedOrder.city],
                 ["State", selectedOrder.state],
-                ["PIN code", selectedOrder.pincode || selectedOrder.postal_code],
+                [
+                  "PIN code",
+                  selectedOrder.pincode || selectedOrder.postal_code,
+                ],
                 ["Country", selectedOrder.country],
               ].map(([label, value]) => (
                 <div className="dashboard-detail" key={label}>
@@ -1389,7 +1536,9 @@ export default function AdminOrdersPage() {
 
               {!Array.isArray(selectedOrder.items) ||
               selectedOrder.items.length === 0 ? (
-                <div className="dashboard-muted">No item details available.</div>
+                <div className="dashboard-muted">
+                  No item details available.
+                </div>
               ) : (
                 selectedOrder.items.map((item, index) => (
                   <div
@@ -1408,7 +1557,9 @@ export default function AdminOrdersPage() {
                       Quantity: {item.quantity ?? 1}
                       {item.color ? ` · Colour: ${item.color}` : ""}
                       {item.size ? ` · Size: ${item.size}` : ""}
-                      {item.price != null ? ` · Price: ${money(item.price)}` : ""}
+                      {item.price != null
+                        ? ` · Price: ${money(item.price)}`
+                        : ""}
                     </div>
                   </div>
                 ))
@@ -1423,9 +1574,18 @@ export default function AdminOrdersPage() {
                 ["Platform fee", money(selectedOrder.platform_fee)],
                 ["Delivery fee", money(selectedOrder.delivery_fee)],
                 ["Total", money(getTotal(selectedOrder))],
-                ["Payment status", selectedOrder.payment_status || "pending"],
-                ["Payment ID", selectedOrder.razorpay_payment_id || "Not available"],
-                ["Payment order ID", selectedOrder.razorpay_order_id || "Not available"],
+                [
+                  "Payment status",
+                  selectedOrder.payment_status || "pending",
+                ],
+                [
+                  "Payment ID",
+                  selectedOrder.razorpay_payment_id || "Not available",
+                ],
+                [
+                  "Payment order ID",
+                  selectedOrder.razorpay_order_id || "Not available",
+                ],
               ].map(([label, value]) => (
                 <div className="dashboard-detail" key={label}>
                   <span className="dashboard-detail-label">{label}</span>
@@ -1486,7 +1646,9 @@ export default function AdminOrdersPage() {
               {safeTrackingUrl(selectedOrder.tracking_link) && (
                 <a
                   className="tracking-open"
-                  href={safeTrackingUrl(selectedOrder.tracking_link) || undefined}
+                  href={
+                    safeTrackingUrl(selectedOrder.tracking_link) || undefined
+                  }
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -1501,7 +1663,9 @@ export default function AdminOrdersPage() {
                   onClick={() => void saveTracking()}
                   disabled={savingTracking}
                 >
-                  {savingTracking ? "Saving tracking..." : "Save tracking details"}
+                  {savingTracking
+                    ? "Saving tracking..."
+                    : "Save tracking details"}
                 </button>
               </div>
             </section>
@@ -1510,7 +1674,9 @@ export default function AdminOrdersPage() {
               <h3>Fulfilment</h3>
 
               <div className="dashboard-detail">
-                <span className="dashboard-detail-label">Current status</span>
+                <span className="dashboard-detail-label">
+                  Current status
+                </span>
                 <span className="dashboard-detail-value">
                   {selectedOrder.status || "pending"}
                 </span>
@@ -1540,7 +1706,10 @@ export default function AdminOrdersPage() {
                 }
                 disabled={updatingId === String(selectedOrder.id)}
                 onChange={(event) =>
-                  void updateStatus(selectedOrder, event.target.value as OrderStatus)
+                  void updateStatus(
+                    selectedOrder,
+                    event.target.value as OrderStatus,
+                  )
                 }
               >
                 {STATUS_OPTIONS.map((status) => (
