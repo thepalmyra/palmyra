@@ -99,21 +99,28 @@ const statusClass = (status?: string | null) => {
     case "success":
     case "successful":
       return "status-green";
+
     case "processing":
       return "status-blue";
+
     case "shipped":
       return "status-purple";
+
     case "failed":
     case "cancelled":
     case "canceled":
       return "status-red";
+
     default:
       return "status-yellow";
   }
 };
 
 const getCustomerName = (order: Order) =>
-  order.customer_name || order.full_name || order.name || "Customer";
+  order.customer_name ||
+  order.full_name ||
+  order.name ||
+  "Customer";
 
 const getOrderNumber = (order: Order) =>
   order.order_number || String(order.id);
@@ -207,6 +214,7 @@ export default function AdminPage() {
           ? err.message
           : "Unable to connect to the orders API.",
       );
+
       setAccess("error");
     } finally {
       setLoading(false);
@@ -224,7 +232,10 @@ export default function AdminPage() {
         setSelectedOrder(null);
         setAccess("signed-out");
         setLoading(false);
-      } else if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+      } else if (
+        event === "SIGNED_IN" ||
+        event === "TOKEN_REFRESHED"
+      ) {
         void loadOrders();
       }
     });
@@ -257,7 +268,10 @@ export default function AdminPage() {
         .join(" ")
         .toLowerCase();
 
-      return matchesFilter && (!term || searchableText.includes(term));
+      return (
+        matchesFilter &&
+        (!term || searchableText.includes(term))
+      );
     });
   }, [orders, search, filter]);
 
@@ -268,9 +282,13 @@ export default function AdminPage() {
       total: orders.length,
       paid: paidOrders.length,
       pending: orders.filter(
-        (order) => normalizeStatus(order.status) === "pending",
+        (order) =>
+          normalizeStatus(order.status) === "pending",
       ).length,
-      revenue: paidOrders.reduce((sum, order) => sum + getTotal(order), 0),
+      revenue: paidOrders.reduce(
+        (sum, order) => sum + getTotal(order),
+        0,
+      ),
     };
   }, [orders]);
 
@@ -328,7 +346,8 @@ export default function AdminPage() {
 
       if (!response.ok) {
         throw new Error(
-          result.error || `Unable to update order (${response.status}).`,
+          result.error ||
+            `Unable to update order (${response.status}).`,
         );
       }
 
@@ -347,15 +366,20 @@ export default function AdminPage() {
       );
 
       setSelectedOrder((current) =>
-        current && String(current.id) === String(order.id)
+        current &&
+        String(current.id) === String(order.id)
           ? { ...current, ...updatedOrder }
           : current,
       );
 
-      setNotice(`Order ${getOrderNumber(order)} updated successfully.`);
+      setNotice(
+        `Order ${getOrderNumber(order)} updated successfully.`,
+      );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to update order.",
+        err instanceof Error
+          ? err.message
+          : "Unable to update order.",
       );
     } finally {
       setUpdatingId(null);
@@ -380,8 +404,14 @@ export default function AdminPage() {
       setNotice("Shipping details copied.");
       setError("");
     } catch {
-      setError("Unable to copy details. Please copy them manually.");
+      setError(
+        "Unable to copy details. Please copy them manually.",
+      );
     }
+  };
+
+  const closeDrawer = () => {
+    setSelectedOrder(null);
   };
 
   if (access !== "ready") {
@@ -390,1041 +420,1124 @@ export default function AdminPage() {
     const checking = access === "checking";
 
     return (
-      <main className="auth-screen">
-        <div className="auth-card">
-          <Link href="/" className="brand" aria-label="Palmyra home">
+      <div className="admin-auth-screen">
+        <div className="admin-auth-card">
+          <Link href="/" className="admin-auth-brand">
             PALMYRA<span>.</span>
           </Link>
 
-          <div className="brand-caption">STORE ADMINISTRATION</div>
+          <div className="admin-auth-caption">
+            STORE ADMINISTRATION
+          </div>
 
           {checking ? (
             <>
-              <div className="loader" aria-hidden="true" />
+              <div className="admin-loader" />
               <h1>Verifying access</h1>
               <p>
-                Please wait while we securely verify your administrator access.
+                Please wait while we securely verify your
+                administrator access.
               </p>
             </>
           ) : signedOut ? (
             <>
-              <div className="auth-icon">↗</div>
+              <div className="admin-auth-icon">↗</div>
               <h1>Sign-in required</h1>
               <p>
-                Sign in to continue to your Palmyra store dashboard. You must
-                use the administrator account to access customer orders.
+                Sign in to continue to your Palmyra store
+                dashboard. You must use the administrator
+                account to access customer orders.
               </p>
-              <Link href="/login?next=/admin" className="login-button">
-                Go to sign in <span aria-hidden="true">→</span>
+
+              <Link
+                href="/login?next=/admin"
+                className="admin-auth-button"
+              >
+                Go to sign in <span>→</span>
               </Link>
             </>
           ) : forbidden ? (
             <>
-              <div className="auth-icon">!</div>
+              <div className="admin-auth-icon">!</div>
               <h1>Administrator access only</h1>
               <p>
-                Your account is signed in, but it is not authorized to manage
-                store orders. Sign in with the configured administrator account.
+                Your account is signed in, but it is not
+                authorized to manage store orders. Sign in
+                with the configured administrator account.
               </p>
-              <Link href="/login?next=/admin" className="login-button">
-                Return to sign in <span aria-hidden="true">→</span>
+
+              <Link
+                href="/login?next=/admin"
+                className="admin-auth-button"
+              >
+                Return to sign in <span>→</span>
               </Link>
             </>
           ) : (
             <>
-              <div className="auth-icon">!</div>
+              <div className="admin-auth-icon">!</div>
               <h1>Unable to verify access</h1>
-              <p>{error || "Something went wrong. Please try again."}</p>
+              <p>
+                {error ||
+                  "Something went wrong. Please try again."}
+              </p>
+
               <button
                 type="button"
-                className="login-button"
+                className="admin-auth-button"
                 onClick={() => void loadOrders()}
                 disabled={loading}
               >
                 {loading ? "Checking..." : "Try again"}
-                <span aria-hidden="true">→</span>
+                <span>→</span>
               </button>
             </>
           )}
 
-          <div className="auth-divider">
+          <div className="admin-auth-divider">
             <span />
             <span>PALMYRA STORE</span>
             <span />
           </div>
 
-          <Link href="/" className="back-link">
-            <span aria-hidden="true">←</span> Return to website
+          <Link href="/" className="admin-back-link">
+            ← Return to website
           </Link>
 
-          <p className="security-note">Protected administrator access</p>
+          <p className="admin-security-note">
+            Protected administrator access
+          </p>
         </div>
 
         <style jsx>{`
-          .auth-screen {
-            min-height: 100vh;
-            box-sizing: border-box;
+          .admin-auth-screen {
+            min-height: 60vh;
             display: grid;
             place-items: center;
-            padding: 32px 20px;
-            background:
-              radial-gradient(ellipse at 50% 0%, #281015 0%, transparent 48%),
-              #090909;
+            padding: 30px 15px;
             color: #f5f5f5;
-            font-family: Arial, Helvetica, sans-serif;
           }
-          .auth-card {
+
+          .admin-auth-card {
             width: 100%;
             max-width: 430px;
-            box-sizing: border-box;
-            padding: 40px;
+            padding: 38px;
             border: 1px solid #303030;
-            border-radius: 20px;
-            background: rgb(17 17 17 / 96%);
-            box-shadow: 0 24px 90px rgb(0 0 0 / 40%);
+            border-radius: 18px;
+            background: #141416;
             text-align: center;
           }
-          .brand {
-            display: inline-block;
+
+          .admin-auth-brand {
             color: #fff;
-            font-size: 30px;
+            font-size: 29px;
             font-weight: 900;
             letter-spacing: 3px;
             text-decoration: none;
           }
-          .brand span {
-            color: #e11d2e;
+
+          .admin-auth-brand span {
+            color: #d6b36a;
           }
-          .brand-caption {
-            margin-top: 9px;
-            margin-bottom: 36px;
-            color: #777;
+
+          .admin-auth-caption {
+            margin: 9px 0 34px;
+            color: #888;
             font-size: 10px;
             font-weight: 700;
-            letter-spacing: 2.5px;
+            letter-spacing: 2px;
           }
-          .auth-icon {
+
+          .admin-auth-icon {
             width: 48px;
             height: 48px;
             display: grid;
             place-items: center;
             margin: 0 auto 20px;
-            border: 1px solid #57252b;
-            border-radius: 15px;
-            background: #261115;
-            color: #ff7884;
+            border: 1px solid #69532e;
+            border-radius: 14px;
+            background: #292319;
+            color: #e5c98f;
             font-size: 23px;
             font-weight: 800;
           }
-          .loader {
+
+          .admin-loader {
             width: 30px;
             height: 30px;
             margin: 0 auto 22px;
             border: 3px solid #383838;
-            border-top-color: #e11d2e;
+            border-top-color: #d6b36a;
             border-radius: 50%;
-            animation: spin 0.8s linear infinite;
+            animation: admin-spin 0.8s linear infinite;
           }
-          @keyframes spin {
+
+          @keyframes admin-spin {
             to {
               transform: rotate(360deg);
             }
           }
+
           h1 {
             margin: 0;
             color: #fff;
-            font-size: clamp(23px, 5vw, 29px);
+            font-size: 26px;
             line-height: 1.3;
-            letter-spacing: -0.7px;
-            overflow-wrap: anywhere;
           }
+
           p {
             margin: 14px 0 0;
             color: #aaa;
             font-size: 14px;
             line-height: 1.8;
-            overflow-wrap: anywhere;
           }
-          .login-button {
-            display: flex;
+
+          .admin-auth-button {
             width: 100%;
-            min-height: 50px;
-            box-sizing: border-box;
+            min-height: 48px;
+            display: flex;
             align-items: center;
             justify-content: center;
             gap: 12px;
-            margin-top: 28px;
-            padding: 14px 20px;
-            border: 1px solid #e11d2e;
-            border-radius: 10px;
-            background: #e11d2e;
-            color: #fff;
+            margin-top: 25px;
+            padding: 12px 18px;
+            border: 1px solid #d6b36a;
+            border-radius: 9px;
+            background: #d6b36a;
+            color: #17130b;
             font-family: inherit;
             font-size: 14px;
-            font-weight: 700;
-            text-align: center;
+            font-weight: 800;
             text-decoration: none;
             cursor: pointer;
-            transition: background 0.2s ease, transform 0.2s ease;
           }
-          .login-button:hover {
-            background: #c91626;
-            transform: translateY(-1px);
+
+          .admin-auth-button:hover {
+            background: #e5c98f;
           }
-          .login-button:disabled {
+
+          .admin-auth-button:disabled {
             opacity: 0.6;
             cursor: not-allowed;
-            transform: none;
           }
-          .auth-divider {
+
+          .admin-auth-divider {
             display: flex;
             align-items: center;
             gap: 12px;
             margin-top: 30px;
-            color: #656565;
+            color: #777;
             font-size: 9px;
             font-weight: 700;
             letter-spacing: 1.5px;
           }
-          .auth-divider span:first-child,
-          .auth-divider span:last-child {
+
+          .admin-auth-divider span:first-child,
+          .admin-auth-divider span:last-child {
             height: 1px;
             flex: 1;
-            background: #2d2d2d;
+            background: #303030;
           }
-          .back-link {
-            display: flex;
-            width: fit-content;
-            min-height: 42px;
-            box-sizing: border-box;
-            align-items: center;
-            justify-content: center;
-            gap: 9px;
-            margin: 24px auto 0;
-            padding: 11px 17px;
-            border: 1px solid #333;
-            border-radius: 9px;
+
+          .admin-back-link {
+            display: inline-block;
+            margin-top: 24px;
             color: #ccc;
             font-size: 13px;
-            font-weight: 600;
             text-decoration: none;
-            transition: color 0.2s ease, border-color 0.2s ease;
           }
-          .back-link:hover {
-            color: #fff;
-            border-color: #777;
+
+          .admin-back-link:hover {
+            color: #e5c98f;
           }
-          .security-note {
-            margin-top: 24px;
+
+          .admin-security-note {
+            margin-top: 22px;
             color: #666;
             font-size: 11px;
           }
+
           @media (max-width: 480px) {
-            .auth-screen {
-              padding: 20px 14px;
-            }
-            .auth-card {
-              padding: 30px 22px;
-            }
-            .brand-caption {
-              margin-bottom: 30px;
+            .admin-auth-card {
+              padding: 28px 20px;
             }
           }
         `}</style>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="admin-page">
-      <style jsx>{`
+    <div className="admin-page">
+      <style jsx global>{`
         .admin-page {
-          min-height: 100vh;
-          padding: 32px;
-          box-sizing: border-box;
-          background: #090909;
-          color: #f5f5f5;
-          font-family: Arial, Helvetica, sans-serif;
+          min-height: auto;
+          padding: 0;
+          color: #f4f1e9;
+          background: transparent;
         }
-        .container {
-          max-width: 1440px;
-          margin: 0 auto;
-        }
-        .topbar {
+
+        .admin-page .dashboard-heading {
           display: flex;
-          align-items: center;
+          align-items: flex-start;
           justify-content: space-between;
           gap: 20px;
           margin-bottom: 26px;
         }
-        .brand {
-          color: #f5f5f5;
-          font-size: 25px;
-          font-weight: 900;
-          letter-spacing: 2px;
+
+        .admin-page .dashboard-heading h1 {
+          margin: 0;
+          color: #f4f1e9;
+          font-size: clamp(25px, 3vw, 34px);
+          font-weight: 750;
+          letter-spacing: -0.8px;
         }
-        .brand span {
-          color: #e11d2e;
-        }
-        .subtitle,
-        .heading p,
-        .metric-note,
-        .muted,
-        .results {
-          color: #929292;
-        }
-        .subtitle {
-          margin-top: 8px;
+
+        .admin-page .dashboard-heading p {
+          margin: 9px 0 0;
+          color: #96938c;
           font-size: 13px;
+          line-height: 1.7;
         }
-        .actions,
-        .navigation,
-        .toolbar,
-        .drawer-actions {
+
+        .admin-page .dashboard-actions {
           display: flex;
-          align-items: center;
-          gap: 10px;
           flex-wrap: wrap;
+          gap: 10px;
         }
-        .navigation {
-          margin-bottom: 30px;
-          padding: 12px;
-          border: 1px solid #292929;
-          border-radius: 13px;
-          background: #111;
-        }
-        .nav-link {
+
+        .admin-page .dashboard-button {
           display: inline-flex;
           min-height: 42px;
-          box-sizing: border-box;
           align-items: center;
           justify-content: center;
           gap: 8px;
           padding: 10px 15px;
-          border: 1px solid #303030;
+          border: 1px solid #38373a;
           border-radius: 9px;
-          background: #171717;
-          color: #ddd;
-          font-size: 13px;
-          font-weight: 700;
-          text-decoration: none;
-          transition: border-color 0.2s ease, background 0.2s ease;
-        }
-        .nav-link:hover {
-          border-color: #666;
-          background: #202020;
-          color: #fff;
-        }
-        .nav-link-active {
-          border-color: #e11d2e;
-          background: #291114;
-          color: #fff;
-        }
-        .button,
-        .row-button {
-          display: inline-flex;
-          justify-content: center;
-          align-items: center;
-          min-height: 42px;
-          box-sizing: border-box;
-          padding: 10px 14px;
-          border: 1px solid #303030;
-          border-radius: 9px;
-          background: #171717;
-          color: #fff;
-          font-family: inherit;
-          font-size: 13px;
+          background: #202023;
+          color: #f4f1e9;
+          font-size: 12px;
           font-weight: 700;
           text-decoration: none;
           cursor: pointer;
-          transition: border-color 0.2s ease, background 0.2s ease;
         }
-        .button:hover,
-        .row-button:hover {
-          border-color: #666;
-          background: #202020;
+
+        .admin-page .dashboard-button:hover {
+          border-color: #d6b36a;
+          color: #e5c98f;
         }
-        .button-primary {
-          border-color: #e11d2e;
-          background: #e11d2e;
-        }
-        .button-primary:hover {
-          border-color: #c91626;
-          background: #c91626;
-        }
-        button:disabled {
-          cursor: not-allowed;
+
+        .admin-page .dashboard-button:disabled {
           opacity: 0.55;
+          cursor: not-allowed;
         }
-        .heading {
-          margin-bottom: 22px;
+
+        .admin-page .dashboard-button-primary {
+          border-color: #d6b36a;
+          background: #d6b36a;
+          color: #17130b;
         }
-        .heading h1 {
-          margin: 0;
-          font-size: clamp(27px, 4vw, 38px);
-          letter-spacing: -1px;
+
+        .admin-page .dashboard-button-primary:hover {
+          background: #e5c98f;
+          color: #17130b;
         }
-        .heading p {
-          font-size: 14px;
-          line-height: 1.7;
-        }
-        .metrics {
+
+        .admin-page .dashboard-metrics {
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 16px;
-          margin-bottom: 28px;
+          gap: 15px;
+          margin-bottom: 27px;
         }
-        .metric,
-        .table-wrap,
-        .section {
-          border: 1px solid #292929;
-          border-radius: 14px;
-          background: #111;
-        }
-        .metric {
+
+        .admin-page .dashboard-metric {
           min-width: 0;
-          padding: 22px;
+          padding: 20px;
+          border: 1px solid #2b2a2d;
+          border-radius: 13px;
+          background: #141416;
         }
-        .metric-label {
-          color: #aaa;
+
+        .admin-page .dashboard-metric-label {
+          color: #96938c;
           font-size: 11px;
           font-weight: 700;
-          text-transform: uppercase;
-          letter-spacing: 1px;
-        }
-        .metric-value {
-          margin-top: 15px;
-          font-size: clamp(23px, 3vw, 34px);
-          font-weight: 800;
-          overflow-wrap: anywhere;
-        }
-        .metric-note,
-        .muted {
-          margin-top: 8px;
-          font-size: 12px;
-          line-height: 1.6;
-          overflow-wrap: anywhere;
-        }
-        .toolbar {
-          margin-bottom: 18px;
-        }
-        .search,
-        .select,
-        .status-select {
-          min-height: 44px;
-          box-sizing: border-box;
-          padding: 10px 12px;
-          border: 1px solid #303030;
-          border-radius: 9px;
-          outline: none;
-          background: #121212;
-          color: #fff;
-          font-family: inherit;
-          font-size: 13px;
-        }
-        .search {
-          flex: 1;
-          min-width: 220px;
-        }
-        .search:focus,
-        .select:focus,
-        .status-select:focus {
-          border-color: #a43a44;
-          box-shadow: 0 0 0 2px rgb(225 29 46 / 12%);
-        }
-        .results {
-          font-size: 12px;
-          white-space: nowrap;
-        }
-        .table-wrap {
-          overflow-x: auto;
-        }
-        .orders-table {
-          width: 100%;
-          border-collapse: collapse;
-          text-align: left;
-        }
-        th {
-          padding: 15px;
-          border-bottom: 1px solid #292929;
-          background: #151515;
-          color: #999;
-          font-size: 10px;
           letter-spacing: 0.8px;
           text-transform: uppercase;
-          white-space: nowrap;
         }
-        td {
-          padding: 16px;
-          border-bottom: 1px solid #242424;
-          color: #ddd;
-          font-size: 13px;
-          vertical-align: top;
-        }
-        tbody tr:last-child td {
-          border-bottom: 0;
-        }
-        tbody tr:hover td {
-          background: #141414;
-        }
-        .order-id,
-        .amount {
-          color: #fff;
+
+        .admin-page .dashboard-metric-value {
+          margin-top: 13px;
+          color: #f4f1e9;
+          font-size: clamp(22px, 2.5vw, 31px);
           font-weight: 800;
+          overflow-wrap: anywhere;
         }
-        .amount {
-          white-space: nowrap;
+
+        .admin-page .dashboard-metric-note {
+          margin-top: 7px;
+          color: #85827c;
+          font-size: 11px;
+          line-height: 1.6;
         }
-        .status {
-          display: inline-flex;
-          align-items: center;
-          padding: 6px 9px;
-          border: 1px solid #444;
-          border-radius: 20px;
-          font-size: 10px;
-          font-weight: 800;
-          text-transform: uppercase;
-          white-space: nowrap;
-        }
-        .status-green {
-          color: #8fe0ad;
-          background: #11251a;
-          border-color: #286342;
-        }
-        .status-yellow {
-          color: #f2d58a;
-          background: #241d0d;
-          border-color: #66521f;
-        }
-        .status-red {
-          color: #ff9ca5;
-          background: #281215;
-          border-color: #6c2c34;
-        }
-        .status-blue {
-          color: #9bc8ff;
-          background: #111d2c;
-          border-color: #294d7a;
-        }
-        .status-purple {
-          color: #d0b4ff;
-          background: #1c142a;
-          border-color: #513b7a;
-        }
-        .status-select {
-          width: 130px;
-          max-width: 100%;
-        }
-        .alert {
-          margin: 16px 0;
-          padding: 14px 16px;
-          border: 1px solid #383838;
-          border-radius: 10px;
-          background: #141414;
+
+        .admin-page .dashboard-alert {
+          margin: 15px 0;
+          padding: 13px 15px;
+          border: 1px solid #38373a;
+          border-radius: 9px;
           font-size: 13px;
           line-height: 1.7;
           overflow-wrap: anywhere;
         }
-        .alert-error {
+
+        .admin-page .dashboard-alert-error {
           border-color: #71313a;
           background: #241114;
           color: #ffb8bf;
         }
-        .alert-success {
+
+        .admin-page .dashboard-alert-success {
           border-color: #285c3c;
           background: #102117;
           color: #a9edc0;
         }
-        .empty {
-          padding: 45px 20px;
-          color: #929292;
+
+        .admin-page .dashboard-toolbar {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+          margin: 22px 0 16px;
+        }
+
+        .admin-page .dashboard-search {
+          flex: 1;
+          min-width: 220px;
+        }
+
+        .admin-page .dashboard-search,
+        .admin-page .dashboard-filter {
+          min-height: 43px;
+          padding: 10px 12px;
+          border: 1px solid #343337;
+          border-radius: 9px;
+          outline: none;
+          background: #101012;
+          color: #f4f1e9;
+          font-family: inherit;
+          font-size: 13px;
+        }
+
+        .admin-page .dashboard-search:focus,
+        .admin-page .dashboard-filter:focus {
+          border-color: #d6b36a;
+          box-shadow: 0 0 0 2px rgb(214 179 106 / 12%);
+        }
+
+        .admin-page .dashboard-results {
+          color: #96938c;
+          font-size: 12px;
+          white-space: nowrap;
+        }
+
+        .admin-page .dashboard-table-wrap {
+          overflow-x: auto;
+          border: 1px solid #2b2a2d;
+          border-radius: 13px;
+          background: #141416;
+        }
+
+        .admin-page .dashboard-table {
+          width: 100%;
+          min-width: 850px;
+          border-collapse: collapse;
+          text-align: left;
+        }
+
+        .admin-page .dashboard-table th {
+          padding: 14px;
+          border-bottom: 1px solid #343236;
+          background: #19191b;
+          color: #bdb8ad;
+          font-size: 10px;
+          font-weight: 700;
+          letter-spacing: 0.7px;
+          text-transform: uppercase;
+          white-space: nowrap;
+        }
+
+        .admin-page .dashboard-table td {
+          padding: 15px 14px;
+          border-bottom: 1px solid #262528;
+          color: #dedbd3;
+          font-size: 12px;
+          vertical-align: top;
+        }
+
+        .admin-page .dashboard-table tbody tr:last-child td {
+          border-bottom: 0;
+        }
+
+        .admin-page .dashboard-table tbody tr:hover td {
+          background: #19191b;
+        }
+
+        .admin-page .dashboard-strong {
+          color: #fff;
+          font-weight: 750;
+        }
+
+        .admin-page .dashboard-muted {
+          margin-top: 6px;
+          color: #96938c;
+          font-size: 11px;
+          line-height: 1.6;
+          overflow-wrap: anywhere;
+        }
+
+        .admin-page .dashboard-status {
+          display: inline-flex;
+          align-items: center;
+          padding: 5px 9px;
+          border: 1px solid #3a393b;
+          border-radius: 999px;
+          background: #222225;
+          color: #dedbd3;
+          font-size: 10px;
+          font-weight: 750;
+          text-transform: uppercase;
+          white-space: nowrap;
+        }
+
+        .admin-page .status-green {
+          border-color: #286342;
+          background: #11251a;
+          color: #8fe0ad;
+        }
+
+        .admin-page .status-yellow {
+          border-color: #66521f;
+          background: #241d0d;
+          color: #f2d58a;
+        }
+
+        .admin-page .status-red {
+          border-color: #6c2c34;
+          background: #281215;
+          color: #ff9ca5;
+        }
+
+        .admin-page .status-blue {
+          border-color: #294d7a;
+          background: #111d2c;
+          color: #9bc8ff;
+        }
+
+        .admin-page .status-purple {
+          border-color: #513b7a;
+          background: #1c142a;
+          color: #d0b4ff;
+        }
+
+        .admin-page .dashboard-status-select {
+          width: 130px;
+          max-width: 100%;
+          min-height: 36px;
+          padding: 7px 9px;
+          border: 1px solid #343337;
+          border-radius: 8px;
+          background: #101012;
+          color: #f4f1e9;
+          font-size: 12px;
+        }
+
+        .admin-page .dashboard-row-button {
+          min-height: 34px;
+          padding: 7px 10px;
+          border: 1px solid #38373a;
+          border-radius: 8px;
+          background: #202023;
+          color: #e5c98f;
+          font-size: 11px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .admin-page .dashboard-row-button:hover {
+          border-color: #d6b36a;
+          background: #29261f;
+        }
+
+        .admin-page .dashboard-empty {
+          padding: 42px 20px !important;
+          color: #96938c !important;
           text-align: center;
           line-height: 1.8;
         }
-        .overlay {
+
+        .admin-page .dashboard-overlay {
           position: fixed;
           inset: 0;
-          z-index: 50;
+          z-index: 100;
           display: flex;
           justify-content: flex-end;
           background: rgb(0 0 0 / 75%);
         }
-        .drawer {
+
+        .admin-page .dashboard-drawer {
           width: min(540px, 100%);
           height: 100%;
           box-sizing: border-box;
           overflow-y: auto;
-          padding: 26px;
-          border-left: 1px solid #333;
-          background: #101010;
-          box-shadow: -20px 0 70px rgb(0 0 0 / 25%);
+          padding: 25px;
+          border-left: 1px solid #343236;
+          background: #111113;
+          box-shadow: -20px 0 70px rgb(0 0 0 / 30%);
         }
-        .drawer-header {
+
+        .admin-page .dashboard-drawer-header {
           display: flex;
           align-items: flex-start;
           justify-content: space-between;
-          gap: 16px;
-          margin-bottom: 25px;
+          gap: 15px;
+          margin-bottom: 23px;
         }
-        .drawer-header h2 {
+
+        .admin-page .dashboard-drawer-header h2 {
           margin: 0;
-          font-size: 23px;
+          color: #fff;
+          font-size: 22px;
           overflow-wrap: anywhere;
         }
-        .section {
-          margin-top: 22px;
-          padding: 18px;
-          background: #151515;
+
+        .admin-page .dashboard-section {
+          margin-top: 18px;
+          padding: 17px;
+          border: 1px solid #2b2a2d;
+          border-radius: 12px;
+          background: #171719;
         }
-        .section h3 {
-          margin: 0 0 15px;
-          color: #aaa;
+
+        .admin-page .dashboard-section h3 {
+          margin: 0 0 13px;
+          color: #d6b36a;
           font-size: 11px;
-          text-transform: uppercase;
+          font-weight: 750;
           letter-spacing: 1px;
+          text-transform: uppercase;
         }
-        .detail {
+
+        .admin-page .dashboard-detail {
           display: flex;
           justify-content: space-between;
-          gap: 18px;
+          gap: 16px;
           padding: 10px 0;
-          font-size: 13px;
+          font-size: 12px;
           line-height: 1.6;
         }
-        .detail + .detail {
-          border-top: 1px solid #292929;
+
+        .admin-page .dashboard-detail + .dashboard-detail {
+          border-top: 1px solid #2b2a2d;
         }
-        .detail-label {
+
+        .admin-page .dashboard-detail-label {
           flex-shrink: 0;
-          color: #929292;
+          color: #96938c;
         }
-        .detail-value {
+
+        .admin-page .dashboard-detail-value {
           min-width: 0;
-          color: #f0f0f0;
+          color: #f4f1e9;
           text-align: right;
           overflow-wrap: anywhere;
         }
-        .item {
+
+        .admin-page .dashboard-item {
           padding: 12px 0;
-          border-bottom: 1px solid #2a2a2a;
+          border-bottom: 1px solid #2b2a2d;
         }
-        .item:last-child {
+
+        .admin-page .dashboard-item:last-child {
           border-bottom: 0;
         }
-        .item-name {
+
+        .admin-page .dashboard-item-name {
           color: #fff;
           font-size: 13px;
           font-weight: 700;
           overflow-wrap: anywhere;
         }
-        .item-meta {
+
+        .admin-page .dashboard-item-meta {
           margin-top: 6px;
-          color: #999;
-          font-size: 12px;
+          color: #96938c;
+          font-size: 11px;
           line-height: 1.7;
           overflow-wrap: anywhere;
         }
-        .drawer-actions {
-          margin-top: 16px;
+
+        .admin-page .dashboard-drawer-actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+          margin-top: 13px;
         }
+
+        .admin-page .dashboard-drawer-status {
+          width: 100%;
+          min-height: 42px;
+          padding: 10px;
+          border: 1px solid #343337;
+          border-radius: 8px;
+          background: #101012;
+          color: #f4f1e9;
+          font-size: 13px;
+        }
+
         @media (max-width: 1000px) {
-          .admin-page {
-            padding: 22px 16px;
-          }
-          .metrics {
+          .admin-page .dashboard-metrics {
             grid-template-columns: repeat(2, minmax(0, 1fr));
           }
-          .topbar {
-            align-items: flex-start;
-          }
         }
+
         @media (max-width: 650px) {
-          .admin-page {
-            padding: 18px 12px;
-          }
-          .topbar {
+          .admin-page .dashboard-heading {
             flex-direction: column;
-            gap: 18px;
-            margin-bottom: 22px;
           }
-          .actions {
+
+          .admin-page .dashboard-actions {
             width: 100%;
           }
-          .actions .button {
+
+          .admin-page .dashboard-actions button {
             flex: 1;
           }
-          .navigation {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            padding: 9px;
-          }
-          .nav-link {
-            padding: 10px 8px;
-            font-size: 12px;
-          }
-          .metrics {
-            gap: 10px;
-          }
-          .metric {
-            padding: 16px;
-          }
-          .metric-value {
-            font-size: 25px;
-          }
-          .toolbar {
+
+          .admin-page .dashboard-toolbar {
             align-items: stretch;
             flex-direction: column;
           }
-          .search,
-          .toolbar .select {
+
+          .admin-page .dashboard-search,
+          .admin-page .dashboard-filter {
             width: 100%;
             min-width: 0;
           }
-          .results {
+
+          .admin-page .dashboard-results {
             white-space: normal;
           }
-          .drawer {
+
+          .admin-page .dashboard-drawer {
             padding: 18px;
           }
-          .detail {
+
+          .admin-page .dashboard-detail {
             gap: 12px;
           }
         }
-        @media (max-width: 360px) {
-          .metrics {
-            grid-template-columns: 1fr;
-          }
-          .auth-card {
-            padding: 26px 18px;
-          }
-          .navigation {
+
+        @media (max-width: 380px) {
+          .admin-page .dashboard-metrics {
             grid-template-columns: 1fr;
           }
         }
       `}</style>
 
-      <div className="container">
-        <header className="topbar">
-          <div>
-            <div className="brand">
-              PALMYRA<span>.</span>
-            </div>
-            <div className="subtitle">Store administration</div>
-          </div>
-
-          <div className="actions">
-            <Link href="/" className="button">
-              View website
-            </Link>
-            <button
-              type="button"
-              className="button button-primary"
-              onClick={() => void loadOrders()}
-              disabled={loading}
-            >
-              {loading ? "Loading..." : "↻ Refresh orders"}
-            </button>
-          </div>
-        </header>
-
-        <section className="heading">
+      <header className="dashboard-heading">
+        <div>
           <h1>Orders dashboard</h1>
           <p>
-            Manage customer orders, review payment status, and update
-            fulfilment progress.
+            Manage customer orders, review payments and
+            update delivery progress.
           </p>
-        </section>
+        </div>
 
-        <section className="metrics">
-          <div className="metric">
-            <div className="metric-label">Total orders</div>
-            <div className="metric-value">{metrics.total}</div>
-            <div className="metric-note">Orders returned by the API</div>
-          </div>
-          <div className="metric">
-            <div className="metric-label">Paid orders</div>
-            <div className="metric-value">{metrics.paid}</div>
-            <div className="metric-note">Payments marked successful</div>
-          </div>
-          <div className="metric">
-            <div className="metric-label">Pending fulfilment</div>
-            <div className="metric-value">{metrics.pending}</div>
-            <div className="metric-note">Orders awaiting processing</div>
-          </div>
-          <div className="metric">
-            <div className="metric-label">Paid revenue</div>
-            <div className="metric-value">{money(metrics.revenue)}</div>
-            <div className="metric-note">
-              Total value of paid orders shown
-            </div>
-          </div>
-        </section>
+        <div className="dashboard-actions">
+          <Link href="/" className="dashboard-button">
+            View website ↗
+          </Link>
 
-        {error && (
-          <div className="alert alert-error" role="alert">
-            <strong>Unable to complete the request.</strong>
-            <div>{error}</div>
-          </div>
-        )}
-
-        {notice && (
-          <div className="alert alert-success" role="status">
-            {notice}
-          </div>
-        )}
-
-        <section className="toolbar">
-          <input
-            className="search"
-            type="search"
-            placeholder="Search order, customer, email, phone..."
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            aria-label="Search orders"
-          />
-
-          <select
-            className="select"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            aria-label="Filter orders"
+          <button
+            type="button"
+            className="dashboard-button dashboard-button-primary"
+            onClick={() => void loadOrders()}
+            disabled={loading}
           >
-            <option value="all">All orders</option>
-            <option value="paid">Payment successful</option>
-            <option value="unpaid">Payment not confirmed</option>
-            <option value="pending">Pending fulfilment</option>
-            <option value="processing">Processing</option>
-            <option value="shipped">Shipped</option>
-            <option value="delivered">Delivered</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
+            {loading ? "Loading..." : "↻ Refresh orders"}
+          </button>
+        </div>
+      </header>
 
-          <span className="results">
-            Showing {filteredOrders.length} of {orders.length} orders
-          </span>
-        </section>
+      <section className="dashboard-metrics">
+        <div className="dashboard-metric">
+          <div className="dashboard-metric-label">
+            Total orders
+          </div>
+          <div className="dashboard-metric-value">
+            {metrics.total}
+          </div>
+          <div className="dashboard-metric-note">
+            Orders returned by the API
+          </div>
+        </div>
 
-        <section className="table-wrap">
-          <table className="orders-table">
-            <thead>
+        <div className="dashboard-metric">
+          <div className="dashboard-metric-label">
+            Paid orders
+          </div>
+          <div className="dashboard-metric-value">
+            {metrics.paid}
+          </div>
+          <div className="dashboard-metric-note">
+            Payments marked successful
+          </div>
+        </div>
+
+        <div className="dashboard-metric">
+          <div className="dashboard-metric-label">
+            Pending fulfilment
+          </div>
+          <div className="dashboard-metric-value">
+            {metrics.pending}
+          </div>
+          <div className="dashboard-metric-note">
+            Orders awaiting processing
+          </div>
+        </div>
+
+        <div className="dashboard-metric">
+          <div className="dashboard-metric-label">
+            Paid revenue
+          </div>
+          <div className="dashboard-metric-value">
+            {money(metrics.revenue)}
+          </div>
+          <div className="dashboard-metric-note">
+            Total value of paid orders shown
+          </div>
+        </div>
+      </section>
+
+      {error && (
+        <div
+          className="dashboard-alert dashboard-alert-error"
+          role="alert"
+        >
+          <strong>Unable to complete the request.</strong>
+          <div>{error}</div>
+        </div>
+      )}
+
+      {notice && (
+        <div
+          className="dashboard-alert dashboard-alert-success"
+          role="status"
+        >
+          {notice}
+        </div>
+      )}
+
+      <section className="dashboard-toolbar">
+        <input
+          className="dashboard-search"
+          type="search"
+          placeholder="Search order, customer, email, phone..."
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          aria-label="Search orders"
+        />
+
+        <select
+          className="dashboard-filter"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          aria-label="Filter orders"
+        >
+          <option value="all">All orders</option>
+          <option value="paid">Payment successful</option>
+          <option value="unpaid">Payment not confirmed</option>
+          <option value="pending">Pending fulfilment</option>
+          <option value="processing">Processing</option>
+          <option value="shipped">Shipped</option>
+          <option value="delivered">Delivered</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+
+        <span className="dashboard-results">
+          Showing {filteredOrders.length} of {orders.length} orders
+        </span>
+      </section>
+
+      <section className="dashboard-table-wrap">
+        <table className="dashboard-table">
+          <thead>
+            <tr>
+              <th>Order</th>
+              <th>Customer</th>
+              <th>Amount</th>
+              <th>Payment</th>
+              <th>Fulfilment</th>
+              <th>Update status</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {loading ? (
               <tr>
-                <th>Order</th>
-                <th>Customer</th>
-                <th>Amount</th>
-                <th>Payment</th>
-                <th>Fulfilment</th>
-                <th>Update status</th>
-                <th>Details</th>
+                <td colSpan={7} className="dashboard-empty">
+                  Loading orders...
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={7} className="empty">
-                    Loading orders...
+            ) : filteredOrders.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="dashboard-empty">
+                  <strong>No orders found.</strong>
+                  <br />
+                  {orders.length === 0
+                    ? "No orders were returned by the admin API."
+                    : "Try changing your search or filter."}
+                </td>
+              </tr>
+            ) : (
+              filteredOrders.map((order) => (
+                <tr key={String(order.id)}>
+                  <td>
+                    <div className="dashboard-strong">
+                      {getOrderNumber(order)}
+                    </div>
+                    <div className="dashboard-muted">
+                      {formatDate(order.created_at)}
+                    </div>
+                  </td>
+
+                  <td>
+                    <div className="dashboard-strong">
+                      {getCustomerName(order)}
+                    </div>
+                    <div className="dashboard-muted">
+                      {order.email || "No email"}
+                    </div>
+                    <div className="dashboard-muted">
+                      {order.phone || "No phone"}
+                    </div>
+                  </td>
+
+                  <td>
+                    <div className="dashboard-strong">
+                      {money(getTotal(order))}
+                    </div>
+                  </td>
+
+                  <td>
+                    <span
+                      className={`dashboard-status ${statusClass(
+                        order.payment_status,
+                      )}`}
+                    >
+                      {order.payment_status || "pending"}
+                    </span>
+                  </td>
+
+                  <td>
+                    <span
+                      className={`dashboard-status ${statusClass(
+                        order.status,
+                      )}`}
+                    >
+                      {order.status || "pending"}
+                    </span>
+                  </td>
+
+                  <td>
+                    <select
+                      className="dashboard-status-select"
+                      value={
+                        STATUS_OPTIONS.includes(
+                          normalizeStatus(order.status) as OrderStatus,
+                        )
+                          ? normalizeStatus(order.status)
+                          : "pending"
+                      }
+                      disabled={updatingId === String(order.id)}
+                      onChange={(event) =>
+                        void updateStatus(
+                          order,
+                          event.target.value as OrderStatus,
+                        )
+                      }
+                      aria-label={`Update status for ${getOrderNumber(
+                        order,
+                      )}`}
+                    >
+                      {STATUS_OPTIONS.map((status) => (
+                        <option key={status} value={status}>
+                          {status.charAt(0).toUpperCase() +
+                            status.slice(1)}
+                        </option>
+                      ))}
+                    </select>
+
+                    {updatingId === String(order.id) && (
+                      <div className="dashboard-muted">
+                        Saving...
+                      </div>
+                    )}
+                  </td>
+
+                  <td>
+                    <button
+                      type="button"
+                      className="dashboard-row-button"
+                      onClick={() => setSelectedOrder(order)}
+                    >
+                      View details
+                    </button>
                   </td>
                 </tr>
-              ) : filteredOrders.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="empty">
-                    <strong>No orders found.</strong>
-                    <br />
-                    {orders.length === 0
-                      ? "No orders were returned by the admin API."
-                      : "Try changing your search or filter."}
-                  </td>
-                </tr>
-              ) : (
-                filteredOrders.map((order) => (
-                  <tr key={String(order.id)}>
-                    <td>
-                      <div className="order-id">
-                        {getOrderNumber(order)}
-                      </div>
-                      <div className="muted">
-                        {formatDate(order.created_at)}
-                      </div>
-                    </td>
-                    <td>
-                      <div className="order-id">
-                        {getCustomerName(order)}
-                      </div>
-                      <div className="muted">
-                        {order.email || "No email"}
-                      </div>
-                      <div className="muted">
-                        {order.phone || "No phone"}
-                      </div>
-                    </td>
-                    <td>
-                      <div className="amount">{money(getTotal(order))}</div>
-                    </td>
-                    <td>
-                      <span
-                        className={`status ${statusClass(order.payment_status)}`}
-                      >
-                        {order.payment_status || "pending"}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`status ${statusClass(order.status)}`}>
-                        {order.status || "pending"}
-                      </span>
-                    </td>
-                    <td>
-                      <select
-                        className="status-select"
-                        value={
-                          STATUS_OPTIONS.includes(
-                            normalizeStatus(order.status) as OrderStatus,
-                          )
-                            ? normalizeStatus(order.status)
-                            : "pending"
-                        }
-                        disabled={updatingId === String(order.id)}
-                        onChange={(event) =>
-                          void updateStatus(
-                            order,
-                            event.target.value as OrderStatus,
-                          )
-                        }
-                        aria-label={`Update status for ${getOrderNumber(order)}`}
-                      >
-                        {STATUS_OPTIONS.map((status) => (
-                          <option key={status} value={status}>
-                            {status.charAt(0).toUpperCase() + status.slice(1)}
-                          </option>
-                        ))}
-                      </select>
-                      {updatingId === String(order.id) && (
-                        <div className="muted">Saving...</div>
-                      )}
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="row-button"
-                        onClick={() => setSelectedOrder(order)}
-                      >
-                        View details
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </section>
-      </div>
+              ))
+            )}
+          </tbody>
+        </table>
+      </section>
 
       {selectedOrder && (
         <div
-          className="overlay"
+          className="dashboard-overlay"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
-              setSelectedOrder(null);
+              closeDrawer();
             }
           }}
         >
           <aside
-            className="drawer"
+            className="dashboard-drawer"
             role="dialog"
             aria-modal="true"
             aria-labelledby="order-details-title"
           >
-            <div className="drawer-header">
+            <div className="dashboard-drawer-header">
               <div>
                 <h2 id="order-details-title">
                   Order {getOrderNumber(selectedOrder)}
                 </h2>
-                <div className="muted">
+
+                <div className="dashboard-muted">
                   {formatDate(selectedOrder.created_at)}
                 </div>
               </div>
+
               <button
                 type="button"
-                className="button"
-                onClick={() => setSelectedOrder(null)}
+                className="dashboard-button"
+                onClick={closeDrawer}
               >
                 Close
               </button>
             </div>
 
-            <section className="section">
+            <section className="dashboard-section">
               <h3>Customer information</h3>
-              <div className="detail">
-                <span className="detail-label">Name</span>
-                <span className="detail-value">
+
+              <div className="dashboard-detail">
+                <span className="dashboard-detail-label">
+                  Name
+                </span>
+                <span className="dashboard-detail-value">
                   {getCustomerName(selectedOrder)}
                 </span>
               </div>
-              <div className="detail">
-                <span className="detail-label">Email</span>
-                <span className="detail-value">
+
+              <div className="dashboard-detail">
+                <span className="dashboard-detail-label">
+                  Email
+                </span>
+                <span className="dashboard-detail-value">
                   {selectedOrder.email || "Not provided"}
                 </span>
               </div>
-              <div className="detail">
-                <span className="detail-label">Phone</span>
-                <span className="detail-value">
+
+              <div className="dashboard-detail">
+                <span className="dashboard-detail-label">
+                  Phone
+                </span>
+                <span className="dashboard-detail-value">
                   {selectedOrder.phone || "Not provided"}
                 </span>
               </div>
             </section>
 
-            <section className="section">
+            <section className="dashboard-section">
               <h3>Shipping address</h3>
+
               {[
                 ["Address", selectedOrder.address],
                 ["City", selectedOrder.city],
                 ["State", selectedOrder.state],
                 [
                   "PIN code",
-                  selectedOrder.pincode || selectedOrder.postal_code,
+                  selectedOrder.pincode ||
+                    selectedOrder.postal_code,
                 ],
                 ["Country", selectedOrder.country],
               ].map(([label, value]) => (
-                <div className="detail" key={label}>
-                  <span className="detail-label">{label}</span>
-                  <span className="detail-value">
+                <div className="dashboard-detail" key={label}>
+                  <span className="dashboard-detail-label">
+                    {label}
+                  </span>
+                  <span className="dashboard-detail-value">
                     {value || "Not provided"}
                   </span>
                 </div>
               ))}
-              <div className="drawer-actions">
+
+              <div className="dashboard-drawer-actions">
                 <button
                   type="button"
-                  className="button"
-                  onClick={() => void copyShippingDetails(selectedOrder)}
+                  className="dashboard-button"
+                  onClick={() =>
+                    void copyShippingDetails(selectedOrder)
+                  }
                 >
                   Copy shipping details
                 </button>
               </div>
             </section>
 
-            <section className="section">
+            <section className="dashboard-section">
               <h3>Items</h3>
+
               {!Array.isArray(selectedOrder.items) ||
               selectedOrder.items.length === 0 ? (
-                <div className="muted">No item details available.</div>
+                <div className="dashboard-muted">
+                  No item details available.
+                </div>
               ) : (
                 selectedOrder.items.map((item, index) => (
                   <div
-                    className="item"
+                    className="dashboard-item"
                     key={`${item.id || item.name || "item"}-${index}`}
                   >
-                    <div className="item-name">
+                    <div className="dashboard-item-name">
                       {item.name ||
                         item.title ||
                         item.product_name ||
                         item.id ||
                         "Product"}
                     </div>
-                    <div className="item-meta">
+
+                    <div className="dashboard-item-meta">
                       Quantity: {item.quantity ?? 1}
-                      {item.color ? ` · Colour: ${item.color}` : ""}
-                      {item.size ? ` · Size: ${item.size}` : ""}
+                      {item.color
+                        ? ` · Colour: ${item.color}`
+                        : ""}
+                      {item.size
+                        ? ` · Size: ${item.size}`
+                        : ""}
                       {item.price != null
                         ? ` · Price: ${money(item.price)}`
                         : ""}
@@ -1434,12 +1547,19 @@ export default function AdminPage() {
               )}
             </section>
 
-            <section className="section">
+            <section className="dashboard-section">
               <h3>Payment and totals</h3>
+
               {[
                 ["Subtotal", money(selectedOrder.subtotal)],
-                ["Platform fee", money(selectedOrder.platform_fee)],
-                ["Delivery fee", money(selectedOrder.delivery_fee)],
+                [
+                  "Platform fee",
+                  money(selectedOrder.platform_fee),
+                ],
+                [
+                  "Delivery fee",
+                  money(selectedOrder.delivery_fee),
+                ],
                 ["Total", money(getTotal(selectedOrder))],
                 [
                   "Payment status",
@@ -1447,47 +1567,65 @@ export default function AdminPage() {
                 ],
                 [
                   "Payment ID",
-                  selectedOrder.razorpay_payment_id || "Not available",
+                  selectedOrder.razorpay_payment_id ||
+                    "Not available",
                 ],
                 [
                   "Payment order ID",
-                  selectedOrder.razorpay_order_id || "Not available",
+                  selectedOrder.razorpay_order_id ||
+                    "Not available",
                 ],
               ].map(([label, value]) => (
-                <div className="detail" key={label}>
-                  <span className="detail-label">{label}</span>
-                  <span className="detail-value">{value}</span>
+                <div className="dashboard-detail" key={label}>
+                  <span className="dashboard-detail-label">
+                    {label}
+                  </span>
+                  <span className="dashboard-detail-value">
+                    {value}
+                  </span>
                 </div>
               ))}
             </section>
 
-            <section className="section">
+            <section className="dashboard-section">
               <h3>Fulfilment</h3>
-              <div className="detail">
-                <span className="detail-label">Current status</span>
-                <span className="detail-value">
+
+              <div className="dashboard-detail">
+                <span className="dashboard-detail-label">
+                  Current status
+                </span>
+                <span className="dashboard-detail-value">
                   {selectedOrder.status || "pending"}
                 </span>
               </div>
+
               <label
                 htmlFor="drawer-status"
-                className="detail-label"
-                style={{ display: "block", margin: "14px 0 8px" }}
+                className="dashboard-detail-label"
+                style={{
+                  display: "block",
+                  margin: "14px 0 8px",
+                  fontSize: "12px",
+                }}
               >
                 Update fulfilment status
               </label>
+
               <select
                 id="drawer-status"
-                className="select"
-                style={{ width: "100%" }}
+                className="dashboard-drawer-status"
                 value={
                   STATUS_OPTIONS.includes(
-                    normalizeStatus(selectedOrder.status) as OrderStatus,
+                    normalizeStatus(
+                      selectedOrder.status,
+                    ) as OrderStatus,
                   )
                     ? normalizeStatus(selectedOrder.status)
                     : "pending"
                 }
-                disabled={updatingId === String(selectedOrder.id)}
+                disabled={
+                  updatingId === String(selectedOrder.id)
+                }
                 onChange={(event) =>
                   void updateStatus(
                     selectedOrder,
@@ -1497,7 +1635,8 @@ export default function AdminPage() {
               >
                 {STATUS_OPTIONS.map((status) => (
                   <option key={status} value={status}>
-                    {status.charAt(0).toUpperCase() + status.slice(1)}
+                    {status.charAt(0).toUpperCase() +
+                      status.slice(1)}
                   </option>
                 ))}
               </select>
@@ -1505,6 +1644,6 @@ export default function AdminPage() {
           </aside>
         </div>
       )}
-    </main>
+    </div>
   );
 }
