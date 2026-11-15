@@ -1,4 +1,3 @@
-
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -24,9 +23,7 @@ async function authorize(request: NextRequest) {
     .get("authorization")
     ?.match(/^Bearer\s+(.+)$/i)?.[1];
 
-  if (!token) {
-    return null;
-  }
+  if (!token) return null;
 
   const authClient = createClient(supabaseUrl, publishableKey, {
     auth: {
@@ -37,9 +34,7 @@ async function authorize(request: NextRequest) {
 
   const { data, error } = await authClient.auth.getUser(token);
 
-  if (error || !data.user?.email) {
-    return null;
-  }
+  if (error || !data.user?.email) return null;
 
   if (data.user.email.trim().toLowerCase() !== adminEmail) {
     return null;
@@ -90,8 +85,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// Product creation is intentionally disabled.
-// Add new products directly through the development workflow.
+// Product creation remains disabled.
 export async function POST() {
   return responseError(
     "Product creation is disabled in the admin dashboard.",
@@ -107,16 +101,16 @@ export async function PATCH(request: NextRequest) {
       return responseError("Administrator access required.", 403);
     }
 
-    let body: {
-      id?: unknown;
-      price?: unknown;
-      is_on_sale?: unknown;
-      is_out_of_stock?: unknown;
-      is_active?: unknown;
-    };
+    let body: Record<string, unknown>;
 
     try {
-      body = await request.json();
+      const parsed: unknown = await request.json();
+
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return responseError("Invalid JSON request body.", 400);
+      }
+
+      body = parsed as Record<string, unknown>;
     } catch {
       return responseError("Invalid JSON request body.", 400);
     }
@@ -127,18 +121,60 @@ export async function PATCH(request: NextRequest) {
       return responseError("A product ID is required.", 400);
     }
 
+    const { data: existing, error: existingError } = await supabase
+      .from("products")
+      .select("id, price, original_price")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (existingError) throw existingError;
+
+    if (!existing) {
+      return responseError("Product not found.", 404);
+    }
+
     const updates: Record<string, unknown> = {};
 
-    if (Object.prototype.hasOwnProperty.call(body, "price")) {
+    const hasPrice = Object.prototype.hasOwnProperty.call(body, "price");
+    const hasMrp = Object.prototype.hasOwnProperty.call(
+      body,
+      "original_price"
+    );
+
+    const nextPrice = hasPrice ? body.price : Number(existing.price);
+    const nextMrp = hasMrp
+      ? body.original_price
+      : Number(existing.original_price);
+
+    if (hasPrice || hasMrp) {
       if (
-        typeof body.price !== "number" ||
-        !Number.isSafeInteger(body.price) ||
-        body.price < 0
+        typeof nextPrice !== "number" ||
+        !Number.isSafeInteger(nextPrice) ||
+        nextPrice <= 0
       ) {
-        return responseError("Selling price must be a valid non-negative whole number.", 400);
+        return responseError(
+          "Selling price must be a positive whole number.",
+          400
+        );
       }
 
-      updates.price = body.price;
+      if (
+        typeof nextMrp !== "number" ||
+        !Number.isSafeInteger(nextMrp) ||
+        nextMrp <= 0
+      ) {
+        return responseError("MRP must be a positive whole number.", 400);
+      }
+
+      if (nextPrice > nextMrp) {
+        return responseError(
+          "Selling price cannot be greater than MRP.",
+          400
+        );
+      }
+
+      updates.price = nextPrice;
+      updates.original_price = nextMrp;
     }
 
     if (Object.prototype.hasOwnProperty.call(body, "is_on_sale")) {
@@ -196,7 +232,7 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
-// Product deletion is intentionally disabled.
+// Product deletion remains disabled.
 export async function DELETE() {
   return responseError(
     "Product deletion is disabled in the admin dashboard.",
