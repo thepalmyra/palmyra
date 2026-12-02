@@ -31,7 +31,7 @@ const money = (value: number) =>
   }).format(value);
 
 function getDiscount(mrp: number, price: number) {
-  if (!mrp || mrp <= 0 || price < 0 || price > mrp) return 0;
+  if (mrp <= 0 || price < 0 || price > mrp) return 0;
   return Math.round(((mrp - price) / mrp) * 100);
 }
 
@@ -48,6 +48,7 @@ export default function AdminProductsPage() {
   const [forbidden, setForbidden] = useState(false);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [availabilityFilter, setAvailabilityFilter] = useState("all");
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -170,6 +171,31 @@ export default function AdminProductsPage() {
     [products]
   );
 
+  const hasChanges = useCallback(
+    (product: Product) => {
+      const draft = drafts[product.id];
+      if (!draft) return false;
+
+      return (
+        draft.price !== String(product.price) ||
+        draft.original_price !== String(product.original_price ?? "") ||
+        draft.is_on_sale !== product.is_on_sale ||
+        draft.is_out_of_stock !== product.is_out_of_stock
+      );
+    },
+    [drafts]
+  );
+
+  const changedProducts = products.filter(hasChanges).length;
+
+  const saleCount = products.filter(
+    (product) => product.is_on_sale && !product.is_out_of_stock
+  ).length;
+
+  const outOfStockCount = products.filter(
+    (product) => product.is_out_of_stock
+  ).length;
+
   const filteredProducts = useMemo(() => {
     const term = search.trim().toLowerCase();
 
@@ -183,41 +209,17 @@ export default function AdminProductsPage() {
       const matchesCategory =
         categoryFilter === "all" || product.category === categoryFilter;
 
-      return matchesSearch && matchesCategory;
+      const matchesAvailability =
+        availabilityFilter === "all" ||
+        (availabilityFilter === "sale" &&
+          product.is_on_sale &&
+          !product.is_out_of_stock) ||
+        (availabilityFilter === "out" && product.is_out_of_stock) ||
+        (availabilityFilter === "unavailable" && !product.is_on_sale);
+
+      return matchesSearch && matchesCategory && matchesAvailability;
     });
-  }, [products, search, categoryFilter]);
-
-  const changedProducts = products.filter((product) => {
-    const draft = drafts[product.id];
-    if (!draft) return false;
-
-    return (
-      draft.price !== String(product.price) ||
-      draft.original_price !== String(product.original_price ?? "") ||
-      draft.is_on_sale !== product.is_on_sale ||
-      draft.is_out_of_stock !== product.is_out_of_stock
-    );
-  }).length;
-
-  const saleCount = products.filter(
-    (product) => product.is_on_sale && !product.is_out_of_stock
-  ).length;
-
-  const outOfStockCount = products.filter(
-    (product) => product.is_out_of_stock
-  ).length;
-
-  const hasChanges = (product: Product) => {
-    const draft = drafts[product.id];
-    if (!draft) return false;
-
-    return (
-      draft.price !== String(product.price) ||
-      draft.original_price !== String(product.original_price ?? "") ||
-      draft.is_on_sale !== product.is_on_sale ||
-      draft.is_out_of_stock !== product.is_out_of_stock
-    );
-  };
+  }, [products, search, categoryFilter, availabilityFilter]);
 
   const updateDraft = (
     id: string,
@@ -244,11 +246,7 @@ export default function AdminProductsPage() {
     const price = Number(priceText);
     const original_price = Number(mrpText);
 
-    if (
-      !priceText ||
-      !Number.isSafeInteger(price) ||
-      price <= 0
-    ) {
+    if (!priceText || !Number.isSafeInteger(price) || price <= 0) {
       setError(`Enter a valid selling price for ${product.name}.`);
       setNotice("");
       return;
@@ -327,15 +325,17 @@ export default function AdminProductsPage() {
         );
       }
 
-      const updated = result.product as Partial<Product>;
+      const updated = result.product as Partial<Product> | undefined;
 
       const savedProduct: Product = {
         ...product,
-        price: Number(updated.price ?? price),
-        original_price: Number(updated.original_price ?? original_price),
-        is_on_sale: updated.is_on_sale ?? draft.is_on_sale,
+        price: Number(updated?.price ?? price),
+        original_price: Number(
+          updated?.original_price ?? original_price
+        ),
+        is_on_sale: updated?.is_on_sale ?? draft.is_on_sale,
         is_out_of_stock:
-          updated.is_out_of_stock ?? draft.is_out_of_stock,
+          updated?.is_out_of_stock ?? draft.is_out_of_stock,
       };
 
       setProducts((current) =>
@@ -348,7 +348,7 @@ export default function AdminProductsPage() {
         ...current,
         [product.id]: {
           price: String(savedProduct.price),
-          original_price: String(savedProduct.original_price),
+          original_price: String(savedProduct.original_price ?? ""),
           is_on_sale: savedProduct.is_on_sale,
           is_out_of_stock: savedProduct.is_out_of_stock,
         },
@@ -368,7 +368,7 @@ export default function AdminProductsPage() {
     return (
       <main className="products-page">
         <section className="access-card">
-          <div className="access-icon">P</div>
+          <div className="brand-mark">P</div>
           <p className="eyebrow">PALMYRA ADMIN</p>
           <h1>
             {signedOut ? "Sign-in required" : "Administrator access only"}
@@ -395,16 +395,23 @@ export default function AdminProductsPage() {
       <div className="page-inner">
         <header className="page-header">
           <div>
-            <div className="breadcrumb">ADMIN <span>/</span> PRODUCTS</div>
-            <h1>Products</h1>
-            <p className="subtitle">
-              Update product prices and availability.
-            </p>
+            <div className="breadcrumb">
+              ADMIN <span>/</span> PRODUCTS
+            </div>
+            <div className="heading-row">
+              <div className="heading-accent" />
+              <div>
+                <h1>Products</h1>
+                <p className="subtitle">
+                  Manage product pricing, offers and availability.
+                </p>
+              </div>
+            </div>
           </div>
 
           <div className="header-actions">
             <Link href="/" className="secondary-button">
-              View Store ↗
+              View Store <span>↗</span>
             </Link>
             <button
               type="button"
@@ -412,54 +419,80 @@ export default function AdminProductsPage() {
               onClick={() => void loadProducts()}
               disabled={loading}
             >
-              {loading ? "Loading..." : "↻ Refresh"}
+              <span className="refresh-icon">↻</span>
+              {loading ? "Loading..." : "Refresh"}
             </button>
           </div>
         </header>
 
         <section className="summary-grid">
           <div className="summary-card">
-            <span>Total products</span>
+            <div className="summary-top">
+              <span>Total products</span>
+              <span className="summary-icon">▦</span>
+            </div>
             <strong>{loading ? "—" : products.length}</strong>
+            <small>Products in catalogue</small>
           </div>
+
           <div className="summary-card">
-            <span>On Sale</span>
+            <div className="summary-top">
+              <span>On Sale</span>
+              <span className="summary-icon red-icon">%</span>
+            </div>
             <strong>{loading ? "—" : saleCount}</strong>
+            <small>Available for customers</small>
           </div>
+
           <div className="summary-card">
-            <span>Out of Stock</span>
+            <div className="summary-top">
+              <span>Out of Stock</span>
+              <span className="summary-icon">!</span>
+            </div>
             <strong>{loading ? "—" : outOfStockCount}</strong>
+            <small>Currently unavailable</small>
           </div>
+
           <div className="summary-card">
-            <span>Unsaved changes</span>
-            <strong className={changedProducts > 0 ? "blue-text" : ""}>
+            <div className="summary-top">
+              <span>Unsaved changes</span>
+              <span className="summary-icon red-icon">✎</span>
+            </div>
+            <strong className={changedProducts > 0 ? "red-text" : ""}>
               {loading ? "—" : changedProducts}
             </strong>
+            <small>Changes waiting to be saved</small>
           </div>
         </section>
 
         <section className="catalogue">
           <div className="catalogue-heading">
             <div>
-              <h2>Manage catalogue</h2>
-              <p>Change MRP, selling price and product availability.</p>
+              <div className="section-kicker">CATALOGUE CONTROL</div>
+              <h2>Manage your products</h2>
+              <p>
+                Edit MRP, selling price, discount and product availability.
+              </p>
             </div>
             <span className="product-count">
-              {filteredProducts.length} products
+              {filteredProducts.length}{" "}
+              {filteredProducts.length === 1 ? "product" : "products"}
             </span>
           </div>
 
           <div className="filters">
-            <input
-              type="search"
-              className="search-input"
-              placeholder="Search products..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
+            <label className="search-wrap">
+              <span className="search-icon">⌕</span>
+              <input
+                type="search"
+                placeholder="Search by product name or ID..."
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                aria-label="Search products"
+              />
+            </label>
 
             <select
-              className="category-select"
               value={categoryFilter}
               onChange={(event) => setCategoryFilter(event.target.value)}
               aria-label="Filter by category"
@@ -471,17 +504,30 @@ export default function AdminProductsPage() {
                 </option>
               ))}
             </select>
+
+            <select
+              value={availabilityFilter}
+              onChange={(event) => setAvailabilityFilter(event.target.value)}
+              aria-label="Filter by availability"
+            >
+              <option value="all">All availability</option>
+              <option value="sale">On Sale</option>
+              <option value="out">Out of Stock</option>
+              <option value="unavailable">Sale label off</option>
+            </select>
           </div>
 
           {error && (
             <div className="feedback error" role="alert">
-              {error}
+              <strong>Something went wrong</strong>
+              <span>{error}</span>
             </div>
           )}
 
           {notice && (
             <div className="feedback success" role="status">
-              ✓ {notice}
+              <span className="feedback-check">✓</span>
+              {notice}
             </div>
           )}
 
@@ -499,13 +545,14 @@ export default function AdminProductsPage() {
           ) : filteredProducts.length === 0 ? (
             <div className="empty-state">
               <strong>No matching products</strong>
-              <span>Try another search or category.</span>
+              <span>Try another search or filter.</span>
               <button
                 type="button"
-                className="clear-button"
+                className="text-button"
                 onClick={() => {
                   setSearch("");
                   setCategoryFilter("all");
+                  setAvailabilityFilter("all");
                 }}
               >
                 Clear filters
@@ -521,6 +568,7 @@ export default function AdminProductsPage() {
                 const saving = savingId === product.id;
                 const price = Number(draft.price);
                 const mrp = Number(draft.original_price);
+
                 const validPrices =
                   Number.isSafeInteger(price) &&
                   Number.isSafeInteger(mrp) &&
@@ -540,7 +588,7 @@ export default function AdminProductsPage() {
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={product.image} alt={product.name} />
                         ) : (
-                          <span>P</span>
+                          <span className="image-placeholder">P</span>
                         )}
                       </div>
 
@@ -557,10 +605,12 @@ export default function AdminProductsPage() {
                               Out of Stock
                             </span>
                           ) : draft.is_on_sale ? (
-                            <span className="badge sale">
-                              On Sale
+                            <span className="badge sale">On Sale</span>
+                          ) : (
+                            <span className="badge inactive">
+                              Sale label off
                             </span>
-                          ) : null}
+                          )}
 
                           {changed && (
                             <span className="badge pending">Unsaved</span>
@@ -570,13 +620,19 @@ export default function AdminProductsPage() {
                     </div>
 
                     <div className="price-section">
-                      <div className="section-label">PRODUCT PRICING</div>
+                      <div className="section-heading">
+                        <span className="section-number">01</span>
+                        <div>
+                          <strong>Product pricing</strong>
+                          <small>Set the MRP and customer selling price</small>
+                        </div>
+                      </div>
 
                       <div className="price-grid">
                         <label className="price-field">
                           <span>MRP</span>
                           <div className="input-wrap">
-                            <span>₹</span>
+                            <span className="currency">₹</span>
                             <input
                               type="number"
                               min="1"
@@ -595,9 +651,9 @@ export default function AdminProductsPage() {
                         </label>
 
                         <label className="price-field">
-                          <span>Selling Price</span>
+                          <span>Selling price</span>
                           <div className="input-wrap selling-input">
-                            <span>₹</span>
+                            <span className="currency">₹</span>
                             <input
                               type="number"
                               min="1"
@@ -616,26 +672,34 @@ export default function AdminProductsPage() {
                         </label>
                       </div>
 
-                      <div className="discount-line">
-                        <span>Discount</span>
-                        <strong>
-                          {validPrices ? `${discount}% OFF` : "Check prices"}
-                        </strong>
-                        <span className="saving-text">
+                      <div className="discount-panel">
+                        <div>
+                          <small>Customer discount</small>
+                          <strong>
+                            {validPrices ? `${discount}% OFF` : "Check prices"}
+                          </strong>
+                        </div>
+                        <div className="discount-saving">
                           {validPrices && discount > 0
                             ? `Customer saves ${money(mrp - price)}`
                             : "No discount"}
-                        </span>
+                        </div>
                       </div>
                     </div>
 
                     <div className="settings-section">
-                      <div className="section-label">PRODUCT SETTINGS</div>
+                      <div className="section-heading">
+                        <span className="section-number">02</span>
+                        <div>
+                          <strong>Availability and offers</strong>
+                          <small>Control how this product appears in Store</small>
+                        </div>
+                      </div>
 
                       <label className="setting-row">
                         <span>
-                          <strong>Sale label</strong>
-                          <small>Show the On Sale label</small>
+                          <strong>Show On Sale label</strong>
+                          <small>Display the sale label on the product</small>
                         </span>
                         <input
                           type="checkbox"
@@ -651,7 +715,7 @@ export default function AdminProductsPage() {
                       <label className="setting-row">
                         <span>
                           <strong>Out of Stock</strong>
-                          <small>Prevent customers from buying</small>
+                          <small>Prevent customers from purchasing</small>
                         </span>
                         <input
                           type="checkbox"
@@ -677,7 +741,8 @@ export default function AdminProductsPage() {
                         disabled={saving || !changed}
                         onClick={() => void saveProduct(product)}
                       >
-                        {saving ? "Saving..." : "Save Changes"}
+                        {saving ? "Saving..." : "Save changes"}
+                        {!saving && <span>→</span>}
                       </button>
                     </div>
                   </article>
@@ -688,7 +753,8 @@ export default function AdminProductsPage() {
         </section>
 
         <footer className="footer">
-          PALMYRA ADMIN <span>PRODUCT MANAGEMENT</span>
+          <span>PALMYRA ADMIN</span>
+          <span>PRODUCT MANAGEMENT</span>
         </footer>
       </div>
 
@@ -699,15 +765,26 @@ export default function AdminProductsPage() {
 
 const styles = `
   .products-page {
+    --page-bg: #090909;
+    --panel: #111111;
+    --panel-raised: #171717;
+    --panel-soft: #1d1d1d;
+    --line: #303030;
+    --line-soft: #252525;
+    --white: #ffffff;
+    --muted: #a1a1a1;
+    --subtle: #737373;
+    --red: #e21b2d;
+    --red-dark: #a90f20;
     width: 100%;
     min-height: 100%;
-    color: #f1f4f8;
+    color: var(--white);
     font-family: inherit;
   }
 
   .page-inner {
     width: 100%;
-    max-width: 1250px;
+    max-width: 1320px;
     margin: 0 auto;
   }
 
@@ -716,39 +793,53 @@ const styles = `
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 18px;
-    margin-bottom: 22px;
+    gap: 22px;
+    margin-bottom: 25px;
   }
 
   .breadcrumb {
-    margin-bottom: 9px;
-    color: #8e9bad;
+    margin-bottom: 13px;
+    color: #929292;
     font-size: 10px;
     font-weight: 800;
-    letter-spacing: 1.5px;
+    letter-spacing: 1.7px;
   }
 
   .breadcrumb span {
-    padding: 0 5px;
-    color: #566273;
+    padding: 0 7px;
+    color: var(--red);
+  }
+
+  .heading-row {
+    display: flex;
+    align-items: stretch;
+    gap: 13px;
+  }
+
+  .heading-accent {
+    width: 4px;
+    min-height: 48px;
+    border-radius: 5px;
+    background: var(--red);
   }
 
   .page-header h1 {
     margin: 0;
-    font-size: clamp(27px, 4vw, 35px);
-    font-weight: 750;
-    letter-spacing: -1px;
+    font-size: clamp(28px, 4vw, 38px);
+    font-weight: 800;
+    letter-spacing: -1.2px;
   }
 
   .subtitle {
     margin: 7px 0 0;
-    color: #9aa5b4;
+    color: #a0a0a0;
     font-size: 13px;
   }
 
   .header-actions {
     display: flex;
-    gap: 9px;
+    align-items: center;
+    gap: 10px;
   }
 
   .secondary-button,
@@ -756,23 +847,35 @@ const styles = `
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 42px;
-    padding: 0 14px;
-    border: 1px solid #384456;
-    border-radius: 9px;
-    background: #1b2430;
-    color: #e7edf5;
+    gap: 9px;
+    min-height: 43px;
+    padding: 0 16px;
+    border: 1px solid #444;
+    border-radius: 8px;
+    background: #151515;
+    color: #fff;
     font: inherit;
     font-size: 12px;
-    font-weight: 650;
+    font-weight: 700;
     text-decoration: none;
     cursor: pointer;
+    transition: border-color .15s ease, background .15s ease;
+  }
+
+  .secondary-button:hover {
+    border-color: #777;
+    background: #202020;
   }
 
   .refresh-button {
-    border-color: #3478e5;
-    background: #2563c7;
-    color: white;
+    border-color: var(--red);
+    background: var(--red);
+    color: #fff;
+  }
+
+  .refresh-button:hover:not(:disabled) {
+    border-color: #ff3345;
+    background: #c91527;
   }
 
   .refresh-button:disabled {
@@ -780,130 +883,226 @@ const styles = `
     cursor: wait;
   }
 
-  .summary-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
-    margin-bottom: 20px;
-  }
-
-  .summary-card {
-    display: flex;
-    flex-direction: column;
-    gap: 11px;
-    padding: 17px;
-    border: 1px solid #303b4a;
-    border-radius: 12px;
-    background: #19212c;
-  }
-
-  .summary-card span {
-    color: #a3afbd;
-    font-size: 11px;
-  }
-
-  .summary-card strong {
-    color: #f4f7fb;
-    font-size: 27px;
+  .refresh-icon {
+    font-size: 18px;
     line-height: 1;
   }
 
-  .summary-card strong.blue-text {
-    color: #65a4ff;
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 13px;
+    margin-bottom: 22px;
+  }
+
+  .summary-card {
+    min-width: 0;
+    padding: 17px 18px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: linear-gradient(145deg, #171717, #101010);
+  }
+
+  .summary-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .summary-top > span:first-child {
+    color: #b5b5b5;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .summary-icon {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    place-items: center;
+    border: 1px solid #414141;
+    border-radius: 7px;
+    background: #202020;
+    color: #eee;
+    font-size: 14px;
+    font-weight: 800;
+  }
+
+  .summary-icon.red-icon {
+    border-color: #6d2028;
+    background: #321317;
+    color: #ff5362;
+  }
+
+  .summary-card > strong {
+    display: block;
+    margin-top: 15px;
+    color: #fff;
+    font-size: 29px;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .summary-card > strong.red-text {
+    color: #ff4658;
+  }
+
+  .summary-card > small {
+    display: block;
+    margin-top: 8px;
+    color: #777;
+    font-size: 10px;
   }
 
   .catalogue {
     overflow: hidden;
-    border: 1px solid #303b4a;
-    border-radius: 13px;
-    background: #171f29;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #101010;
   }
 
   .catalogue-heading {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 20px;
-    border-bottom: 1px solid #303b4a;
+    gap: 14px;
+    padding: 21px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .section-kicker {
+    margin-bottom: 8px;
+    color: #f04454;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 1.7px;
   }
 
   .catalogue-heading h2 {
     margin: 0;
-    font-size: 18px;
-    font-weight: 700;
+    color: #fff;
+    font-size: 19px;
+    font-weight: 750;
   }
 
   .catalogue-heading p {
     margin: 6px 0 0;
-    color: #9aa5b4;
+    color: #999;
     font-size: 12px;
     line-height: 1.5;
   }
 
   .product-count {
     flex-shrink: 0;
-    color: #aab7c7;
-    font-size: 11px;
+    padding: 7px 10px;
+    border: 1px solid #3b3b3b;
+    border-radius: 6px;
+    background: #1a1a1a;
+    color: #ddd;
+    font-size: 10px;
+    font-weight: 700;
   }
 
   .filters {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 210px;
+    grid-template-columns: minmax(200px, 1fr) minmax(145px, 190px) minmax(145px, 190px);
     gap: 10px;
     padding: 15px 20px;
-    border-bottom: 1px solid #303b4a;
+    border-bottom: 1px solid var(--line);
   }
 
-  .search-input,
-  .category-select {
-    width: 100%;
+  .search-wrap {
+    display: flex;
+    align-items: center;
+    gap: 9px;
     min-width: 0;
     height: 43px;
     padding: 0 12px;
-    border: 1px solid #3b4859;
-    border-radius: 8px;
-    outline: none;
-    background: #111923;
-    color: #f1f4f8;
+    border: 1px solid #3c3c3c;
+    border-radius: 7px;
+    background: #090909;
+  }
+
+  .search-icon {
+    color: #999;
+    font-size: 22px;
+    line-height: 1;
+  }
+
+  .search-wrap input {
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: #fff;
     font: inherit;
-    font-size: 13px;
+    font-size: 12px;
   }
 
-  .search-input::placeholder {
-    color: #788697;
+  .search-wrap input::placeholder {
+    color: #777;
   }
 
-  .search-input:focus,
-  .category-select:focus {
-    border-color: #4389ee;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, .15);
+  .filters select {
+    width: 100%;
+    min-width: 0;
+    height: 43px;
+    padding: 0 11px;
+    border: 1px solid #3c3c3c;
+    border-radius: 7px;
+    outline: 0;
+    background: #090909;
+    color: #eee;
+    font: inherit;
+    font-size: 11px;
   }
 
-  .category-select option {
-    background: #171f29;
+  .search-wrap:focus-within,
+  .filters select:focus {
+    border-color: var(--red);
+    box-shadow: 0 0 0 2px rgba(226, 27, 45, .13);
+  }
+
+  .filters select option {
+    background: #111;
+    color: #fff;
   }
 
   .feedback {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
     margin: 14px 20px 0;
     padding: 12px 14px;
     border: 1px solid;
-    border-radius: 8px;
+    border-radius: 7px;
     font-size: 12px;
     line-height: 1.6;
     overflow-wrap: anywhere;
   }
 
   .feedback.error {
-    border-color: #854747;
-    background: #2b1c20;
-    color: #ffb8b8;
+    flex-direction: column;
+    gap: 3px;
+    border-color: #8a3039;
+    background: #281114;
+    color: #ffb6bd;
   }
 
   .feedback.success {
-    border-color: #37634d;
-    background: #172a23;
-    color: #a9e4c1;
+    align-items: center;
+    border-color: #565656;
+    background: #1b1b1b;
+    color: #eee;
+  }
+
+  .feedback-check {
+    color: #ff5362;
+    font-weight: 900;
   }
 
   .product-list {
@@ -916,9 +1115,14 @@ const styles = `
   .product-card {
     min-width: 0;
     padding: 16px;
-    border: 1px solid #354253;
-    border-radius: 11px;
-    background: #1c2632;
+    border: 1px solid #343434;
+    border-radius: 10px;
+    background: linear-gradient(145deg, #1a1a1a, #131313);
+    transition: border-color .15s ease;
+  }
+
+  .product-card:hover {
+    border-color: #555;
   }
 
   .product-top {
@@ -927,22 +1131,19 @@ const styles = `
     gap: 13px;
     min-width: 0;
     padding-bottom: 15px;
-    border-bottom: 1px solid #354253;
+    border-bottom: 1px solid #333;
   }
 
   .product-image {
     display: grid;
-    flex: 0 0 76px;
-    width: 76px;
+    flex: 0 0 78px;
+    width: 78px;
     height: 82px;
     place-items: center;
     overflow: hidden;
-    border: 1px solid #3b4859;
-    border-radius: 9px;
-    background: #121b26;
-    color: #8fbaff;
-    font-size: 22px;
-    font-weight: 800;
+    border: 1px solid #393939;
+    border-radius: 8px;
+    background: #090909;
   }
 
   .product-image img {
@@ -951,28 +1152,35 @@ const styles = `
     object-fit: contain;
   }
 
+  .image-placeholder {
+    color: var(--red);
+    font-size: 25px;
+    font-weight: 900;
+  }
+
   .product-info {
     min-width: 0;
   }
 
   .category-label {
-    color: #76aaff;
-    font-size: 10px;
-    font-weight: 750;
-    letter-spacing: .8px;
+    color: #ff5362;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 1px;
     text-transform: uppercase;
   }
 
   .product-info h3 {
     margin: 5px 0;
-    color: #f3f6fa;
+    color: #fff;
     font-size: 15px;
+    font-weight: 750;
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
 
   .product-id {
-    color: #8390a0;
+    color: #777;
     font-size: 9px;
     overflow-wrap: anywhere;
   }
@@ -988,7 +1196,7 @@ const styles = `
     display: inline-flex;
     align-items: center;
     min-height: 21px;
-    padding: 2px 7px;
+    padding: 2px 8px;
     border: 1px solid;
     border-radius: 5px;
     font-size: 9px;
@@ -996,35 +1204,67 @@ const styles = `
   }
 
   .badge.sale {
-    border-color: #315d92;
-    background: #1b3452;
-    color: #a8ceff;
+    border-color: #8d202b;
+    background: #351217;
+    color: #ff8791;
   }
 
   .badge.unavailable {
-    border-color: #82504e;
-    background: #392321;
-    color: #ffb7b0;
+    border-color: #666;
+    background: #292929;
+    color: #eee;
+  }
+
+  .badge.inactive {
+    border-color: #555;
+    background: #202020;
+    color: #aaa;
   }
 
   .badge.pending {
-    border-color: #49658a;
-    background: #24364d;
-    color: #b5d1f8;
+    border-color: #8d202b;
+    background: #351217;
+    color: #ff8791;
   }
 
   .price-section,
   .settings-section {
-    padding: 15px 0;
-    border-bottom: 1px solid #354253;
+    padding: 16px 0;
+    border-bottom: 1px solid #333;
   }
 
-  .section-label {
-    margin-bottom: 12px;
-    color: #9aa8b9;
+  .section-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 13px;
+  }
+
+  .section-number {
+    display: grid;
+    flex: 0 0 27px;
+    width: 27px;
+    height: 27px;
+    place-items: center;
+    border: 1px solid #70212a;
+    border-radius: 6px;
+    background: #2a1114;
+    color: #ff5968;
     font-size: 9px;
     font-weight: 800;
-    letter-spacing: 1.2px;
+  }
+
+  .section-heading strong {
+    display: block;
+    color: #eee;
+    font-size: 12px;
+  }
+
+  .section-heading small {
+    display: block;
+    margin-top: 3px;
+    color: #858585;
+    font-size: 10px;
   }
 
   .price-grid {
@@ -1041,30 +1281,30 @@ const styles = `
   }
 
   .price-field > span {
-    color: #dce4ed;
-    font-size: 12px;
-    font-weight: 650;
+    color: #ddd;
+    font-size: 11px;
+    font-weight: 700;
   }
 
   .input-wrap {
     display: flex;
     align-items: center;
-    height: 49px;
+    height: 47px;
     min-width: 0;
     padding: 0 11px;
-    border: 1px solid #48576a;
-    border-radius: 8px;
-    background: #111923;
+    border: 1px solid #454545;
+    border-radius: 7px;
+    background: #090909;
   }
 
   .input-wrap:focus-within {
-    border-color: #4389ee;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, .15);
+    border-color: var(--red);
+    box-shadow: 0 0 0 2px rgba(226, 27, 45, .13);
   }
 
-  .input-wrap > span {
+  .input-wrap .currency {
     margin-right: 7px;
-    color: #aab8c8;
+    color: #aaa;
     font-size: 14px;
   }
 
@@ -1074,12 +1314,12 @@ const styles = `
     height: 100%;
     padding: 0;
     border: 0;
-    outline: none;
+    outline: 0;
     background: transparent;
-    color: #f5f8fc;
+    color: #fff;
     font: inherit;
     font-size: 17px;
-    font-weight: 700;
+    font-weight: 750;
     font-variant-numeric: tabular-nums;
   }
 
@@ -1094,27 +1334,40 @@ const styles = `
   }
 
   .selling-input {
-    border-color: #3977c9;
-    background: #14243a;
+    border-color: #8d202b;
+    background: #1c0d0f;
   }
 
-  .discount-line {
+  .discount-panel {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 9px;
+    gap: 10px;
     margin-top: 12px;
-    color: #a7b4c3;
-    font-size: 11px;
+    padding: 11px 12px;
+    border: 1px solid #3b2528;
+    border-radius: 7px;
+    background: #1d1113;
   }
 
-  .discount-line strong {
-    color: #82b5ff;
-    font-size: 13px;
+  .discount-panel small {
+    display: block;
+    margin-bottom: 4px;
+    color: #999;
+    font-size: 9px;
   }
 
-  .saving-text {
-    color: #8e9cad;
+  .discount-panel strong {
+    color: #ff6572;
+    font-size: 15px;
+    font-weight: 850;
+  }
+
+  .discount-saving {
+    color: #c8c8c8;
+    font-size: 10px;
+    text-align: right;
   }
 
   .setting-row {
@@ -1122,32 +1375,32 @@ const styles = `
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    min-height: 51px;
+    min-height: 53px;
     cursor: pointer;
   }
 
   .setting-row + .setting-row {
-    border-top: 1px solid #303b4a;
+    border-top: 1px solid #303030;
   }
 
   .setting-row strong {
     display: block;
-    color: #e5ebf2;
-    font-size: 12px;
+    color: #eee;
+    font-size: 11px;
   }
 
   .setting-row small {
     display: block;
     margin-top: 4px;
-    color: #8e9cad;
+    color: #858585;
     font-size: 10px;
   }
 
   .setting-row input {
     flex: 0 0 auto;
-    width: 22px;
-    height: 22px;
-    accent-color: #347ee5;
+    width: 19px;
+    height: 19px;
+    accent-color: var(--red);
     cursor: pointer;
   }
 
@@ -1163,12 +1416,12 @@ const styles = `
     display: flex;
     align-items: center;
     gap: 7px;
-    color: #8fb99d;
+    color: #aaa;
     font-size: 10px;
   }
 
   .save-status.changed {
-    color: #91bcf5;
+    color: #ff6875;
   }
 
   .status-dot {
@@ -1179,33 +1432,42 @@ const styles = `
   }
 
   .save-button {
-    min-height: 44px;
-    padding: 0 17px;
-    border: 1px solid #3478e5;
-    border-radius: 8px;
-    background: #2563c7;
-    color: white;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 42px;
+    padding: 0 16px;
+    border: 1px solid var(--red);
+    border-radius: 7px;
+    background: var(--red);
+    color: #fff;
     font: inherit;
-    font-size: 12px;
-    font-weight: 750;
+    font-size: 11px;
+    font-weight: 800;
     cursor: pointer;
     transition: background .15s ease;
   }
 
   .save-button:hover:not(:disabled) {
-    background: #3479df;
+    border-color: #ff3b4d;
+    background: #c91427;
   }
 
   .save-button:disabled {
-    border-color: #3b4859;
-    background: #303b49;
-    color: #8793a2;
+    border-color: #414141;
+    background: #292929;
+    color: #777;
     cursor: not-allowed;
+  }
+
+  .save-button span {
+    font-size: 15px;
   }
 
   .empty-state {
     display: flex;
-    min-height: 220px;
+    min-height: 230px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
@@ -1215,20 +1477,20 @@ const styles = `
   }
 
   .empty-state strong {
-    color: #e9eef5;
+    color: #eee;
     font-size: 14px;
   }
 
   .empty-state span {
-    color: #94a1b1;
+    color: #888;
     font-size: 12px;
   }
 
   .loader {
-    width: 25px;
-    height: 25px;
-    border: 3px solid #354253;
-    border-top-color: #4389ee;
+    width: 27px;
+    height: 27px;
+    border: 3px solid #383838;
+    border-top-color: var(--red);
     border-radius: 50%;
     animation: spin .8s linear infinite;
   }
@@ -1237,13 +1499,14 @@ const styles = `
     to { transform: rotate(360deg); }
   }
 
-  .clear-button {
+  .text-button {
     margin-top: 5px;
     border: 0;
     background: transparent;
-    color: #83b5ff;
+    color: #ff5968;
     font: inherit;
     font-size: 12px;
+    font-weight: 700;
     cursor: pointer;
   }
 
@@ -1251,53 +1514,52 @@ const styles = `
     display: flex;
     justify-content: space-between;
     gap: 10px;
-    padding: 18px 2px;
-    color: #8190a2;
+    padding: 19px 2px;
+    color: #888;
     font-size: 9px;
-    letter-spacing: 1px;
-  }
-
-  .footer span {
-    color: #657487;
+    font-weight: 750;
+    letter-spacing: 1.4px;
   }
 
   .access-card {
-    max-width: 420px;
+    max-width: 430px;
     margin: 50px auto;
-    padding: 28px;
-    border: 1px solid #354253;
-    border-radius: 13px;
-    background: #19212c;
+    padding: 30px;
+    border: 1px solid #383838;
+    border-radius: 12px;
+    background: #141414;
     text-align: center;
   }
 
-  .access-icon {
+  .brand-mark {
     display: grid;
-    width: 48px;
-    height: 48px;
+    width: 49px;
+    height: 49px;
     margin: 0 auto 15px;
     place-items: center;
-    border: 1px solid #4389ee;
-    border-radius: 12px;
-    color: #83b5ff;
-    font-size: 23px;
-    font-weight: 800;
+    border: 1px solid var(--red);
+    border-radius: 10px;
+    background: #281014;
+    color: #ff5362;
+    font-size: 24px;
+    font-weight: 900;
   }
 
   .eyebrow {
-    color: #83b5ff;
+    color: #ff5362;
     font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 1.5px;
+    font-weight: 850;
+    letter-spacing: 1.6px;
   }
 
   .access-card h1 {
-    margin: 8px 0;
+    margin: 9px 0;
+    color: #fff;
     font-size: 22px;
   }
 
   .muted {
-    color: #9aa5b4;
+    color: #aaa;
     font-size: 12px;
     line-height: 1.7;
   }
@@ -1306,18 +1568,19 @@ const styles = `
     display: block;
     margin-top: 20px;
     padding: 13px;
-    border-radius: 8px;
-    background: #2563c7;
+    border: 1px solid var(--red);
+    border-radius: 7px;
+    background: var(--red);
     color: white;
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 800;
     text-decoration: none;
   }
 
   .back-link {
     display: inline-block;
     margin-top: 17px;
-    color: #a9b7c8;
+    color: #bbb;
     font-size: 11px;
     text-decoration: none;
   }
@@ -1326,13 +1589,9 @@ const styles = `
     .product-list {
       grid-template-columns: 1fr;
     }
-
-    .product-card {
-      padding: 17px;
-    }
   }
 
-  @media (max-width: 600px) {
+  @media (max-width: 650px) {
     .page-header {
       align-items: stretch;
       flex-direction: column;
@@ -1356,8 +1615,8 @@ const styles = `
       padding: 14px;
     }
 
-    .summary-card strong {
-      font-size: 24px;
+    .summary-card > strong {
+      font-size: 25px;
     }
 
     .catalogue-heading {
@@ -1385,19 +1644,6 @@ const styles = `
       height: 74px;
     }
 
-    .price-grid {
-      gap: 8px;
-    }
-
-    .input-wrap {
-      height: 52px;
-      padding: 0 9px;
-    }
-
-    .input-wrap input {
-      font-size: 18px;
-    }
-
     .save-area {
       align-items: stretch;
       flex-direction: column;
@@ -1410,12 +1656,7 @@ const styles = `
 
     .save-button {
       width: 100%;
-      min-height: 50px;
-      font-size: 14px;
-    }
-
-    .footer {
-      font-size: 8px;
+      min-height: 48px;
     }
   }
 
@@ -1430,17 +1671,28 @@ const styles = `
       height: 64px;
     }
 
+    .price-grid {
+      gap: 7px;
+    }
+
     .price-field > span {
-      font-size: 11px;
+      font-size: 10px;
+    }
+
+    .input-wrap {
+      padding: 0 8px;
     }
 
     .input-wrap input {
-      font-size: 16px;
+      font-size: 15px;
     }
 
-    .discount-line {
-      gap: 6px;
-      font-size: 10px;
+    .discount-saving {
+      text-align: left;
+    }
+
+    .footer {
+      font-size: 8px;
     }
   }
 `;
