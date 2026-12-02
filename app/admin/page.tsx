@@ -91,31 +91,6 @@ const formatDate = (value?: string | null) => {
 const normalizeStatus = (status?: string | null) =>
   (status || "pending").toLowerCase();
 
-const statusClass = (status?: string | null) => {
-  switch (normalizeStatus(status)) {
-    case "paid":
-    case "delivered":
-    case "captured":
-    case "success":
-    case "successful":
-      return "status-green";
-
-    case "processing":
-      return "status-blue";
-
-    case "shipped":
-      return "status-purple";
-
-    case "failed":
-    case "cancelled":
-    case "canceled":
-      return "status-red";
-
-    default:
-      return "status-yellow";
-  }
-};
-
 const getCustomerName = (order: Order) =>
   order.customer_name ||
   order.full_name ||
@@ -133,6 +108,41 @@ const isPaid = (order: Order) =>
     normalizeStatus(order.payment_status),
   );
 
+const paymentClass = (status?: string | null) => {
+  const value = normalizeStatus(status);
+
+  if (["paid", "captured", "success", "successful"].includes(value)) {
+    return "badge-green";
+  }
+
+  if (["failed", "cancelled", "canceled"].includes(value)) {
+    return "badge-red";
+  }
+
+  return "badge-neutral";
+};
+
+const fulfilmentClass = (status?: string | null) => {
+  switch (normalizeStatus(status)) {
+    case "delivered":
+      return "badge-green";
+    case "shipped":
+      return "badge-neutral";
+    case "processing":
+      return "badge-processing";
+    case "cancelled":
+    case "canceled":
+      return "badge-red";
+    default:
+      return "badge-pending";
+  }
+};
+
+const csvCell = (value: unknown) => {
+  const text = String(value ?? "");
+  return `"${text.replace(/"/g, '""')}"`;
+};
+
 export default function AdminPage() {
   const supabase = useMemo(() => createClient(), []);
 
@@ -143,7 +153,8 @@ export default function AdminPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("all");
+  const [paymentFilter, setPaymentFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
   const loadOrders = useCallback(async () => {
@@ -151,8 +162,6 @@ export default function AdminPage() {
     setLoading(true);
     setError("");
     setNotice("");
-    setOrders([]);
-    setSelectedOrder(null);
 
     try {
       const {
@@ -162,6 +171,7 @@ export default function AdminPage() {
 
       if (sessionError || !session?.access_token) {
         setAccess("signed-out");
+        setOrders([]);
         return;
       }
 
@@ -177,11 +187,13 @@ export default function AdminPage() {
 
       if (response.status === 401) {
         setAccess("signed-out");
+        setOrders([]);
         return;
       }
 
       if (response.status === 403) {
         setAccess("forbidden");
+        setOrders([]);
         return;
       }
 
@@ -214,7 +226,6 @@ export default function AdminPage() {
           ? err.message
           : "Unable to connect to the orders API.",
       );
-
       setAccess("error");
     } finally {
       setLoading(false);
@@ -247,14 +258,18 @@ export default function AdminPage() {
     const term = search.trim().toLowerCase();
 
     return orders.filter((order) => {
+      const payment = normalizeStatus(order.payment_status);
       const status = normalizeStatus(order.status);
-      const paid = isPaid(order);
 
-      const matchesFilter =
-        filter === "all" ||
-        (filter === "paid" && paid) ||
-        (filter === "unpaid" && !paid) ||
-        status === filter;
+      const matchesPayment =
+        paymentFilter === "all" ||
+        (paymentFilter === "paid" && isPaid(order)) ||
+        (paymentFilter === "unpaid" && !isPaid(order)) ||
+        (paymentFilter === "failed" &&
+          ["failed", "cancelled", "canceled"].includes(payment));
+
+      const matchesStatus =
+        statusFilter === "all" || status === statusFilter;
 
       const searchableText = [
         getOrderNumber(order),
@@ -269,11 +284,12 @@ export default function AdminPage() {
         .toLowerCase();
 
       return (
-        matchesFilter &&
+        matchesPayment &&
+        matchesStatus &&
         (!term || searchableText.includes(term))
       );
     });
-  }, [orders, search, filter]);
+  }, [orders, search, paymentFilter, statusFilter]);
 
   const metrics = useMemo(() => {
     const paidOrders = orders.filter(isPaid);
@@ -282,8 +298,16 @@ export default function AdminPage() {
       total: orders.length,
       paid: paidOrders.length,
       pending: orders.filter(
-        (order) =>
-          normalizeStatus(order.status) === "pending",
+        (order) => normalizeStatus(order.status) === "pending",
+      ).length,
+      processing: orders.filter(
+        (order) => normalizeStatus(order.status) === "processing",
+      ).length,
+      shipped: orders.filter(
+        (order) => normalizeStatus(order.status) === "shipped",
+      ).length,
+      delivered: orders.filter(
+        (order) => normalizeStatus(order.status) === "delivered",
       ).length,
       revenue: paidOrders.reduce(
         (sum, order) => sum + getTotal(order),
@@ -366,8 +390,7 @@ export default function AdminPage() {
       );
 
       setSelectedOrder((current) =>
-        current &&
-        String(current.id) === String(order.id)
+        current && String(current.id) === String(order.id)
           ? { ...current, ...updatedOrder }
           : current,
       );
@@ -404,15 +427,107 @@ export default function AdminPage() {
       setNotice("Shipping details copied.");
       setError("");
     } catch {
-      setError(
-        "Unable to copy details. Please copy them manually.",
-      );
+      setError("Unable to copy details. Please copy them manually.");
     }
   };
 
-  const closeDrawer = () => {
-    setSelectedOrder(null);
+  const exportOrders = () => {
+    if (filteredOrders.length === 0) {
+      setError("There are no orders to export.");
+      return;
+    }
+
+    const headers = [
+      "Order Number",
+      "Order ID",
+      "Date",
+      "Customer",
+      "Email",
+      "Phone",
+      "Address",
+      "City",
+      "State",
+      "PIN Code",
+      "Country",
+      "Items",
+      "Subtotal",
+      "Platform Fee",
+      "Delivery Fee",
+      "Total",
+      "Payment Status",
+      "Order Status",
+      "Razorpay Payment ID",
+      "Razorpay Order ID",
+    ];
+
+    const rows = filteredOrders.map((order) => {
+      const items = (order.items || [])
+        .map((item) => {
+          const name =
+            item.name || item.title || item.product_name || "Product";
+
+          return `${name} x ${item.quantity ?? 1}${
+            item.color ? ` (${item.color})` : ""
+          }${item.size ? ` / ${item.size}` : ""}`;
+        })
+        .join("; ");
+
+      return [
+        getOrderNumber(order),
+        order.id,
+        order.created_at || "",
+        getCustomerName(order),
+        order.email || "",
+        order.phone || "",
+        order.address || "",
+        order.city || "",
+        order.state || "",
+        order.pincode || order.postal_code || "",
+        order.country || "",
+        items,
+        order.subtotal ?? "",
+        order.platform_fee ?? "",
+        order.delivery_fee ?? "",
+        getTotal(order),
+        order.payment_status || "pending",
+        order.status || "pending",
+        order.razorpay_payment_id || "",
+        order.razorpay_order_id || "",
+      ];
+    });
+
+    const csv = [
+      headers.map(csvCell).join(","),
+      ...rows.map((row) => row.map(csvCell).join(",")),
+    ].join("\r\n");
+
+    const blob = new Blob(["\uFEFF" + csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `palmyra-orders-${new Date()
+      .toISOString()
+      .slice(0, 10)}.csv`;
+
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+
+    setNotice(`${filteredOrders.length} orders exported to CSV.`);
+    setError("");
   };
+
+  const clearFilters = () => {
+    setSearch("");
+    setPaymentFilter("all");
+    setStatusFilter("all");
+  };
+
+  const closeDrawer = () => setSelectedOrder(null);
 
   if (access !== "ready") {
     const signedOut = access === "signed-out";
@@ -444,11 +559,9 @@ export default function AdminPage() {
               <div className="admin-auth-icon">↗</div>
               <h1>Sign-in required</h1>
               <p>
-                Sign in to continue to your Palmyra store
-                dashboard. You must use the administrator
-                account to access customer orders.
+                Sign in with your administrator account to
+                manage Palmyra store orders.
               </p>
-
               <Link
                 href="/login?next=/admin"
                 className="admin-auth-button"
@@ -462,10 +575,8 @@ export default function AdminPage() {
               <h1>Administrator access only</h1>
               <p>
                 Your account is signed in, but it is not
-                authorized to manage store orders. Sign in
-                with the configured administrator account.
+                authorized to manage store orders.
               </p>
-
               <Link
                 href="/login?next=/admin"
                 className="admin-auth-button"
@@ -478,10 +589,8 @@ export default function AdminPage() {
               <div className="admin-auth-icon">!</div>
               <h1>Unable to verify access</h1>
               <p>
-                {error ||
-                  "Something went wrong. Please try again."}
+                {error || "Something went wrong. Please try again."}
               </p>
-
               <button
                 type="button"
                 className="admin-auth-button"
@@ -522,7 +631,7 @@ export default function AdminPage() {
             width: 100%;
             max-width: 430px;
             padding: 38px;
-            border: 1px solid #303030;
+            border: 1px solid #303034;
             border-radius: 18px;
             background: #141416;
             text-align: center;
@@ -537,7 +646,7 @@ export default function AdminPage() {
           }
 
           .admin-auth-brand span {
-            color: #d6b36a;
+            color: #ef4444;
           }
 
           .admin-auth-caption {
@@ -554,10 +663,10 @@ export default function AdminPage() {
             display: grid;
             place-items: center;
             margin: 0 auto 20px;
-            border: 1px solid #69532e;
+            border: 1px solid #71313a;
             border-radius: 14px;
-            background: #292319;
-            color: #e5c98f;
+            background: #281215;
+            color: #ff9ca5;
             font-size: 23px;
             font-weight: 800;
           }
@@ -567,7 +676,7 @@ export default function AdminPage() {
             height: 30px;
             margin: 0 auto 22px;
             border: 3px solid #383838;
-            border-top-color: #d6b36a;
+            border-top-color: #ef4444;
             border-radius: 50%;
             animation: admin-spin 0.8s linear infinite;
           }
@@ -601,10 +710,10 @@ export default function AdminPage() {
             gap: 12px;
             margin-top: 25px;
             padding: 12px 18px;
-            border: 1px solid #d6b36a;
+            border: 1px solid #ef4444;
             border-radius: 9px;
-            background: #d6b36a;
-            color: #17130b;
+            background: #ef4444;
+            color: #fff;
             font-family: inherit;
             font-size: 14px;
             font-weight: 800;
@@ -613,7 +722,7 @@ export default function AdminPage() {
           }
 
           .admin-auth-button:hover {
-            background: #e5c98f;
+            background: #dc2626;
           }
 
           .admin-auth-button:disabled {
@@ -648,7 +757,7 @@ export default function AdminPage() {
           }
 
           .admin-back-link:hover {
-            color: #e5c98f;
+            color: #fff;
           }
 
           .admin-security-note {
@@ -673,8 +782,12 @@ export default function AdminPage() {
         .admin-page {
           min-height: auto;
           padding: 0;
-          color: #f4f1e9;
+          color: #f4f4f5;
           background: transparent;
+        }
+
+        .admin-page * {
+          box-sizing: border-box;
         }
 
         .admin-page .dashboard-heading {
@@ -682,20 +795,29 @@ export default function AdminPage() {
           align-items: flex-start;
           justify-content: space-between;
           gap: 20px;
-          margin-bottom: 26px;
+          margin-bottom: 25px;
+        }
+
+        .admin-page .eyebrow {
+          margin-bottom: 9px;
+          color: #ef4444;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 2px;
+          text-transform: uppercase;
         }
 
         .admin-page .dashboard-heading h1 {
           margin: 0;
-          color: #f4f1e9;
-          font-size: clamp(25px, 3vw, 34px);
-          font-weight: 750;
-          letter-spacing: -0.8px;
+          color: #fff;
+          font-size: clamp(25px, 3vw, 35px);
+          font-weight: 800;
+          letter-spacing: -1px;
         }
 
         .admin-page .dashboard-heading p {
           margin: 9px 0 0;
-          color: #96938c;
+          color: #96969d;
           font-size: 13px;
           line-height: 1.7;
         }
@@ -703,7 +825,7 @@ export default function AdminPage() {
         .admin-page .dashboard-actions {
           display: flex;
           flex-wrap: wrap;
-          gap: 10px;
+          gap: 9px;
         }
 
         .admin-page .dashboard-button {
@@ -713,19 +835,20 @@ export default function AdminPage() {
           justify-content: center;
           gap: 8px;
           padding: 10px 15px;
-          border: 1px solid #38373a;
+          border: 1px solid #38383e;
           border-radius: 9px;
-          background: #202023;
-          color: #f4f1e9;
+          background: #202024;
+          color: #f4f4f5;
           font-size: 12px;
           font-weight: 700;
           text-decoration: none;
           cursor: pointer;
+          transition: 0.2s ease;
         }
 
         .admin-page .dashboard-button:hover {
-          border-color: #d6b36a;
-          color: #e5c98f;
+          border-color: #ef4444;
+          color: #ff777e;
         }
 
         .admin-page .dashboard-button:disabled {
@@ -734,58 +857,103 @@ export default function AdminPage() {
         }
 
         .admin-page .dashboard-button-primary {
-          border-color: #d6b36a;
-          background: #d6b36a;
-          color: #17130b;
+          border-color: #ef4444;
+          background: #ef4444;
+          color: #fff;
         }
 
         .admin-page .dashboard-button-primary:hover {
-          background: #e5c98f;
-          color: #17130b;
+          border-color: #dc2626;
+          background: #dc2626;
+          color: #fff;
         }
 
         .admin-page .dashboard-metrics {
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 15px;
-          margin-bottom: 27px;
+          gap: 13px;
+          margin-bottom: 14px;
         }
 
         .admin-page .dashboard-metric {
+          position: relative;
           min-width: 0;
-          padding: 20px;
-          border: 1px solid #2b2a2d;
+          overflow: hidden;
+          padding: 19px;
+          border: 1px solid #303036;
           border-radius: 13px;
-          background: #141416;
+          background: linear-gradient(145deg, #19191d, #121214);
+        }
+
+        .admin-page .dashboard-metric::after {
+          position: absolute;
+          right: -22px;
+          bottom: -32px;
+          width: 90px;
+          height: 90px;
+          border: 1px solid rgb(239 68 68 / 12%);
+          border-radius: 50%;
+          content: "";
+          pointer-events: none;
         }
 
         .admin-page .dashboard-metric-label {
-          color: #96938c;
-          font-size: 11px;
-          font-weight: 700;
+          color: #a1a1aa;
+          font-size: 10px;
+          font-weight: 750;
           letter-spacing: 0.8px;
           text-transform: uppercase;
         }
 
         .admin-page .dashboard-metric-value {
-          margin-top: 13px;
-          color: #f4f1e9;
-          font-size: clamp(22px, 2.5vw, 31px);
-          font-weight: 800;
+          margin-top: 12px;
+          color: #fff;
+          font-size: clamp(22px, 2.5vw, 30px);
+          font-weight: 850;
+          letter-spacing: -0.7px;
           overflow-wrap: anywhere;
         }
 
         .admin-page .dashboard-metric-note {
           margin-top: 7px;
-          color: #85827c;
+          color: #85858d;
           font-size: 11px;
-          line-height: 1.6;
+          line-height: 1.5;
+        }
+
+        .admin-page .dashboard-workflow {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 10px;
+          margin: 14px 0 25px;
+        }
+
+        .admin-page .workflow-item {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          padding: 12px 14px;
+          border: 1px solid #2c2c31;
+          border-radius: 10px;
+          background: #171719;
+        }
+
+        .admin-page .workflow-label {
+          color: #aaaab2;
+          font-size: 11px;
+        }
+
+        .admin-page .workflow-value {
+          color: #fff;
+          font-size: 15px;
+          font-weight: 800;
         }
 
         .admin-page .dashboard-alert {
-          margin: 15px 0;
+          margin: 13px 0;
           padding: 13px 15px;
-          border: 1px solid #38373a;
+          border: 1px solid #38383e;
           border-radius: 9px;
           font-size: 13px;
           line-height: 1.7;
@@ -807,9 +975,9 @@ export default function AdminPage() {
         .admin-page .dashboard-toolbar {
           display: flex;
           align-items: center;
-          gap: 12px;
+          gap: 10px;
           flex-wrap: wrap;
-          margin: 22px 0 16px;
+          margin: 20px 0 14px;
         }
 
         .admin-page .dashboard-search {
@@ -821,48 +989,52 @@ export default function AdminPage() {
         .admin-page .dashboard-filter {
           min-height: 43px;
           padding: 10px 12px;
-          border: 1px solid #343337;
+          border: 1px solid #37373d;
           border-radius: 9px;
           outline: none;
-          background: #101012;
-          color: #f4f1e9;
+          background: #151517;
+          color: #f4f4f5;
           font-family: inherit;
-          font-size: 13px;
+          font-size: 12px;
+        }
+
+        .admin-page .dashboard-search::placeholder {
+          color: #777780;
         }
 
         .admin-page .dashboard-search:focus,
         .admin-page .dashboard-filter:focus {
-          border-color: #d6b36a;
-          box-shadow: 0 0 0 2px rgb(214 179 106 / 12%);
+          border-color: #ef4444;
+          box-shadow: 0 0 0 2px rgb(239 68 68 / 12%);
         }
 
         .admin-page .dashboard-results {
-          color: #96938c;
-          font-size: 12px;
+          color: #96969d;
+          font-size: 11px;
           white-space: nowrap;
         }
 
         .admin-page .dashboard-table-wrap {
           overflow-x: auto;
-          border: 1px solid #2b2a2d;
+          border: 1px solid #303036;
           border-radius: 13px;
-          background: #141416;
+          background: #151517;
         }
 
         .admin-page .dashboard-table {
           width: 100%;
-          min-width: 850px;
+          min-width: 900px;
           border-collapse: collapse;
           text-align: left;
         }
 
         .admin-page .dashboard-table th {
           padding: 14px;
-          border-bottom: 1px solid #343236;
-          background: #19191b;
-          color: #bdb8ad;
+          border-bottom: 1px solid #35353a;
+          background: #1c1c20;
+          color: #aaaab2;
           font-size: 10px;
-          font-weight: 700;
+          font-weight: 800;
           letter-spacing: 0.7px;
           text-transform: uppercase;
           white-space: nowrap;
@@ -870,10 +1042,10 @@ export default function AdminPage() {
 
         .admin-page .dashboard-table td {
           padding: 15px 14px;
-          border-bottom: 1px solid #262528;
-          color: #dedbd3;
+          border-bottom: 1px solid #29292e;
+          color: #dedee2;
           font-size: 12px;
-          vertical-align: top;
+          vertical-align: middle;
         }
 
         .admin-page .dashboard-table tbody tr:last-child td {
@@ -881,7 +1053,7 @@ export default function AdminPage() {
         }
 
         .admin-page .dashboard-table tbody tr:hover td {
-          background: #19191b;
+          background: #1b1b1f;
         }
 
         .admin-page .dashboard-strong {
@@ -890,8 +1062,8 @@ export default function AdminPage() {
         }
 
         .admin-page .dashboard-muted {
-          margin-top: 6px;
-          color: #96938c;
+          margin-top: 5px;
+          color: #92929a;
           font-size: 11px;
           line-height: 1.6;
           overflow-wrap: anywhere;
@@ -901,44 +1073,39 @@ export default function AdminPage() {
           display: inline-flex;
           align-items: center;
           padding: 5px 9px;
-          border: 1px solid #3a393b;
+          border: 1px solid #3a3a40;
           border-radius: 999px;
-          background: #222225;
-          color: #dedbd3;
+          background: #242428;
+          color: #dedee2;
           font-size: 10px;
           font-weight: 750;
           text-transform: uppercase;
           white-space: nowrap;
         }
 
-        .admin-page .status-green {
+        .admin-page .badge-green {
           border-color: #286342;
           background: #11251a;
           color: #8fe0ad;
         }
 
-        .admin-page .status-yellow {
-          border-color: #66521f;
-          background: #241d0d;
-          color: #f2d58a;
-        }
-
-        .admin-page .status-red {
-          border-color: #6c2c34;
+        .admin-page .badge-pending,
+        .admin-page .badge-red {
+          border-color: #71313a;
           background: #281215;
           color: #ff9ca5;
         }
 
-        .admin-page .status-blue {
-          border-color: #294d7a;
-          background: #111d2c;
-          color: #9bc8ff;
+        .admin-page .badge-processing {
+          border-color: #45454d;
+          background: #242429;
+          color: #d4d4dc;
         }
 
-        .admin-page .status-purple {
-          border-color: #513b7a;
-          background: #1c142a;
-          color: #d0b4ff;
+        .admin-page .badge-neutral {
+          border-color: #3d3d45;
+          background: #202025;
+          color: #c4c4cc;
         }
 
         .admin-page .dashboard-status-select {
@@ -946,35 +1113,82 @@ export default function AdminPage() {
           max-width: 100%;
           min-height: 36px;
           padding: 7px 9px;
-          border: 1px solid #343337;
+          border: 1px solid #38383e;
           border-radius: 8px;
-          background: #101012;
-          color: #f4f1e9;
-          font-size: 12px;
+          background: #111113;
+          color: #f4f4f5;
+          font-size: 11px;
+        }
+
+        .admin-page .dashboard-status-select:focus {
+          outline: 1px solid #ef4444;
         }
 
         .admin-page .dashboard-row-button {
           min-height: 34px;
           padding: 7px 10px;
-          border: 1px solid #38373a;
+          border: 1px solid #414148;
           border-radius: 8px;
-          background: #202023;
-          color: #e5c98f;
+          background: #222226;
+          color: #f4f4f5;
           font-size: 11px;
           font-weight: 700;
           cursor: pointer;
+          transition: 0.2s ease;
         }
 
         .admin-page .dashboard-row-button:hover {
-          border-color: #d6b36a;
-          background: #29261f;
+          border-color: #ef4444;
+          color: #ff777e;
         }
 
         .admin-page .dashboard-empty {
           padding: 42px 20px !important;
-          color: #96938c !important;
+          color: #96969d !important;
           text-align: center;
           line-height: 1.8;
+        }
+
+        .admin-page .mobile-orders {
+          display: none;
+        }
+
+        .admin-page .mobile-order-card {
+          margin-bottom: 11px;
+          padding: 15px;
+          border: 1px solid #303036;
+          border-radius: 12px;
+          background: #171719;
+        }
+
+        .admin-page .mobile-order-top,
+        .admin-page .mobile-order-bottom {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 12px;
+        }
+
+        .admin-page .mobile-order-bottom {
+          align-items: center;
+          margin-top: 13px;
+          padding-top: 12px;
+          border-top: 1px solid #303036;
+        }
+
+        .admin-page .mobile-order-card .dashboard-status-select {
+          width: 100%;
+          margin-top: 12px;
+        }
+
+        .admin-page .mobile-order-actions {
+          display: flex;
+          gap: 8px;
+          margin-top: 10px;
+        }
+
+        .admin-page .mobile-order-actions button {
+          flex: 1;
         }
 
         .admin-page .dashboard-overlay {
@@ -983,18 +1197,18 @@ export default function AdminPage() {
           z-index: 100;
           display: flex;
           justify-content: flex-end;
-          background: rgb(0 0 0 / 75%);
+          background: rgb(0 0 0 / 78%);
+          backdrop-filter: blur(3px);
         }
 
         .admin-page .dashboard-drawer {
-          width: min(540px, 100%);
+          width: min(550px, 100%);
           height: 100%;
-          box-sizing: border-box;
           overflow-y: auto;
           padding: 25px;
-          border-left: 1px solid #343236;
+          border-left: 1px solid #36363c;
           background: #111113;
-          box-shadow: -20px 0 70px rgb(0 0 0 / 30%);
+          box-shadow: -20px 0 70px rgb(0 0 0 / 35%);
         }
 
         .admin-page .dashboard-drawer-header {
@@ -1013,19 +1227,19 @@ export default function AdminPage() {
         }
 
         .admin-page .dashboard-section {
-          margin-top: 18px;
+          margin-top: 16px;
           padding: 17px;
-          border: 1px solid #2b2a2d;
+          border: 1px solid #303036;
           border-radius: 12px;
-          background: #171719;
+          background: #18181b;
         }
 
         .admin-page .dashboard-section h3 {
           margin: 0 0 13px;
-          color: #d6b36a;
-          font-size: 11px;
-          font-weight: 750;
-          letter-spacing: 1px;
+          color: #ff777e;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 1.2px;
           text-transform: uppercase;
         }
 
@@ -1039,24 +1253,24 @@ export default function AdminPage() {
         }
 
         .admin-page .dashboard-detail + .dashboard-detail {
-          border-top: 1px solid #2b2a2d;
+          border-top: 1px solid #303036;
         }
 
         .admin-page .dashboard-detail-label {
           flex-shrink: 0;
-          color: #96938c;
+          color: #9999a1;
         }
 
         .admin-page .dashboard-detail-value {
           min-width: 0;
-          color: #f4f1e9;
+          color: #f4f4f5;
           text-align: right;
           overflow-wrap: anywhere;
         }
 
         .admin-page .dashboard-item {
           padding: 12px 0;
-          border-bottom: 1px solid #2b2a2d;
+          border-bottom: 1px solid #303036;
         }
 
         .admin-page .dashboard-item:last-child {
@@ -1072,7 +1286,7 @@ export default function AdminPage() {
 
         .admin-page .dashboard-item-meta {
           margin-top: 6px;
-          color: #96938c;
+          color: #9999a1;
           font-size: 11px;
           line-height: 1.7;
           overflow-wrap: anywhere;
@@ -1081,7 +1295,7 @@ export default function AdminPage() {
         .admin-page .dashboard-drawer-actions {
           display: flex;
           flex-wrap: wrap;
-          gap: 10px;
+          gap: 9px;
           margin-top: 13px;
         }
 
@@ -1089,20 +1303,24 @@ export default function AdminPage() {
           width: 100%;
           min-height: 42px;
           padding: 10px;
-          border: 1px solid #343337;
+          border: 1px solid #38383e;
           border-radius: 8px;
           background: #101012;
-          color: #f4f1e9;
+          color: #f4f4f5;
           font-size: 13px;
         }
 
-        @media (max-width: 1000px) {
+        @media (max-width: 1050px) {
           .admin-page .dashboard-metrics {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+
+          .admin-page .dashboard-workflow {
             grid-template-columns: repeat(2, minmax(0, 1fr));
           }
         }
 
-        @media (max-width: 650px) {
+        @media (max-width: 700px) {
           .admin-page .dashboard-heading {
             flex-direction: column;
           }
@@ -1111,7 +1329,7 @@ export default function AdminPage() {
             width: 100%;
           }
 
-          .admin-page .dashboard-actions button {
+          .admin-page .dashboard-actions > * {
             flex: 1;
           }
 
@@ -1130,28 +1348,49 @@ export default function AdminPage() {
             white-space: normal;
           }
 
+          .admin-page .dashboard-table-wrap {
+            display: none;
+          }
+
+          .admin-page .mobile-orders {
+            display: block;
+          }
+
           .admin-page .dashboard-drawer {
             padding: 18px;
           }
-
-          .admin-page .dashboard-detail {
-            gap: 12px;
-          }
         }
 
-        @media (max-width: 380px) {
+        @media (max-width: 390px) {
           .admin-page .dashboard-metrics {
-            grid-template-columns: 1fr;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+          }
+
+          .admin-page .dashboard-metric {
+            padding: 13px;
+          }
+
+          .admin-page .dashboard-metric-value {
+            font-size: 21px;
+          }
+
+          .admin-page .dashboard-workflow {
+            gap: 7px;
+          }
+
+          .admin-page .workflow-item {
+            padding: 10px;
           }
         }
       `}</style>
 
       <header className="dashboard-heading">
         <div>
-          <h1>Orders dashboard</h1>
+          <div className="eyebrow">Palmyra Store / Operations</div>
+          <h1>Orders Dashboard</h1>
           <p>
-            Manage customer orders, review payments and
-            update delivery progress.
+            Manage customer orders, payments and delivery operations.
           </p>
         </div>
 
@@ -1162,62 +1401,76 @@ export default function AdminPage() {
 
           <button
             type="button"
+            className="dashboard-button"
+            onClick={exportOrders}
+            disabled={filteredOrders.length === 0}
+          >
+            ↓ Export CSV
+          </button>
+
+          <button
+            type="button"
             className="dashboard-button dashboard-button-primary"
             onClick={() => void loadOrders()}
             disabled={loading}
           >
-            {loading ? "Loading..." : "↻ Refresh orders"}
+            {loading ? "Loading..." : "↻ Refresh"}
           </button>
         </div>
       </header>
 
       <section className="dashboard-metrics">
         <div className="dashboard-metric">
-          <div className="dashboard-metric-label">
-            Total orders
-          </div>
-          <div className="dashboard-metric-value">
-            {metrics.total}
-          </div>
+          <div className="dashboard-metric-label">Total orders</div>
+          <div className="dashboard-metric-value">{metrics.total}</div>
           <div className="dashboard-metric-note">
             Orders returned by the API
           </div>
         </div>
 
         <div className="dashboard-metric">
-          <div className="dashboard-metric-label">
-            Paid orders
-          </div>
-          <div className="dashboard-metric-value">
-            {metrics.paid}
-          </div>
+          <div className="dashboard-metric-label">Paid orders</div>
+          <div className="dashboard-metric-value">{metrics.paid}</div>
           <div className="dashboard-metric-note">
             Payments marked successful
           </div>
         </div>
 
         <div className="dashboard-metric">
-          <div className="dashboard-metric-label">
-            Pending fulfilment
-          </div>
-          <div className="dashboard-metric-value">
-            {metrics.pending}
-          </div>
+          <div className="dashboard-metric-label">Pending orders</div>
+          <div className="dashboard-metric-value">{metrics.pending}</div>
           <div className="dashboard-metric-note">
-            Orders awaiting processing
+            Awaiting fulfilment
           </div>
         </div>
 
         <div className="dashboard-metric">
-          <div className="dashboard-metric-label">
-            Paid revenue
-          </div>
+          <div className="dashboard-metric-label">Paid revenue</div>
           <div className="dashboard-metric-value">
             {money(metrics.revenue)}
           </div>
           <div className="dashboard-metric-note">
             Total value of paid orders shown
           </div>
+        </div>
+      </section>
+
+      <section className="dashboard-workflow">
+        <div className="workflow-item">
+          <span className="workflow-label">Processing</span>
+          <span className="workflow-value">{metrics.processing}</span>
+        </div>
+        <div className="workflow-item">
+          <span className="workflow-label">Shipped</span>
+          <span className="workflow-value">{metrics.shipped}</span>
+        </div>
+        <div className="workflow-item">
+          <span className="workflow-label">Delivered</span>
+          <span className="workflow-value">{metrics.delivered}</span>
+        </div>
+        <div className="workflow-item">
+          <span className="workflow-label">Total shown</span>
+          <span className="workflow-value">{filteredOrders.length}</span>
         </div>
       </section>
 
@@ -1244,7 +1497,7 @@ export default function AdminPage() {
         <input
           className="dashboard-search"
           type="search"
-          placeholder="Search order, customer, email, phone..."
+          placeholder="Search order number, customer, email or phone..."
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           aria-label="Search orders"
@@ -1252,25 +1505,44 @@ export default function AdminPage() {
 
         <select
           className="dashboard-filter"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-          aria-label="Filter orders"
+          value={paymentFilter}
+          onChange={(event) => setPaymentFilter(event.target.value)}
+          aria-label="Filter payment status"
         >
-          <option value="all">All orders</option>
-          <option value="paid">Payment successful</option>
-          <option value="unpaid">Payment not confirmed</option>
-          <option value="pending">Pending fulfilment</option>
-          <option value="processing">Processing</option>
-          <option value="shipped">Shipped</option>
-          <option value="delivered">Delivered</option>
-          <option value="cancelled">Cancelled</option>
+          <option value="all">All payments</option>
+          <option value="paid">Paid</option>
+          <option value="unpaid">Not confirmed</option>
+          <option value="failed">Failed</option>
         </select>
+
+        <select
+          className="dashboard-filter"
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value)}
+          aria-label="Filter fulfilment status"
+        >
+          <option value="all">All order statuses</option>
+          {STATUS_OPTIONS.map((status) => (
+            <option key={status} value={status}>
+              {status.charAt(0).toUpperCase() + status.slice(1)}
+            </option>
+          ))}
+        </select>
+
+        <button
+          type="button"
+          className="dashboard-button"
+          onClick={clearFilters}
+        >
+          Clear filters
+        </button>
 
         <span className="dashboard-results">
           Showing {filteredOrders.length} of {orders.length} orders
         </span>
       </section>
 
+      {/* Desktop orders table */}
       <section className="dashboard-table-wrap">
         <table className="dashboard-table">
           <thead>
@@ -1297,9 +1569,7 @@ export default function AdminPage() {
                 <td colSpan={7} className="dashboard-empty">
                   <strong>No orders found.</strong>
                   <br />
-                  {orders.length === 0
-                    ? "No orders were returned by the admin API."
-                    : "Try changing your search or filter."}
+                  Try changing your search or filters.
                 </td>
               </tr>
             ) : (
@@ -1334,7 +1604,7 @@ export default function AdminPage() {
 
                   <td>
                     <span
-                      className={`dashboard-status ${statusClass(
+                      className={`dashboard-status ${paymentClass(
                         order.payment_status,
                       )}`}
                     >
@@ -1344,7 +1614,7 @@ export default function AdminPage() {
 
                   <td>
                     <span
-                      className={`dashboard-status ${statusClass(
+                      className={`dashboard-status ${fulfilmentClass(
                         order.status,
                       )}`}
                     >
@@ -1382,9 +1652,7 @@ export default function AdminPage() {
                     </select>
 
                     {updatingId === String(order.id) && (
-                      <div className="dashboard-muted">
-                        Saving...
-                      </div>
+                      <div className="dashboard-muted">Saving...</div>
                     )}
                   </td>
 
@@ -1404,6 +1672,108 @@ export default function AdminPage() {
         </table>
       </section>
 
+      {/* Mobile order cards */}
+      <section className="mobile-orders">
+        {loading ? (
+          <div className="dashboard-empty">Loading orders...</div>
+        ) : filteredOrders.length === 0 ? (
+          <div className="dashboard-empty">
+            No orders found. Try changing your filters.
+          </div>
+        ) : (
+          filteredOrders.map((order) => (
+            <article
+              className="mobile-order-card"
+              key={String(order.id)}
+            >
+              <div className="mobile-order-top">
+                <div>
+                  <div className="dashboard-strong">
+                    {getOrderNumber(order)}
+                  </div>
+                  <div className="dashboard-muted">
+                    {formatDate(order.created_at)}
+                  </div>
+                  <div className="dashboard-muted">
+                    {getCustomerName(order)}
+                  </div>
+                </div>
+
+                <div style={{ textAlign: "right" }}>
+                  <div className="dashboard-strong">
+                    {money(getTotal(order))}
+                  </div>
+                  <div style={{ marginTop: 7 }}>
+                    <span
+                      className={`dashboard-status ${paymentClass(
+                        order.payment_status,
+                      )}`}
+                    >
+                      {order.payment_status || "pending"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mobile-order-bottom">
+                <span className="dashboard-muted">Fulfilment</span>
+                <span
+                  className={`dashboard-status ${fulfilmentClass(
+                    order.status,
+                  )}`}
+                >
+                  {order.status || "pending"}
+                </span>
+              </div>
+
+              <select
+                className="dashboard-status-select"
+                value={
+                  STATUS_OPTIONS.includes(
+                    normalizeStatus(order.status) as OrderStatus,
+                  )
+                    ? normalizeStatus(order.status)
+                    : "pending"
+                }
+                disabled={updatingId === String(order.id)}
+                onChange={(event) =>
+                  void updateStatus(
+                    order,
+                    event.target.value as OrderStatus,
+                  )
+                }
+                aria-label={`Update status for ${getOrderNumber(order)}`}
+              >
+                {STATUS_OPTIONS.map((status) => (
+                  <option key={status} value={status}>
+                    Update: {status.charAt(0).toUpperCase() +
+                      status.slice(1)}
+                  </option>
+                ))}
+              </select>
+
+              <div className="mobile-order-actions">
+                <button
+                  type="button"
+                  className="dashboard-row-button"
+                  onClick={() => setSelectedOrder(order)}
+                >
+                  View order details
+                </button>
+                <button
+                  type="button"
+                  className="dashboard-row-button"
+                  onClick={() => void copyShippingDetails(order)}
+                >
+                  Copy address
+                </button>
+              </div>
+            </article>
+          ))
+        )}
+      </section>
+
+      {/* Order details drawer */}
       {selectedOrder && (
         <div
           className="dashboard-overlay"
@@ -1422,10 +1792,10 @@ export default function AdminPage() {
           >
             <div className="dashboard-drawer-header">
               <div>
+                <div className="eyebrow">Order details</div>
                 <h2 id="order-details-title">
-                  Order {getOrderNumber(selectedOrder)}
+                  {getOrderNumber(selectedOrder)}
                 </h2>
-
                 <div className="dashboard-muted">
                   {formatDate(selectedOrder.created_at)}
                 </div>
@@ -1436,39 +1806,23 @@ export default function AdminPage() {
                 className="dashboard-button"
                 onClick={closeDrawer}
               >
-                Close
+                Close ✕
               </button>
             </div>
 
             <section className="dashboard-section">
               <h3>Customer information</h3>
 
-              <div className="dashboard-detail">
-                <span className="dashboard-detail-label">
-                  Name
-                </span>
-                <span className="dashboard-detail-value">
-                  {getCustomerName(selectedOrder)}
-                </span>
-              </div>
-
-              <div className="dashboard-detail">
-                <span className="dashboard-detail-label">
-                  Email
-                </span>
-                <span className="dashboard-detail-value">
-                  {selectedOrder.email || "Not provided"}
-                </span>
-              </div>
-
-              <div className="dashboard-detail">
-                <span className="dashboard-detail-label">
-                  Phone
-                </span>
-                <span className="dashboard-detail-value">
-                  {selectedOrder.phone || "Not provided"}
-                </span>
-              </div>
+              {[
+                ["Name", getCustomerName(selectedOrder)],
+                ["Email", selectedOrder.email || "Not provided"],
+                ["Phone", selectedOrder.phone || "Not provided"],
+              ].map(([label, value]) => (
+                <div className="dashboard-detail" key={label}>
+                  <span className="dashboard-detail-label">{label}</span>
+                  <span className="dashboard-detail-value">{value}</span>
+                </div>
+              ))}
             </section>
 
             <section className="dashboard-section">
@@ -1480,15 +1834,12 @@ export default function AdminPage() {
                 ["State", selectedOrder.state],
                 [
                   "PIN code",
-                  selectedOrder.pincode ||
-                    selectedOrder.postal_code,
+                  selectedOrder.pincode || selectedOrder.postal_code,
                 ],
                 ["Country", selectedOrder.country],
               ].map(([label, value]) => (
                 <div className="dashboard-detail" key={label}>
-                  <span className="dashboard-detail-label">
-                    {label}
-                  </span>
+                  <span className="dashboard-detail-label">{label}</span>
                   <span className="dashboard-detail-value">
                     {value || "Not provided"}
                   </span>
@@ -1498,10 +1849,8 @@ export default function AdminPage() {
               <div className="dashboard-drawer-actions">
                 <button
                   type="button"
-                  className="dashboard-button"
-                  onClick={() =>
-                    void copyShippingDetails(selectedOrder)
-                  }
+                  className="dashboard-button dashboard-button-primary"
+                  onClick={() => void copyShippingDetails(selectedOrder)}
                 >
                   Copy shipping details
                 </button>
@@ -1509,7 +1858,7 @@ export default function AdminPage() {
             </section>
 
             <section className="dashboard-section">
-              <h3>Items</h3>
+              <h3>Order items</h3>
 
               {!Array.isArray(selectedOrder.items) ||
               selectedOrder.items.length === 0 ? (
@@ -1532,12 +1881,8 @@ export default function AdminPage() {
 
                     <div className="dashboard-item-meta">
                       Quantity: {item.quantity ?? 1}
-                      {item.color
-                        ? ` · Colour: ${item.color}`
-                        : ""}
-                      {item.size
-                        ? ` · Size: ${item.size}`
-                        : ""}
+                      {item.color ? ` · Colour: ${item.color}` : ""}
+                      {item.size ? ` · Size: ${item.size}` : ""}
                       {item.price != null
                         ? ` · Price: ${money(item.price)}`
                         : ""}
@@ -1552,14 +1897,8 @@ export default function AdminPage() {
 
               {[
                 ["Subtotal", money(selectedOrder.subtotal)],
-                [
-                  "Platform fee",
-                  money(selectedOrder.platform_fee),
-                ],
-                [
-                  "Delivery fee",
-                  money(selectedOrder.delivery_fee),
-                ],
+                ["Platform fee", money(selectedOrder.platform_fee)],
+                ["Delivery fee", money(selectedOrder.delivery_fee)],
                 ["Total", money(getTotal(selectedOrder))],
                 [
                   "Payment status",
@@ -1567,28 +1906,22 @@ export default function AdminPage() {
                 ],
                 [
                   "Payment ID",
-                  selectedOrder.razorpay_payment_id ||
-                    "Not available",
+                  selectedOrder.razorpay_payment_id || "Not available",
                 ],
                 [
                   "Payment order ID",
-                  selectedOrder.razorpay_order_id ||
-                    "Not available",
+                  selectedOrder.razorpay_order_id || "Not available",
                 ],
               ].map(([label, value]) => (
                 <div className="dashboard-detail" key={label}>
-                  <span className="dashboard-detail-label">
-                    {label}
-                  </span>
-                  <span className="dashboard-detail-value">
-                    {value}
-                  </span>
+                  <span className="dashboard-detail-label">{label}</span>
+                  <span className="dashboard-detail-value">{value}</span>
                 </div>
               ))}
             </section>
 
             <section className="dashboard-section">
-              <h3>Fulfilment</h3>
+              <h3>Delivery management</h3>
 
               <div className="dashboard-detail">
                 <span className="dashboard-detail-label">
@@ -1608,7 +1941,7 @@ export default function AdminPage() {
                   fontSize: "12px",
                 }}
               >
-                Update fulfilment status
+                Update delivery status
               </label>
 
               <select
@@ -1623,9 +1956,7 @@ export default function AdminPage() {
                     ? normalizeStatus(selectedOrder.status)
                     : "pending"
                 }
-                disabled={
-                  updatingId === String(selectedOrder.id)
-                }
+                disabled={updatingId === String(selectedOrder.id)}
                 onChange={(event) =>
                   void updateStatus(
                     selectedOrder,
@@ -1635,11 +1966,14 @@ export default function AdminPage() {
               >
                 {STATUS_OPTIONS.map((status) => (
                   <option key={status} value={status}>
-                    {status.charAt(0).toUpperCase() +
-                      status.slice(1)}
+                    {status.charAt(0).toUpperCase() + status.slice(1)}
                   </option>
                 ))}
               </select>
+
+              {updatingId === String(selectedOrder.id) && (
+                <div className="dashboard-muted">Saving status...</div>
+              )}
             </section>
           </aside>
         </div>
