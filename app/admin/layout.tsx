@@ -7,38 +7,15 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 const navigation = [
-  {
-    label: "Overview",
-    href: "/admin",
-    icon: "layout",
-  },
-  {
-    label: "Orders",
-    href: "/admin/orders",
-    icon: "orders",
-  },
-  {
-    label: "Products",
-    href: "/admin/products",
-    icon: "products",
-  },
-  {
-    label: "Video Cards",
-    href: "/admin/videos",
-    icon: "videos",
-  },
-  {
-    label: "Business Analytics",
-    href: "/admin/analytics",
-    icon: "analytics",
-  },
+  { label: "Overview", href: "/admin", icon: "layout" },
+  { label: "Orders", href: "/admin/orders", icon: "orders" },
+  { label: "Products", href: "/admin/products", icon: "products" },
+  { label: "Video Cards", href: "/admin/videos", icon: "videos" },
+  { label: "Business Analytics", href: "/admin/analytics", icon: "analytics" },
 ];
 
 function isNavigationActive(pathname: string, href: string) {
-  if (href === "/admin") {
-    return pathname === "/admin";
-  }
-
+  if (href === "/admin") return pathname === "/admin";
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -69,7 +46,7 @@ function NavIcon({ name }: { name: string }) {
     case "orders":
       return (
         <svg {...common}>
-          <path d="M8 4h-3a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3" />
+          <path d="M8 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3" />
           <rect x="8" y="2" width="8" height="4" rx="1" />
           <path d="M8 11h8M8 15h8M8 19h4" />
         </svg>
@@ -120,15 +97,15 @@ function SidebarLink({
         "group flex items-center gap-3 rounded-xl px-3.5 py-3",
         "text-sm font-medium transition-all duration-200",
         active
-          ? "bg-[#D9B878]/10 text-[#E5C98F] ring-1 ring-inset ring-[#D9B878]/20"
+          ? "bg-red-600/10 text-red-400 ring-1 ring-inset ring-red-500/20"
           : "text-zinc-400 hover:bg-white/[0.05] hover:text-white",
       ].join(" ")}
     >
       <span
         className={
           active
-            ? "text-[#E5C98F]"
-            : "text-zinc-500 group-hover:text-zinc-200"
+            ? "text-red-400"
+            : "text-zinc-500 group-hover:text-white"
         }
       >
         <NavIcon name={icon} />
@@ -137,7 +114,7 @@ function SidebarLink({
       <span>{label}</span>
 
       {active && (
-        <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#D9B878]" />
+        <span className="ml-auto h-1.5 w-1.5 rounded-full bg-red-500" />
       )}
     </Link>
   );
@@ -155,22 +132,22 @@ export default function AdminLayout({
   );
 
   return (
-    <div className="min-h-screen bg-[#0B0C0F] text-zinc-100">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[260px] flex-col border-r border-white/[0.07] bg-[#101114] lg:flex">
+    <div className="min-h-screen bg-[#09090B] text-zinc-100">
+      {/* Desktop sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[260px] flex-col border-r border-white/[0.07] bg-[#101012] lg:flex">
         <Link
           href="/admin"
           className="flex h-[88px] items-center gap-3 border-b border-white/[0.07] px-7"
         >
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#D9B878]/30 bg-[#D9B878]/10 text-xl font-semibold tracking-tight text-[#E5C98F]">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-red-500/30 bg-red-600/10 text-xl font-black text-red-500">
             P
           </span>
 
           <span className="min-w-0">
-            <span className="block text-lg font-semibold tracking-[0.19em] text-white">
+            <span className="block text-lg font-bold tracking-[0.19em] text-white">
               PALMYRA
             </span>
-
-            <span className="mt-1 block text-[9px] font-medium tracking-[0.22em] text-zinc-500">
+            <span className="mt-1 block text-[9px] font-semibold tracking-[0.22em] text-zinc-500">
               COMMERCE ADMIN
             </span>
           </span>
@@ -196,7 +173,6 @@ export default function AdminLayout({
           <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4">
             <div className="flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
-
               <span className="text-xs font-medium text-zinc-300">
                 Admin workspace
               </span>
@@ -208,7 +184,7 @@ export default function AdminLayout({
 
             <Link
               href="/"
-              className="mt-4 inline-flex items-center gap-2 text-xs font-medium text-[#D9B878] transition hover:text-[#F0D7A5]"
+              className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-red-400 transition hover:text-red-300"
             >
               View storefront <span aria-hidden="true">↗</span>
             </Link>
@@ -220,11 +196,12 @@ export default function AdminLayout({
         </div>
       </aside>
 
+      {/* Main workspace */}
       <div className="min-w-0 lg:pl-[260px]">
-        <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#0B0C0F]/95 backdrop-blur-xl">
+        <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#09090B]/95 backdrop-blur-xl">
           <div className="flex min-h-[76px] items-center justify-between gap-4 px-5 sm:px-8">
             <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#D9B878]/25 bg-[#D9B878]/10 text-lg font-semibold text-[#E5C98F] lg:hidden">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-red-500/25 bg-red-600/10 text-lg font-black text-red-500 lg:hidden">
                 P
               </span>
 
@@ -232,7 +209,6 @@ export default function AdminLayout({
                 <p className="text-sm font-semibold text-white">
                   {currentPage?.label ?? "Administration"}
                 </p>
-
                 <p className="mt-1 text-xs text-zinc-500">
                   Palmyra / Admin workspace
                 </p>
@@ -241,13 +217,14 @@ export default function AdminLayout({
 
             <Link
               href="/"
-              className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-zinc-300 transition hover:border-[#D9B878]/40 hover:text-[#E5C98F]"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-zinc-300 transition hover:border-red-500/40 hover:text-red-300"
             >
               <span>View Store</span>
               <span aria-hidden="true">↗</span>
             </Link>
           </div>
 
+          {/* Mobile navigation */}
           <nav
             className="flex gap-1 overflow-x-auto border-t border-white/[0.05] px-4 py-2.5 lg:hidden"
             aria-label="Mobile admin navigation"
@@ -263,7 +240,7 @@ export default function AdminLayout({
                   className={[
                     "flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition",
                     active
-                      ? "bg-[#D9B878]/10 text-[#E5C98F]"
+                      ? "bg-red-600/10 text-red-400"
                       : "text-zinc-400 hover:bg-white/5 hover:text-white",
                   ].join(" ")}
                 >
