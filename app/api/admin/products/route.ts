@@ -1,6 +1,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,6 +11,9 @@ const publishableKey =
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
 const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
 const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+
+const STORAGE_BUCKET = "products";
+const MAX_IMAGE_SIZE = 50 * 1024 * 1024;
 
 type JsonObject = Record<string, unknown>;
 
@@ -85,6 +89,14 @@ function validPrice(value: unknown): value is number {
   );
 }
 
+function validStock(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0
+  );
+}
+
 function validText(value: unknown, maxLength: number): value is string {
   return (
     typeof value === "string" &&
@@ -93,15 +105,51 @@ function validText(value: unknown, maxLength: number): value is string {
   );
 }
 
+function validDescription(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 10000;
+}
+
 function validImage(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length <= 4000
-  );
+  return typeof value === "string" && value.length <= 4000;
 }
 
 function validBoolean(value: unknown): value is boolean {
   return typeof value === "boolean";
+}
+
+function validStringArray(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= 100 &&
+    value.every(
+      (item) =>
+        typeof item === "string" &&
+        item.trim().length > 0 &&
+        item.length <= 200
+    )
+  );
+}
+
+function validColorImages(value: unknown): value is Record<string, string> {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value)
+  ) {
+    return false;
+  }
+
+  const entries = Object.entries(value);
+
+  return (
+    entries.length <= 100 &&
+    entries.every(
+      ([color, image]) =>
+        color.trim().length > 0 &&
+        color.length <= 100 &&
+        validImage(image)
+    )
+  );
 }
 
 function validatePrices(price: unknown, mrp: unknown) {
@@ -120,7 +168,35 @@ function validatePrices(price: unknown, mrp: unknown) {
   return null;
 }
 
-// GET: Retrieve products for the Admin dashboard.
+function slugify(value: string) {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+}
+
+function safeFileName(value: string) {
+  return value
+    .normalize("NFKD")
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(-100);
+}
+
+function allowedImageType(type: string) {
+  return [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "image/avif",
+  ].includes(type);
+}
+
+// GET: Retrieve all products for Admin, including hidden products.
 export async function GET(request: NextRequest) {
   try {
     const supabase = await authorize(request);
@@ -149,7 +225,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST: Create a new product.
+// POST: Upload images OR create a new product.
 export async function POST(request: NextRequest) {
   try {
     const supabase = await authorize(request);
@@ -158,6 +234,72 @@ export async function POST(request: NextRequest) {
       return responseError("Administrator access required.", 403);
     }
 
+    const contentType = request.headers.get("content-type") ?? "";
+
+    // Image upload using multipart/form-data.
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await request.formData();
+      const files = formData.getAll("files");
+
+      if (files.length === 0) {
+        return responseError("Select at least one image to upload.", 400);
+      }
+
+      if (files.length > 30) {
+        return responseError("You can upload up to 30 images at a time.", 400);
+      }
+
+      const uploaded: string[] = [];
+
+      for (const entry of files) {
+        if (!(entry instanceof File)) {
+          return responseError("Invalid image upload.", 400);
+        }
+
+        if (!allowedImageType(entry.type)) {
+          return responseError(
+            "Only JPG, PNG, WebP, GIF and AVIF images are supported.",
+            400
+          );
+        }
+
+        if (entry.size <= 0 || entry.size > MAX_IMAGE_SIZE) {
+          return responseError(
+            "Each image must be smaller than or equal to 50 MB.",
+            400
+          );
+        }
+
+        const originalName = safeFileName(entry.name || "product-image");
+        const extension = originalName.includes(".")
+          ? originalName.split(".").pop()
+          : "jpg";
+
+        const filePath = `${Date.now()}-${randomUUID()}.${extension}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from(STORAGE_BUCKET)
+          .upload(filePath, entry, {
+            contentType: entry.type,
+            upsert: false,
+          });
+
+        if (uploadError) throw uploadError;
+
+        const { data: publicData } = supabase.storage
+          .from(STORAGE_BUCKET)
+          .getPublicUrl(filePath);
+
+        uploaded.push(publicData.publicUrl);
+      }
+
+      return NextResponse.json({
+        message: "Images uploaded successfully.",
+        images: uploaded,
+      });
+    }
+
+    // Product creation using JSON.
     const body = await readBody(request);
 
     if (!body) {
@@ -174,17 +316,11 @@ export async function POST(request: NextRequest) {
     const originalPrice = body.original_price;
 
     if (!validText(name, 200)) {
-      return responseError(
-        "Product name is required and must be under 200 characters.",
-        400
-      );
+      return responseError("Enter a valid product name.", 400);
     }
 
     if (!validText(category, 100)) {
-      return responseError(
-        "Product category is required and must be under 100 characters.",
-        400
-      );
+      return responseError("Enter a valid product category.", 400);
     }
 
     const priceError = validatePrices(price, originalPrice);
@@ -193,48 +329,76 @@ export async function POST(request: NextRequest) {
       return responseError(priceError, 400);
     }
 
-    const image =
-      body.image === undefined ? "" : body.image;
+    const description =
+      body.description === undefined ? "" : body.description;
 
-    if (!validImage(image)) {
-      return responseError("Invalid product image value.", 400);
-    }
+    const image = body.image === undefined ? "" : body.image;
+    const images = body.images === undefined ? [] : body.images;
+    const sizes = body.sizes === undefined ? [] : body.sizes;
+    const colors = body.colors === undefined ? [] : body.colors;
+    const colorImages =
+      body.color_images === undefined ? {} : body.color_images;
 
+    const stock = body.stock === undefined ? 0 : body.stock;
     const isOnSale =
       body.is_on_sale === undefined ? false : body.is_on_sale;
-
     const isOutOfStock =
-      body.is_out_of_stock === undefined
-        ? false
-        : body.is_out_of_stock;
-
+      body.is_out_of_stock === undefined ? false : body.is_out_of_stock;
     const isActive =
       body.is_active === undefined ? true : body.is_active;
 
-    if (!validBoolean(isOnSale)) {
-      return responseError("Sale status must be true or false.", 400);
+    if (!validDescription(description)) {
+      return responseError("Invalid product description.", 400);
     }
 
-    if (!validBoolean(isOutOfStock)) {
-      return responseError(
-        "Availability status must be true or false.",
-        400
-      );
+    if (!validImage(image)) {
+      return responseError("Invalid main product image.", 400);
     }
 
-    if (!validBoolean(isActive)) {
-      return responseError(
-        "Product visibility must be true or false.",
-        400
-      );
+    if (!validStringArray(images)) {
+      return responseError("Product gallery must be an array of image URLs.", 400);
     }
+
+    if (!validStringArray(sizes)) {
+      return responseError("Product sizes must be a list of text values.", 400);
+    }
+
+    if (!validStringArray(colors)) {
+      return responseError("Product colours must be a list of text values.", 400);
+    }
+
+    if (!validColorImages(colorImages)) {
+      return responseError("Invalid colour-specific images.", 400);
+    }
+
+    if (!validStock(stock)) {
+      return responseError("Stock must be a non-negative whole number.", 400);
+    }
+
+    if (
+      !validBoolean(isOnSale) ||
+      !validBoolean(isOutOfStock) ||
+      !validBoolean(isActive)
+    ) {
+      return responseError("Invalid product status value.", 400);
+    }
+
+    const baseId = slugify(name) || "product";
+    const id = `${baseId}-${randomUUID().slice(0, 8)}`;
 
     const newProduct = {
+      id,
       name,
       category,
+      description,
       image,
+      images,
+      sizes,
+      colors,
+      color_images: colorImages,
       price,
       original_price: originalPrice,
+      stock,
       is_on_sale: isOnSale,
       is_out_of_stock: isOutOfStock,
       is_active: isActive,
@@ -260,7 +424,7 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// PATCH: Update product details, pricing, offers and availability.
+// PATCH: Update an existing product without changing its ID.
 export async function PATCH(request: NextRequest) {
   try {
     const supabase = await authorize(request);
@@ -295,28 +459,52 @@ export async function PATCH(request: NextRequest) {
 
     const updates: JsonObject = {};
 
-    if (Object.prototype.hasOwnProperty.call(body, "name")) {
-      if (!validText(body.name, 200)) {
-        return responseError("Enter a valid product name.", 400);
-      }
+    const textFields = [
+      ["name", 200, "Product name"],
+      ["category", 100, "Product category"],
+    ] as const;
 
-      updates.name = body.name.trim();
+    for (const [field, maxLength, label] of textFields) {
+      if (Object.prototype.hasOwnProperty.call(body, field)) {
+        if (!validText(body[field], maxLength)) {
+          return responseError(`Enter a valid ${label.toLowerCase()}.`, 400);
+        }
+
+        updates[field] = (body[field] as string).trim();
+      }
     }
 
-    if (Object.prototype.hasOwnProperty.call(body, "category")) {
-      if (!validText(body.category, 100)) {
-        return responseError("Enter a valid product category.", 400);
+    if (Object.prototype.hasOwnProperty.call(body, "description")) {
+      if (!validDescription(body.description)) {
+        return responseError("Invalid product description.", 400);
       }
 
-      updates.category = body.category.trim();
+      updates.description = body.description;
     }
 
     if (Object.prototype.hasOwnProperty.call(body, "image")) {
       if (!validImage(body.image)) {
-        return responseError("Invalid product image value.", 400);
+        return responseError("Invalid main product image.", 400);
       }
 
       updates.image = body.image;
+    }
+
+    const jsonFields = [
+      ["images", validStringArray, "Product gallery"],
+      ["sizes", validStringArray, "Product sizes"],
+      ["colors", validStringArray, "Product colours"],
+      ["color_images", validColorImages, "Colour-specific images"],
+    ] as const;
+
+    for (const [field, validator, label] of jsonFields) {
+      if (Object.prototype.hasOwnProperty.call(body, field)) {
+        if (!validator(body[field])) {
+          return responseError(`Invalid ${label.toLowerCase()}.`, 400);
+        }
+
+        updates[field] = body[field];
+      }
     }
 
     const hasPrice = Object.prototype.hasOwnProperty.call(body, "price");
@@ -342,37 +530,28 @@ export async function PATCH(request: NextRequest) {
       updates.original_price = nextMrp;
     }
 
-    if (Object.prototype.hasOwnProperty.call(body, "is_on_sale")) {
-      if (!validBoolean(body.is_on_sale)) {
-        return responseError(
-          "Sale status must be true or false.",
-          400
-        );
+    if (Object.prototype.hasOwnProperty.call(body, "stock")) {
+      if (!validStock(body.stock)) {
+        return responseError("Stock must be a non-negative whole number.", 400);
       }
 
-      updates.is_on_sale = body.is_on_sale;
+      updates.stock = body.stock;
     }
 
-    if (Object.prototype.hasOwnProperty.call(body, "is_out_of_stock")) {
-      if (!validBoolean(body.is_out_of_stock)) {
-        return responseError(
-          "Availability status must be true or false.",
-          400
-        );
+    const booleanFields = [
+      "is_on_sale",
+      "is_out_of_stock",
+      "is_active",
+    ] as const;
+
+    for (const field of booleanFields) {
+      if (Object.prototype.hasOwnProperty.call(body, field)) {
+        if (!validBoolean(body[field])) {
+          return responseError(`Invalid ${field} value.`, 400);
+        }
+
+        updates[field] = body[field];
       }
-
-      updates.is_out_of_stock = body.is_out_of_stock;
-    }
-
-    if (Object.prototype.hasOwnProperty.call(body, "is_active")) {
-      if (!validBoolean(body.is_active)) {
-        return responseError(
-          "Product visibility must be true or false.",
-          400
-        );
-      }
-
-      updates.is_active = body.is_active;
     }
 
     if (Object.keys(updates).length === 0) {
@@ -406,7 +585,7 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
-// DELETE: Safely archive a product instead of permanently deleting it.
+// DELETE: Soft archive. Never permanently deletes a product.
 export async function DELETE(request: NextRequest) {
   try {
     const supabase = await authorize(request);
