@@ -1,7 +1,14 @@
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
@@ -10,15 +17,33 @@ type Product = {
   name: string;
   price: number;
   original_price: number | null;
-  image: string;
   category: string;
+  description: string;
+  image: string;
+  images: string[];
+  sizes: string[];
+  colors: string[];
+  color_images: Record<string, string>;
+  stock: number;
+  is_active: boolean;
   is_on_sale: boolean;
   is_out_of_stock: boolean;
+  created_at?: string;
 };
 
-type ProductDraft = {
+type ProductForm = {
+  name: string;
+  category: string;
+  description: string;
   price: string;
   original_price: string;
+  image: string;
+  images: string[];
+  sizesText: string;
+  colorsText: string;
+  colorImagesText: string;
+  stock: string;
+  is_active: boolean;
   is_on_sale: boolean;
   is_out_of_stock: boolean;
 };
@@ -30,112 +55,196 @@ const money = (value: number) =>
     maximumFractionDigits: 0,
   }).format(value);
 
-function getDiscount(mrp: number, price: number) {
-  if (mrp <= 0 || price < 0 || price > mrp) return 0;
+function discountPercentage(mrp: number, price: number) {
+  if (!mrp || mrp <= 0 || price < 0 || price > mrp) return 0;
   return Math.round(((mrp - price) / mrp) * 100);
+}
+
+function normaliseProduct(item: Record<string, unknown>): Product {
+  return {
+    id: String(item.id ?? ""),
+    name: String(item.name ?? ""),
+    price: Number(item.price ?? 0),
+    original_price:
+      item.original_price == null ? null : Number(item.original_price),
+    category: String(item.category ?? ""),
+    description: String(item.description ?? ""),
+    image: String(item.image ?? ""),
+    images: Array.isArray(item.images)
+      ? item.images.filter((v): v is string => typeof v === "string")
+      : [],
+    sizes: Array.isArray(item.sizes)
+      ? item.sizes.filter((v): v is string => typeof v === "string")
+      : [],
+    colors: Array.isArray(item.colors)
+      ? item.colors.filter((v): v is string => typeof v === "string")
+      : [],
+    color_images:
+      item.color_images &&
+      typeof item.color_images === "object" &&
+      !Array.isArray(item.color_images)
+        ? (item.color_images as Record<string, string>)
+        : {},
+    stock: Number(item.stock ?? 0),
+    is_active: item.is_active !== false,
+    is_on_sale: item.is_on_sale === true,
+    is_out_of_stock: item.is_out_of_stock === true,
+    created_at: typeof item.created_at === "string" ? item.created_at : "",
+  };
+}
+
+function emptyForm(): ProductForm {
+  return {
+    name: "",
+    category: "Accessories",
+    description: "",
+    price: "",
+    original_price: "",
+    image: "",
+    images: [],
+    sizesText: "",
+    colorsText: "",
+    colorImagesText: "",
+    stock: "0",
+    is_active: true,
+    is_on_sale: false,
+    is_out_of_stock: false,
+  };
+}
+
+function productToForm(product: Product): ProductForm {
+  return {
+    name: product.name,
+    category: product.category,
+    description: product.description,
+    price: String(product.price),
+    original_price: String(product.original_price ?? ""),
+    image: product.image,
+    images: product.images.length ? product.images : product.image ? [product.image] : [],
+    sizesText: product.sizes.join(", "),
+    colorsText: product.colors.join(", "),
+    colorImagesText: Object.entries(product.color_images)
+      .map(([color, url]) => `${color} = ${url}`)
+      .join("\n"),
+    stock: String(product.stock),
+    is_active: product.is_active,
+    is_on_sale: product.is_on_sale,
+    is_out_of_stock: product.is_out_of_stock,
+  };
+}
+
+function splitList(value: string) {
+  return Array.from(
+    new Set(
+      value
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean)
+    )
+  );
+}
+
+function parseColorImages(value: string): Record<string, string> {
+  const result: Record<string, string> = {};
+
+  for (const line of value.split("\n")) {
+    const separator = line.indexOf("=");
+
+    if (separator < 1) continue;
+
+    const color = line.slice(0, separator).trim();
+    const url = line.slice(separator + 1).trim();
+
+    if (color && url) result[color] = url;
+  }
+
+  return result;
 }
 
 export default function AdminProductsPage() {
   const supabase = useMemo(() => createClient(), []);
 
   const [products, setProducts] = useState<Product[]>([]);
-  const [drafts, setDrafts] = useState<Record<string, ProductDraft>>({});
   const [loading, setLoading] = useState(true);
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [savingArchiveId, setSavingArchiveId] = useState<string | null>(null);
+
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [signedOut, setSignedOut] = useState(false);
   const [forbidden, setForbidden] = useState(false);
+
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
-  const [availabilityFilter, setAvailabilityFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [showArchived, setShowArchived] = useState(false);
+
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [form, setForm] = useState<ProductForm>(emptyForm());
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+
+  const getAccessToken = useCallback(async () => {
+    const {
+      data: { session },
+      error: sessionError,
+    } = await supabase.auth.getSession();
+
+    if (sessionError || !session?.access_token) {
+      setSignedOut(true);
+      throw new Error("Your session has expired. Please sign in again.");
+    }
+
+    return session.access_token;
+  }, [supabase]);
+
+  const handleAuthResponse = useCallback((status: number) => {
+    if (status === 401) {
+      setSignedOut(true);
+      return true;
+    }
+
+    if (status === 403) {
+      setForbidden(true);
+      return true;
+    }
+
+    return false;
+  }, []);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
     setError("");
     setNotice("");
-    setSignedOut(false);
-    setForbidden(false);
 
     try {
-      const {
-        data: { session },
-        error: sessionError,
-      } = await supabase.auth.getSession();
-
-      if (sessionError || !session?.access_token) {
-        setSignedOut(true);
-        setProducts([]);
-        setDrafts({});
-        return;
-      }
+      const token = await getAccessToken();
 
       const response = await fetch("/api/admin/products", {
         headers: {
-          Authorization: `Bearer ${session.access_token}`,
+          Authorization: `Bearer ${token}`,
         },
         cache: "no-store",
       });
 
       const result = await response.json().catch(() => ({}));
 
-      if (response.status === 401) {
-        setSignedOut(true);
-        setProducts([]);
-        setDrafts({});
-        return;
-      }
-
-      if (response.status === 403) {
-        setForbidden(true);
-        setProducts([]);
-        setDrafts({});
-        return;
-      }
+      if (handleAuthResponse(response.status)) return;
 
       if (!response.ok) {
-        throw new Error(
-          result.error || `Unable to load products (${response.status}).`
-        );
+        throw new Error(result.error || "Unable to load products.");
       }
 
       if (!Array.isArray(result.products)) {
         throw new Error("Unexpected products API response.");
       }
 
-      const received: Product[] = result.products.map(
-        (item: Record<string, unknown>) => ({
-          id: String(item.id ?? ""),
-          name: String(item.name ?? "Unnamed product"),
-          price: Number(item.price ?? 0),
-          original_price:
-            item.original_price == null
-              ? null
-              : Number(item.original_price),
-          image: String(item.image ?? ""),
-          category: String(item.category ?? "Uncategorised"),
-          is_on_sale: item.is_on_sale === true,
-          is_out_of_stock: item.is_out_of_stock === true,
-        })
+      setProducts(
+        result.products.map((item: Record<string, unknown>) =>
+          normaliseProduct(item)
+        )
       );
-
-      setProducts(received);
-
-      const nextDrafts: Record<string, ProductDraft> = {};
-
-      for (const product of received) {
-        nextDrafts[product.id] = {
-          price: String(product.price),
-          original_price:
-            product.original_price == null
-              ? ""
-              : String(product.original_price),
-          is_on_sale: product.is_on_sale,
-          is_out_of_stock: product.is_out_of_stock,
-        };
-      }
-
-      setDrafts(nextDrafts);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to load products."
@@ -143,7 +252,7 @@ export default function AdminProductsPage() {
     } finally {
       setLoading(false);
     }
-  }, [supabase]);
+  }, [getAccessToken, handleAuthResponse]);
 
   useEffect(() => {
     void loadProducts();
@@ -154,7 +263,6 @@ export default function AdminProductsPage() {
       if (event === "SIGNED_OUT" || !session) {
         setSignedOut(true);
         setProducts([]);
-        setDrafts({});
       } else if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
         void loadProducts();
       }
@@ -166,40 +274,29 @@ export default function AdminProductsPage() {
   const categories = useMemo(
     () =>
       Array.from(
-        new Set(products.map((product) => product.category).filter(Boolean))
+        new Set(products.map((p) => p.category).filter(Boolean))
       ).sort((a, b) => a.localeCompare(b)),
     [products]
   );
 
-  const hasChanges = useCallback(
-    (product: Product) => {
-      const draft = drafts[product.id];
-      if (!draft) return false;
+  const activeProducts = products.filter((p) => p.is_active);
+  const archivedProducts = products.filter((p) => !p.is_active);
 
-      return (
-        draft.price !== String(product.price) ||
-        draft.original_price !== String(product.original_price ?? "") ||
-        draft.is_on_sale !== product.is_on_sale ||
-        draft.is_out_of_stock !== product.is_out_of_stock
-      );
-    },
-    [drafts]
-  );
-
-  const changedProducts = products.filter(hasChanges).length;
-
-  const saleCount = products.filter(
-    (product) => product.is_on_sale && !product.is_out_of_stock
+  const saleCount = activeProducts.filter(
+    (p) => p.is_on_sale && !p.is_out_of_stock
   ).length;
 
-  const outOfStockCount = products.filter(
-    (product) => product.is_out_of_stock
+  const outOfStockCount = activeProducts.filter(
+    (p) => p.is_out_of_stock
   ).length;
 
   const filteredProducts = useMemo(() => {
     const term = search.trim().toLowerCase();
 
     return products.filter((product) => {
+      if (!showArchived && !product.is_active) return false;
+      if (showArchived && product.is_active) return false;
+
       const matchesSearch =
         !term ||
         product.name.toLowerCase().includes(term) ||
@@ -207,168 +304,384 @@ export default function AdminProductsPage() {
         product.id.toLowerCase().includes(term);
 
       const matchesCategory =
-        categoryFilter === "all" || product.category === categoryFilter;
+        categoryFilter === "all" ||
+        product.category === categoryFilter;
 
-      const matchesAvailability =
-        availabilityFilter === "all" ||
-        (availabilityFilter === "sale" &&
-          product.is_on_sale &&
-          !product.is_out_of_stock) ||
-        (availabilityFilter === "out" && product.is_out_of_stock) ||
-        (availabilityFilter === "unavailable" && !product.is_on_sale);
+      const matchesStatus =
+        statusFilter === "all" ||
+        (statusFilter === "sale" && product.is_on_sale) ||
+        (statusFilter === "out" && product.is_out_of_stock) ||
+        (statusFilter === "available" &&
+          !product.is_out_of_stock &&
+          product.is_active);
 
-      return matchesSearch && matchesCategory && matchesAvailability;
+      return matchesSearch && matchesCategory && matchesStatus;
     });
-  }, [products, search, categoryFilter, availabilityFilter]);
+  }, [
+    products,
+    search,
+    categoryFilter,
+    statusFilter,
+    showArchived,
+  ]);
 
-  const updateDraft = (
-    id: string,
-    changes: Partial<ProductDraft>
-  ) => {
-    setDrafts((current) => ({
-      ...current,
-      [id]: {
-        ...current[id],
-        ...changes,
-      },
-    }));
-
+  function updateForm(changes: Partial<ProductForm>) {
+    setForm((current) => ({ ...current, ...changes }));
     setError("");
     setNotice("");
-  };
+  }
 
-  const saveProduct = async (product: Product) => {
-    const draft = drafts[product.id];
-    if (!draft) return;
+  function openNewProduct() {
+    setEditingProduct(null);
+    setForm(emptyForm());
+    setSelectedFiles([]);
+    setError("");
+    setNotice("");
+    setEditorOpen(true);
+  }
 
-    const priceText = draft.price.trim();
-    const mrpText = draft.original_price.trim();
-    const price = Number(priceText);
-    const original_price = Number(mrpText);
+  function openEditProduct(product: Product) {
+    setEditingProduct(product);
+    setForm(productToForm(product));
+    setSelectedFiles([]);
+    setError("");
+    setNotice("");
+    setEditorOpen(true);
+  }
 
-    if (!priceText || !Number.isSafeInteger(price) || price <= 0) {
-      setError(`Enter a valid selling price for ${product.name}.`);
-      setNotice("");
+  function closeEditor() {
+    if (saving || uploading) return;
+    setEditorOpen(false);
+    setEditingProduct(null);
+    setSelectedFiles([]);
+  }
+
+  function handleFileSelection(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+
+    if (files.length === 0) return;
+
+    if (files.some((file) => !file.type.startsWith("image/"))) {
+      setError("Please select image files only.");
+      event.target.value = "";
+      return;
+    }
+
+    if (files.some((file) => file.size > 4 * 1024 * 1024)) {
+      setError("Each image must be no larger than 4 MB.");
+      event.target.value = "";
+      return;
+    }
+
+    setSelectedFiles((current) => [...current, ...files].slice(0, 30));
+    setError("");
+    event.target.value = "";
+  }
+
+  function removeSelectedFile(index: number) {
+    setSelectedFiles((current) =>
+      current.filter((_, fileIndex) => fileIndex !== index)
+    );
+  }
+
+  function removeGalleryImage(url: string) {
+    const nextImages = form.images.filter((image) => image !== url);
+
+    updateForm({
+      images: nextImages,
+      image: form.image === url ? nextImages[0] ?? "" : form.image,
+    });
+  }
+
+  async function uploadSelectedImages(token: string): Promise<string[]> {
+    if (selectedFiles.length === 0) return [];
+
+    const formData = new FormData();
+    selectedFiles.forEach((file) => formData.append("files", file));
+
+    setUploading(true);
+
+    try {
+      const response = await fetch("/api/admin/products", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (handleAuthResponse(response.status)) {
+        throw new Error("Administrator authentication is required.");
+      }
+
+      if (!response.ok) {
+        throw new Error(result.error || "Image upload failed.");
+      }
+
+      if (!Array.isArray(result.images)) {
+        throw new Error("The image upload response was invalid.");
+      }
+
+      return result.images.filter(
+        (url: unknown): url is string => typeof url === "string"
+      );
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function saveProduct(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const name = form.name.trim();
+    const category = form.category.trim();
+    const price = Number(form.price);
+    const originalPrice = Number(form.original_price);
+    const stock = Number(form.stock);
+
+    if (!name || !category) {
+      setError("Enter a product name and category.");
       return;
     }
 
     if (
-      !mrpText ||
-      !Number.isSafeInteger(original_price) ||
-      original_price <= 0
+      !Number.isSafeInteger(price) ||
+      price <= 0 ||
+      !Number.isSafeInteger(originalPrice) ||
+      originalPrice <= 0
     ) {
-      setError(`Enter a valid MRP for ${product.name}.`);
-      setNotice("");
+      setError("Enter valid whole-number MRP and selling prices.");
       return;
     }
 
-    if (price > original_price) {
-      setError(
-        `Selling price for ${product.name} cannot be higher than its MRP.`
-      );
-      setNotice("");
+    if (price > originalPrice) {
+      setError("Selling price cannot be greater than MRP.");
       return;
     }
 
-    if (!hasChanges(product)) {
-      setNotice(`No changes to save for ${product.name}.`);
-      setError("");
+    if (!Number.isSafeInteger(stock) || stock < 0) {
+      setError("Stock must be a whole number of zero or more.");
       return;
     }
 
-    setSavingId(product.id);
+    const sizes = splitList(form.sizesText);
+    const colors = splitList(form.colorsText);
+    const colorImages = parseColorImages(form.colorImagesText);
+
+    if (form.colorImagesText.trim() &&
+        Object.keys(colorImages).length === 0) {
+      setError("Enter colour images as: Colour = image URL.");
+      return;
+    }
+
+    setSaving(true);
     setError("");
     setNotice("");
 
     try {
-      const {
-        data: { session },
-        error: sessionError,
-      } = await supabase.auth.getSession();
+      const token = await getAccessToken();
 
-      if (sessionError || !session?.access_token) {
-        setSignedOut(true);
-        return;
+      const uploadedUrls = await uploadSelectedImages(token);
+
+      const allImages = Array.from(
+        new Set([...form.images, ...uploadedUrls])
+      );
+
+      const mainImage = form.image || allImages[0] || "";
+
+      if (!mainImage) {
+        throw new Error("Upload or add a main product image.");
       }
 
+      if (allImages.length === 0) {
+        allImages.push(mainImage);
+      }
+
+      const payload = {
+        name,
+        category,
+        description: form.description,
+        price,
+        original_price: originalPrice,
+        image: mainImage,
+        images: allImages,
+        sizes,
+        colors,
+        color_images: colorImages,
+        stock,
+        is_active: form.is_active,
+        is_on_sale: form.is_on_sale,
+        is_out_of_stock: form.is_out_of_stock,
+      };
+
+      const isEditing = Boolean(editingProduct);
+
       const response = await fetch("/api/admin/products", {
-        method: "PATCH",
+        method: isEditing ? "PATCH" : "POST",
         headers: {
-          Authorization: `Bearer ${session.access_token}`,
+          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          id: product.id,
-          price,
-          original_price,
-          is_on_sale: draft.is_on_sale,
-          is_out_of_stock: draft.is_out_of_stock,
-        }),
+        body: JSON.stringify(
+          isEditing
+            ? { id: editingProduct!.id, ...payload }
+            : payload
+        ),
         cache: "no-store",
       });
 
       const result = await response.json().catch(() => ({}));
 
-      if (response.status === 401) {
-        setSignedOut(true);
-        return;
-      }
-
-      if (response.status === 403) {
-        setForbidden(true);
-        return;
+      if (handleAuthResponse(response.status)) {
+        throw new Error("Administrator authentication is required.");
       }
 
       if (!response.ok) {
         throw new Error(
-          result.error || `Unable to save changes (${response.status}).`
+          result.error ||
+            (isEditing
+              ? "Unable to update product."
+              : "Unable to create product.")
         );
       }
 
-      const updated = result.product as Partial<Product> | undefined;
+      if (!result.product) {
+        throw new Error("The server did not return the saved product.");
+      }
 
-      const savedProduct: Product = {
-        ...product,
-        price: Number(updated?.price ?? price),
-        original_price: Number(
-          updated?.original_price ?? original_price
-        ),
-        is_on_sale: updated?.is_on_sale ?? draft.is_on_sale,
-        is_out_of_stock:
-          updated?.is_out_of_stock ?? draft.is_out_of_stock,
-      };
+      const saved = normaliseProduct(result.product);
 
-      setProducts((current) =>
-        current.map((item) =>
-          item.id === product.id ? savedProduct : item
-        )
+      setProducts((current) => {
+        if (isEditing) {
+          return current.map((item) =>
+            item.id === saved.id ? saved : item
+          );
+        }
+
+        return [saved, ...current];
+      });
+
+      setNotice(
+        isEditing
+          ? `${saved.name} updated successfully.`
+          : `${saved.name} created successfully.`
       );
 
-      setDrafts((current) => ({
-        ...current,
-        [product.id]: {
-          price: String(savedProduct.price),
-          original_price: String(savedProduct.original_price ?? ""),
-          is_on_sale: savedProduct.is_on_sale,
-          is_out_of_stock: savedProduct.is_out_of_stock,
-        },
-      }));
-
-      setNotice(`${product.name} saved successfully.`);
+      setEditorOpen(false);
+      setEditingProduct(null);
+      setSelectedFiles([]);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to save product."
       );
     } finally {
-      setSavingId(null);
+      setSaving(false);
+      setUploading(false);
     }
-  };
+  }
+
+  async function archiveProduct(product: Product) {
+    const confirmed = window.confirm(
+      `Archive "${product.name}"? It will no longer be shown as an active product.`
+    );
+
+    if (!confirmed) return;
+
+    setSavingArchiveId(product.id);
+    setError("");
+    setNotice("");
+
+    try {
+      const token = await getAccessToken();
+
+      const response = await fetch("/api/admin/products", {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ id: product.id }),
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (handleAuthResponse(response.status)) return;
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to archive product.");
+      }
+
+      setProducts((current) =>
+        current.map((item) =>
+          item.id === product.id
+            ? { ...item, is_active: false }
+            : item
+        )
+      );
+
+      setNotice(`${product.name} archived successfully.`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to archive product."
+      );
+    } finally {
+      setSavingArchiveId(null);
+    }
+  }
+
+  async function restoreProduct(product: Product) {
+    setSavingArchiveId(product.id);
+    setError("");
+    setNotice("");
+
+    try {
+      const token = await getAccessToken();
+
+      const response = await fetch("/api/admin/products", {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          id: product.id,
+          is_active: true,
+        }),
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (handleAuthResponse(response.status)) return;
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to restore product.");
+      }
+
+      setProducts((current) =>
+        current.map((item) =>
+          item.id === product.id
+            ? { ...item, is_active: true }
+            : item
+        )
+      );
+
+      setNotice(`${product.name} restored successfully.`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to restore product."
+      );
+    } finally {
+      setSavingArchiveId(null);
+    }
+  }
 
   if (signedOut || forbidden) {
     return (
       <main className="products-page">
         <section className="access-card">
-          <div className="brand-mark">P</div>
+          <div className="access-icon">P</div>
           <p className="eyebrow">PALMYRA ADMIN</p>
           <h1>
             {signedOut ? "Sign-in required" : "Administrator access only"}
@@ -395,23 +708,19 @@ export default function AdminProductsPage() {
       <div className="page-inner">
         <header className="page-header">
           <div>
-            <div className="breadcrumb">
-              ADMIN <span>/</span> PRODUCTS
-            </div>
-            <div className="heading-row">
-              <div className="heading-accent" />
-              <div>
-                <h1>Products</h1>
-                <p className="subtitle">
-                  Manage product pricing, offers and availability.
-                </p>
-              </div>
-            </div>
+            <div className="breadcrumb">ADMIN <span>/</span> PRODUCTS</div>
+            <h1>Products</h1>
+            <p className="subtitle">
+              Manage your product catalogue, prices, images and availability.
+            </p>
           </div>
 
           <div className="header-actions">
+            <Link href="/admin" className="secondary-button">
+              Admin Dashboard
+            </Link>
             <Link href="/" className="secondary-button">
-              View Store <span>↗</span>
+              View Store ↗
             </Link>
             <button
               type="button"
@@ -419,80 +728,88 @@ export default function AdminProductsPage() {
               onClick={() => void loadProducts()}
               disabled={loading}
             >
-              <span className="refresh-icon">↻</span>
-              {loading ? "Loading..." : "Refresh"}
+              {loading ? "Loading..." : "↻ Refresh"}
             </button>
           </div>
         </header>
 
         <section className="summary-grid">
           <div className="summary-card">
-            <div className="summary-top">
-              <span>Total products</span>
-              <span className="summary-icon">▦</span>
-            </div>
-            <strong>{loading ? "—" : products.length}</strong>
-            <small>Products in catalogue</small>
+            <span>Active products</span>
+            <strong>{loading ? "—" : activeProducts.length}</strong>
           </div>
-
           <div className="summary-card">
-            <div className="summary-top">
-              <span>On Sale</span>
-              <span className="summary-icon red-icon">%</span>
-            </div>
+            <span>On Sale</span>
             <strong>{loading ? "—" : saleCount}</strong>
-            <small>Available for customers</small>
           </div>
-
           <div className="summary-card">
-            <div className="summary-top">
-              <span>Out of Stock</span>
-              <span className="summary-icon">!</span>
-            </div>
+            <span>Out of Stock</span>
             <strong>{loading ? "—" : outOfStockCount}</strong>
-            <small>Currently unavailable</small>
           </div>
-
           <div className="summary-card">
-            <div className="summary-top">
-              <span>Unsaved changes</span>
-              <span className="summary-icon red-icon">✎</span>
-            </div>
-            <strong className={changedProducts > 0 ? "red-text" : ""}>
-              {loading ? "—" : changedProducts}
-            </strong>
-            <small>Changes waiting to be saved</small>
+            <span>Archived</span>
+            <strong>{loading ? "—" : archivedProducts.length}</strong>
           </div>
         </section>
+
+        {error && (
+          <div className="feedback error" role="alert">
+            {error}
+          </div>
+        )}
+
+        {notice && (
+          <div className="feedback success" role="status">
+            ✓ {notice}
+          </div>
+        )}
 
         <section className="catalogue">
           <div className="catalogue-heading">
             <div>
-              <div className="section-kicker">CATALOGUE CONTROL</div>
-              <h2>Manage your products</h2>
+              <h2>Product catalogue</h2>
               <p>
-                Edit MRP, selling price, discount and product availability.
+                Add products or update existing product information.
               </p>
             </div>
-            <span className="product-count">
-              {filteredProducts.length}{" "}
-              {filteredProducts.length === 1 ? "product" : "products"}
-            </span>
+
+            <button
+              type="button"
+              className="primary-button"
+              onClick={openNewProduct}
+            >
+              + Add Product
+            </button>
+          </div>
+
+          <div className="view-tabs">
+            <button
+              type="button"
+              className={!showArchived ? "view-tab active" : "view-tab"}
+              onClick={() => setShowArchived(false)}
+            >
+              Active products ({activeProducts.length})
+            </button>
+            <button
+              type="button"
+              className={showArchived ? "view-tab active" : "view-tab"}
+              onClick={() => setShowArchived(true)}
+            >
+              Archived ({archivedProducts.length})
+            </button>
           </div>
 
           <div className="filters">
-            <label className="search-wrap">
-              <span className="search-icon">⌕</span>
-              <input
-                type="search"
-                placeholder="Search by product name or ID..."
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                aria-label="Search products"
-              />
-            </label>
+            <input
+              type="search"
+              className="search-input"
+              placeholder="Search name, category or product ID..."
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
 
             <select
+              className="category-select"
               value={categoryFilter}
               onChange={(event) => setCategoryFilter(event.target.value)}
               aria-label="Filter by category"
@@ -505,31 +822,20 @@ export default function AdminProductsPage() {
               ))}
             </select>
 
-            <select
-              value={availabilityFilter}
-              onChange={(event) => setAvailabilityFilter(event.target.value)}
-              aria-label="Filter by availability"
-            >
-              <option value="all">All availability</option>
-              <option value="sale">On Sale</option>
-              <option value="out">Out of Stock</option>
-              <option value="unavailable">Sale label off</option>
-            </select>
+            {!showArchived && (
+              <select
+                className="category-select"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                aria-label="Filter by availability"
+              >
+                <option value="all">All statuses</option>
+                <option value="sale">On Sale</option>
+                <option value="out">Out of Stock</option>
+                <option value="available">Available</option>
+              </select>
+            )}
           </div>
-
-          {error && (
-            <div className="feedback error" role="alert">
-              <strong>Something went wrong</strong>
-              <span>{error}</span>
-            </div>
-          )}
-
-          {notice && (
-            <div className="feedback success" role="status">
-              <span className="feedback-check">✓</span>
-              {notice}
-            </div>
-          )}
 
           {loading ? (
             <div className="empty-state">
@@ -537,226 +843,503 @@ export default function AdminProductsPage() {
               <strong>Loading products...</strong>
               <span>Please wait while your catalogue loads.</span>
             </div>
-          ) : products.length === 0 ? (
-            <div className="empty-state">
-              <strong>No products found</strong>
-              <span>Your catalogue is currently empty.</span>
-            </div>
           ) : filteredProducts.length === 0 ? (
             <div className="empty-state">
-              <strong>No matching products</strong>
-              <span>Try another search or filter.</span>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => {
-                  setSearch("");
-                  setCategoryFilter("all");
-                  setAvailabilityFilter("all");
-                }}
-              >
-                Clear filters
-              </button>
+              <strong>No products found</strong>
+              <span>
+                {showArchived
+                  ? "There are no archived products matching your search."
+                  : "Add a product or change your search filters."}
+              </span>
+              {!showArchived && (
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={openNewProduct}
+                >
+                  Add your first product
+                </button>
+              )}
             </div>
           ) : (
             <div className="product-list">
-              {filteredProducts.map((product) => {
-                const draft = drafts[product.id];
-                if (!draft) return null;
+              {filteredProducts.map((product) => (
+                <article className="product-card" key={product.id}>
+                  <div className="product-top">
+                    <div className="product-image">
+                      {product.image ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={product.image} alt={product.name} />
+                      ) : (
+                        <span>P</span>
+                      )}
+                    </div>
 
-                const changed = hasChanges(product);
-                const saving = savingId === product.id;
-                const price = Number(draft.price);
-                const mrp = Number(draft.original_price);
+                    <div className="product-info">
+                      <span className="category-label">
+                        {product.category}
+                      </span>
+                      <h3>{product.name}</h3>
+                      <span className="product-id">ID: {product.id}</span>
 
-                const validPrices =
-                  Number.isSafeInteger(price) &&
-                  Number.isSafeInteger(mrp) &&
-                  price > 0 &&
-                  mrp > 0 &&
-                  price <= mrp;
-
-                const discount = validPrices
-                  ? getDiscount(mrp, price)
-                  : 0;
-
-                return (
-                  <article className="product-card" key={product.id}>
-                    <div className="product-top">
-                      <div className="product-image">
-                        {product.image ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={product.image} alt={product.name} />
+                      <div className="badges">
+                        {!product.is_active ? (
+                          <span className="badge archived">Archived</span>
+                        ) : product.is_out_of_stock ? (
+                          <span className="badge unavailable">
+                            Out of Stock
+                          </span>
+                        ) : product.is_on_sale ? (
+                          <span className="badge sale">On Sale</span>
                         ) : (
-                          <span className="image-placeholder">P</span>
+                          <span className="badge neutral">Active</span>
                         )}
                       </div>
-
-                      <div className="product-info">
-                        <span className="category-label">
-                          {product.category}
-                        </span>
-                        <h3>{product.name}</h3>
-                        <span className="product-id">ID: {product.id}</span>
-
-                        <div className="badges">
-                          {draft.is_out_of_stock ? (
-                            <span className="badge unavailable">
-                              Out of Stock
-                            </span>
-                          ) : draft.is_on_sale ? (
-                            <span className="badge sale">On Sale</span>
-                          ) : (
-                            <span className="badge inactive">
-                              Sale label off
-                            </span>
-                          )}
-
-                          {changed && (
-                            <span className="badge pending">Unsaved</span>
-                          )}
-                        </div>
-                      </div>
                     </div>
+                  </div>
 
-                    <div className="price-section">
-                      <div className="section-heading">
-                        <span className="section-number">01</span>
-                        <div>
-                          <strong>Product pricing</strong>
-                          <small>Set the MRP and customer selling price</small>
-                        </div>
-                      </div>
-
-                      <div className="price-grid">
-                        <label className="price-field">
-                          <span>MRP</span>
-                          <div className="input-wrap">
-                            <span className="currency">₹</span>
-                            <input
-                              type="number"
-                              min="1"
-                              step="1"
-                              inputMode="numeric"
-                              value={draft.original_price}
-                              onChange={(event) =>
-                                updateDraft(product.id, {
-                                  original_price: event.target.value,
-                                })
-                              }
-                              placeholder="Enter MRP"
-                              aria-label={`MRP for ${product.name}`}
-                            />
-                          </div>
-                        </label>
-
-                        <label className="price-field">
-                          <span>Selling price</span>
-                          <div className="input-wrap selling-input">
-                            <span className="currency">₹</span>
-                            <input
-                              type="number"
-                              min="1"
-                              step="1"
-                              inputMode="numeric"
-                              value={draft.price}
-                              onChange={(event) =>
-                                updateDraft(product.id, {
-                                  price: event.target.value,
-                                })
-                              }
-                              placeholder="Enter price"
-                              aria-label={`Selling price for ${product.name}`}
-                            />
-                          </div>
-                        </label>
-                      </div>
-
-                      <div className="discount-panel">
-                        <div>
-                          <small>Customer discount</small>
-                          <strong>
-                            {validPrices ? `${discount}% OFF` : "Check prices"}
-                          </strong>
-                        </div>
-                        <div className="discount-saving">
-                          {validPrices && discount > 0
-                            ? `Customer saves ${money(mrp - price)}`
-                            : "No discount"}
-                        </div>
-                      </div>
+                  <div className="product-prices">
+                    <div>
+                      <span>MRP</span>
+                      <strong>
+                        {product.original_price == null
+                          ? "Not set"
+                          : money(product.original_price)}
+                      </strong>
                     </div>
-
-                    <div className="settings-section">
-                      <div className="section-heading">
-                        <span className="section-number">02</span>
-                        <div>
-                          <strong>Availability and offers</strong>
-                          <small>Control how this product appears in Store</small>
-                        </div>
-                      </div>
-
-                      <label className="setting-row">
-                        <span>
-                          <strong>Show On Sale label</strong>
-                          <small>Display the sale label on the product</small>
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={draft.is_on_sale}
-                          onChange={(event) =>
-                            updateDraft(product.id, {
-                              is_on_sale: event.target.checked,
-                            })
-                          }
-                        />
-                      </label>
-
-                      <label className="setting-row">
-                        <span>
-                          <strong>Out of Stock</strong>
-                          <small>Prevent customers from purchasing</small>
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={draft.is_out_of_stock}
-                          onChange={(event) =>
-                            updateDraft(product.id, {
-                              is_out_of_stock: event.target.checked,
-                            })
-                          }
-                        />
-                      </label>
+                    <div>
+                      <span>Selling price</span>
+                      <strong className="selling-price">
+                        {money(product.price)}
+                      </strong>
                     </div>
+                    <div>
+                      <span>Discount</span>
+                      <strong>
+                        {product.original_price
+                          ? `${discountPercentage(
+                              product.original_price,
+                              product.price
+                            )}%`
+                          : "—"}
+                      </strong>
+                    </div>
+                  </div>
 
-                    <div className="save-area">
-                      <div className={changed ? "save-status changed" : "save-status"}>
-                        <span className="status-dot" />
-                        {changed ? "Unsaved changes" : "All changes saved"}
-                      </div>
+                  <div className="product-meta">
+                    <span>{product.images.length} gallery images</span>
+                    <span>{product.sizes.length} sizes</span>
+                    <span>{product.colors.length} colours</span>
+                    <span>Stock: {product.stock}</span>
+                  </div>
 
+                  <div className="card-actions">
+                    {product.is_active ? (
+                      <>
+                        <button
+                          type="button"
+                          className="edit-button"
+                          onClick={() => openEditProduct(product)}
+                        >
+                          Edit Product
+                        </button>
+                        <button
+                          type="button"
+                          className="archive-button"
+                          disabled={savingArchiveId === product.id}
+                          onClick={() => void archiveProduct(product)}
+                        >
+                          {savingArchiveId === product.id
+                            ? "Archiving..."
+                            : "Archive"}
+                        </button>
+                      </>
+                    ) : (
                       <button
                         type="button"
-                        className="save-button"
-                        disabled={saving || !changed}
-                        onClick={() => void saveProduct(product)}
+                        className="edit-button"
+                        disabled={savingArchiveId === product.id}
+                        onClick={() => void restoreProduct(product)}
                       >
-                        {saving ? "Saving..." : "Save changes"}
-                        {!saving && <span>→</span>}
+                        {savingArchiveId === product.id
+                          ? "Restoring..."
+                          : "Restore Product"}
                       </button>
-                    </div>
-                  </article>
-                );
-              })}
+                    )}
+                  </div>
+                </article>
+              ))}
             </div>
           )}
         </section>
 
         <footer className="footer">
-          <span>PALMYRA ADMIN</span>
-          <span>PRODUCT MANAGEMENT</span>
+          PALMYRA ADMIN <span>PRODUCT MANAGEMENT</span>
         </footer>
       </div>
+
+      {editorOpen && (
+        <div className="modal-backdrop">
+          <section
+            className="editor-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="editor-title"
+          >
+            <div className="editor-header">
+              <div>
+                <div className="breadcrumb">
+                  PRODUCT MANAGEMENT
+                </div>
+                <h2 id="editor-title">
+                  {editingProduct ? "Edit Product" : "Add New Product"}
+                </h2>
+                <p>
+                  Manage product details, prices, images and availability.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className="close-button"
+                onClick={closeEditor}
+                disabled={saving || uploading}
+                aria-label="Close editor"
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={saveProduct}>
+              <div className="form-section">
+                <h3>Basic information</h3>
+
+                <div className="form-grid">
+                  <label className="form-field">
+                    <span>Product name *</span>
+                    <input
+                      required
+                      maxLength={200}
+                      value={form.name}
+                      onChange={(event) =>
+                        updateForm({ name: event.target.value })
+                      }
+                      placeholder="e.g. Palmyra Training Tee"
+                    />
+                  </label>
+
+                  <label className="form-field">
+                    <span>Category *</span>
+                    <input
+                      required
+                      maxLength={100}
+                      list="product-categories"
+                      value={form.category}
+                      onChange={(event) =>
+                        updateForm({ category: event.target.value })
+                      }
+                      placeholder="e.g. Sportswear"
+                    />
+                    <datalist id="product-categories">
+                      {categories.map((category) => (
+                        <option value={category} key={category} />
+                      ))}
+                    </datalist>
+                  </label>
+                </div>
+
+                <label className="form-field">
+                  <span>Product description</span>
+                  <textarea
+                    maxLength={10000}
+                    rows={4}
+                    value={form.description}
+                    onChange={(event) =>
+                      updateForm({ description: event.target.value })
+                    }
+                    placeholder="Describe the product..."
+                  />
+                </label>
+              </div>
+
+              <div className="form-section">
+                <h3>Pricing</h3>
+
+                <div className="form-grid">
+                  <label className="form-field">
+                    <span>MRP (₹) *</span>
+                    <input
+                      required
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={form.original_price}
+                      onChange={(event) =>
+                        updateForm({
+                          original_price: event.target.value,
+                        })
+                      }
+                      placeholder="799"
+                    />
+                  </label>
+
+                  <label className="form-field">
+                    <span>Selling price (₹) *</span>
+                    <input
+                      required
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={form.price}
+                      onChange={(event) =>
+                        updateForm({ price: event.target.value })
+                      }
+                      placeholder="599"
+                    />
+                  </label>
+                </div>
+
+                {Number(form.original_price) > 0 &&
+                  Number(form.price) > 0 &&
+                  Number(form.price) <= Number(form.original_price) && (
+                    <div className="discount-preview">
+                      Discount:{" "}
+                      <strong>
+                        {discountPercentage(
+                          Number(form.original_price),
+                          Number(form.price)
+                        )}
+                        % OFF
+                      </strong>
+                      <span>
+                        Customer saves{" "}
+                        {money(
+                          Number(form.original_price) - Number(form.price)
+                        )}
+                      </span>
+                    </div>
+                  )}
+              </div>
+
+              <div className="form-section">
+                <h3>Product images</h3>
+                <p className="section-help">
+                  Upload JPG, PNG, WebP, GIF or AVIF images. Maximum 4 MB per
+                  image. Images are uploaded to your Supabase products bucket.
+                </p>
+
+                <label className="upload-area">
+                  <span className="upload-symbol">＋</span>
+                  <strong>Select product images</strong>
+                  <small>
+                    Choose multiple images. They will be uploaded when you save.
+                  </small>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                    multiple
+                    onChange={handleFileSelection}
+                  />
+                </label>
+
+                {selectedFiles.length > 0 && (
+                  <div className="selected-files">
+                    <strong>{selectedFiles.length} new image(s) selected</strong>
+                    {selectedFiles.map((file, index) => (
+                      <div className="file-row" key={`${file.name}-${index}`}>
+                        <span>{file.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeSelectedFile(index)}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <label className="form-field">
+                  <span>Main image URL</span>
+                  <input
+                    value={form.image}
+                    onChange={(event) =>
+                      updateForm({ image: event.target.value })
+                    }
+                    placeholder="Uploaded image URL will appear here"
+                  />
+                </label>
+
+                {form.images.length > 0 && (
+                  <div className="gallery-grid">
+                    {form.images.map((url, index) => (
+                      <div className="gallery-item" key={`${url}-${index}`}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={url} alt={`Product image ${index + 1}`} />
+                        <button
+                          type="button"
+                          className={
+                            form.image === url ? "main-image-tag selected" : "main-image-tag"
+                          }
+                          onClick={() => updateForm({ image: url })}
+                        >
+                          {form.image === url ? "Main image" : "Set as main"}
+                        </button>
+                        <button
+                          type="button"
+                          className="remove-image"
+                          onClick={() => removeGalleryImage(url)}
+                          aria-label="Remove image"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <p className="section-help">
+                  Existing gallery images are kept unless you remove them.
+                  Select an image as the main image before saving.
+                </p>
+              </div>
+
+              <div className="form-section">
+                <h3>Sizes and colours</h3>
+
+                <label className="form-field">
+                  <span>Sizes</span>
+                  <input
+                    value={form.sizesText}
+                    onChange={(event) =>
+                      updateForm({ sizesText: event.target.value })
+                    }
+                    placeholder="S, M, L, XL or One Size"
+                  />
+                  <small>Separate values with commas.</small>
+                </label>
+
+                <label className="form-field">
+                  <span>Colours</span>
+                  <input
+                    value={form.colorsText}
+                    onChange={(event) =>
+                      updateForm({ colorsText: event.target.value })
+                    }
+                    placeholder="Black, Green, Red"
+                  />
+                  <small>Separate values with commas.</small>
+                </label>
+
+                <label className="form-field">
+                  <span>Colour-specific image URLs</span>
+                  <textarea
+                    rows={4}
+                    value={form.colorImagesText}
+                    onChange={(event) =>
+                      updateForm({ colorImagesText: event.target.value })
+                    }
+                    placeholder={"Black = https://...\nRed = https://..."}
+                  />
+                  <small>
+                    Enter one colour per line using: Colour = image URL.
+                  </small>
+                </label>
+              </div>
+
+              <div className="form-section">
+                <h3>Stock and availability</h3>
+
+                <label className="form-field">
+                  <span>Stock quantity (Admin only)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={form.stock}
+                    onChange={(event) =>
+                      updateForm({ stock: event.target.value })
+                    }
+                  />
+                </label>
+
+                <label className="check-row">
+                  <span>
+                    <strong>On Sale</strong>
+                    <small>Display the On Sale label on the store.</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={form.is_on_sale}
+                    onChange={(event) =>
+                      updateForm({ is_on_sale: event.target.checked })
+                    }
+                  />
+                </label>
+
+                <label className="check-row">
+                  <span>
+                    <strong>Out of Stock</strong>
+                    <small>Prevent customers from purchasing this product.</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={form.is_out_of_stock}
+                    onChange={(event) =>
+                      updateForm({ is_out_of_stock: event.target.checked })
+                    }
+                  />
+                </label>
+
+                <label className="check-row">
+                  <span>
+                    <strong>Active product</strong>
+                    <small>Show this product in the active catalogue.</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={form.is_active}
+                    onChange={(event) =>
+                      updateForm({ is_active: event.target.checked })
+                    }
+                  />
+                </label>
+              </div>
+
+              {error && (
+                <div className="feedback error" role="alert">
+                  {error}
+                </div>
+              )}
+
+              <div className="editor-actions">
+                <button
+                  type="button"
+                  className="cancel-button"
+                  onClick={closeEditor}
+                  disabled={saving || uploading}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  className="primary-button"
+                  disabled={saving || uploading}
+                >
+                  {uploading
+                    ? "Uploading images..."
+                    : saving
+                      ? "Saving product..."
+                      : editingProduct
+                        ? "Save Product Changes"
+                        : "Create Product"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       <style jsx>{styles}</style>
     </main>
@@ -765,26 +1348,15 @@ export default function AdminProductsPage() {
 
 const styles = `
   .products-page {
-    --page-bg: #090909;
-    --panel: #111111;
-    --panel-raised: #171717;
-    --panel-soft: #1d1d1d;
-    --line: #303030;
-    --line-soft: #252525;
-    --white: #ffffff;
-    --muted: #a1a1a1;
-    --subtle: #737373;
-    --red: #e21b2d;
-    --red-dark: #a90f20;
-    width: 100%;
     min-height: 100%;
-    color: var(--white);
+    width: 100%;
+    color: #f4f4f4;
     font-family: inherit;
   }
 
   .page-inner {
     width: 100%;
-    max-width: 1320px;
+    max-width: 1280px;
     margin: 0 auto;
   }
 
@@ -793,316 +1365,234 @@ const styles = `
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 22px;
-    margin-bottom: 25px;
+    gap: 18px;
+    margin-bottom: 22px;
   }
 
   .breadcrumb {
-    margin-bottom: 13px;
-    color: #929292;
+    margin-bottom: 9px;
+    color: #a2a2a2;
     font-size: 10px;
     font-weight: 800;
-    letter-spacing: 1.7px;
+    letter-spacing: 1.5px;
   }
 
   .breadcrumb span {
-    padding: 0 7px;
-    color: var(--red);
-  }
-
-  .heading-row {
-    display: flex;
-    align-items: stretch;
-    gap: 13px;
-  }
-
-  .heading-accent {
-    width: 4px;
-    min-height: 48px;
-    border-radius: 5px;
-    background: var(--red);
+    padding: 0 5px;
+    color: #777;
   }
 
   .page-header h1 {
     margin: 0;
-    font-size: clamp(28px, 4vw, 38px);
+    font-size: clamp(27px, 4vw, 35px);
     font-weight: 800;
-    letter-spacing: -1.2px;
+    letter-spacing: -1px;
   }
 
   .subtitle {
     margin: 7px 0 0;
-    color: #a0a0a0;
+    color: #aaa;
     font-size: 13px;
+    line-height: 1.6;
   }
 
   .header-actions {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 9px;
   }
 
   .secondary-button,
-  .refresh-button {
+  .refresh-button,
+  .primary-button,
+  .edit-button,
+  .archive-button,
+  .cancel-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 9px;
-    min-height: 43px;
-    padding: 0 16px;
+    min-height: 42px;
+    padding: 0 14px;
     border: 1px solid #444;
     border-radius: 8px;
-    background: #151515;
-    color: #fff;
+    background: #1d1d1d;
+    color: #eee;
     font: inherit;
     font-size: 12px;
     font-weight: 700;
     text-decoration: none;
     cursor: pointer;
-    transition: border-color .15s ease, background .15s ease;
   }
 
-  .secondary-button:hover {
-    border-color: #777;
-    background: #202020;
-  }
-
-  .refresh-button {
-    border-color: var(--red);
-    background: var(--red);
+  .primary-button,
+  .refresh-button,
+  .edit-button {
+    border-color: #a92727;
+    background: #bd2929;
     color: #fff;
   }
 
-  .refresh-button:hover:not(:disabled) {
-    border-color: #ff3345;
-    background: #c91527;
+  .primary-button:hover,
+  .refresh-button:hover,
+  .edit-button:hover {
+    background: #d33232;
   }
 
-  .refresh-button:disabled {
-    opacity: .6;
-    cursor: wait;
-  }
-
-  .refresh-icon {
-    font-size: 18px;
-    line-height: 1;
+  button:disabled {
+    opacity: .55;
+    cursor: not-allowed;
   }
 
   .summary-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 13px;
-    margin-bottom: 22px;
+    gap: 12px;
+    margin-bottom: 20px;
   }
 
   .summary-card {
-    min-width: 0;
-    padding: 17px 18px;
-    border: 1px solid var(--line);
-    border-radius: 11px;
-    background: linear-gradient(145deg, #171717, #101010);
-  }
-
-  .summary-top {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    flex-direction: column;
+    gap: 11px;
+    padding: 17px;
+    border: 1px solid #343434;
+    border-radius: 11px;
+    background: #191919;
   }
 
-  .summary-top > span:first-child {
-    color: #b5b5b5;
+  .summary-card span {
+    color: #aaa;
     font-size: 11px;
-    font-weight: 600;
   }
 
-  .summary-icon {
-    display: grid;
-    width: 28px;
-    height: 28px;
-    place-items: center;
-    border: 1px solid #414141;
-    border-radius: 7px;
-    background: #202020;
-    color: #eee;
-    font-size: 14px;
-    font-weight: 800;
-  }
-
-  .summary-icon.red-icon {
-    border-color: #6d2028;
-    background: #321317;
-    color: #ff5362;
-  }
-
-  .summary-card > strong {
-    display: block;
-    margin-top: 15px;
+  .summary-card strong {
     color: #fff;
-    font-size: 29px;
-    font-weight: 800;
+    font-size: 27px;
     line-height: 1;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .summary-card > strong.red-text {
-    color: #ff4658;
-  }
-
-  .summary-card > small {
-    display: block;
-    margin-top: 8px;
-    color: #777;
-    font-size: 10px;
   }
 
   .catalogue {
     overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: #101010;
+    border: 1px solid #353535;
+    border-radius: 13px;
+    background: #171717;
   }
 
   .catalogue-heading {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
-    padding: 21px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .section-kicker {
-    margin-bottom: 8px;
-    color: #f04454;
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 1.7px;
+    gap: 12px;
+    padding: 20px;
+    border-bottom: 1px solid #343434;
   }
 
   .catalogue-heading h2 {
     margin: 0;
-    color: #fff;
-    font-size: 19px;
+    font-size: 18px;
     font-weight: 750;
   }
 
   .catalogue-heading p {
     margin: 6px 0 0;
-    color: #999;
+    color: #aaa;
     font-size: 12px;
     line-height: 1.5;
   }
 
-  .product-count {
-    flex-shrink: 0;
-    padding: 7px 10px;
-    border: 1px solid #3b3b3b;
-    border-radius: 6px;
-    background: #1a1a1a;
-    color: #ddd;
-    font-size: 10px;
+  .view-tabs {
+    display: flex;
+    gap: 7px;
+    padding: 12px 20px 0;
+  }
+
+  .view-tab {
+    padding: 10px 13px;
+    border: 1px solid #383838;
+    border-radius: 7px 7px 0 0;
+    background: #202020;
+    color: #aaa;
+    font: inherit;
+    font-size: 11px;
     font-weight: 700;
+    cursor: pointer;
+  }
+
+  .view-tab.active {
+    border-color: #a92727;
+    background: #321b1b;
+    color: #fff;
   }
 
   .filters {
     display: grid;
-    grid-template-columns: minmax(200px, 1fr) minmax(145px, 190px) minmax(145px, 190px);
+    grid-template-columns: minmax(0, 1fr) 190px 190px;
     gap: 10px;
     padding: 15px 20px;
-    border-bottom: 1px solid var(--line);
+    border-top: 1px solid #343434;
+    border-bottom: 1px solid #343434;
   }
 
-  .search-wrap {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    min-width: 0;
-    height: 43px;
-    padding: 0 12px;
-    border: 1px solid #3c3c3c;
-    border-radius: 7px;
-    background: #090909;
-  }
-
-  .search-icon {
-    color: #999;
-    font-size: 22px;
-    line-height: 1;
-  }
-
-  .search-wrap input {
+  .search-input,
+  .category-select,
+  .form-field input,
+  .form-field textarea {
     width: 100%;
     min-width: 0;
-    height: 100%;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    color: #fff;
+    min-height: 43px;
+    padding: 10px 12px;
+    border: 1px solid #444;
+    border-radius: 8px;
+    outline: none;
+    background: #101010;
+    color: #f4f4f4;
     font: inherit;
-    font-size: 12px;
+    font-size: 13px;
   }
 
-  .search-wrap input::placeholder {
+  .form-field textarea {
+    resize: vertical;
+    line-height: 1.6;
+  }
+
+  .search-input::placeholder,
+  .form-field input::placeholder,
+  .form-field textarea::placeholder {
     color: #777;
   }
 
-  .filters select {
-    width: 100%;
-    min-width: 0;
-    height: 43px;
-    padding: 0 11px;
-    border: 1px solid #3c3c3c;
-    border-radius: 7px;
-    outline: 0;
-    background: #090909;
-    color: #eee;
-    font: inherit;
-    font-size: 11px;
+  .search-input:focus,
+  .category-select:focus,
+  .form-field input:focus,
+  .form-field textarea:focus {
+    border-color: #c33232;
+    box-shadow: 0 0 0 3px rgba(195, 50, 50, .13);
   }
 
-  .search-wrap:focus-within,
-  .filters select:focus {
-    border-color: var(--red);
-    box-shadow: 0 0 0 2px rgba(226, 27, 45, .13);
-  }
-
-  .filters select option {
-    background: #111;
-    color: #fff;
+  .category-select option {
+    background: #171717;
   }
 
   .feedback {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
     margin: 14px 20px 0;
     padding: 12px 14px;
     border: 1px solid;
-    border-radius: 7px;
+    border-radius: 8px;
     font-size: 12px;
     line-height: 1.6;
     overflow-wrap: anywhere;
   }
 
   .feedback.error {
-    flex-direction: column;
-    gap: 3px;
-    border-color: #8a3039;
-    background: #281114;
-    color: #ffb6bd;
+    border-color: #854747;
+    background: #2b1c20;
+    color: #ffb8b8;
   }
 
   .feedback.success {
-    align-items: center;
-    border-color: #565656;
-    background: #1b1b1b;
-    color: #eee;
-  }
-
-  .feedback-check {
-    color: #ff5362;
-    font-weight: 900;
+    border-color: #37634d;
+    background: #172a23;
+    color: #a9e4c1;
   }
 
   .product-list {
@@ -1115,14 +1605,9 @@ const styles = `
   .product-card {
     min-width: 0;
     padding: 16px;
-    border: 1px solid #343434;
-    border-radius: 10px;
-    background: linear-gradient(145deg, #1a1a1a, #131313);
-    transition: border-color .15s ease;
-  }
-
-  .product-card:hover {
-    border-color: #555;
+    border: 1px solid #383838;
+    border-radius: 11px;
+    background: #202020;
   }
 
   .product-top {
@@ -1131,19 +1616,22 @@ const styles = `
     gap: 13px;
     min-width: 0;
     padding-bottom: 15px;
-    border-bottom: 1px solid #333;
+    border-bottom: 1px solid #383838;
   }
 
   .product-image {
     display: grid;
-    flex: 0 0 78px;
-    width: 78px;
+    flex: 0 0 76px;
+    width: 76px;
     height: 82px;
     place-items: center;
     overflow: hidden;
-    border: 1px solid #393939;
-    border-radius: 8px;
-    background: #090909;
+    border: 1px solid #414141;
+    border-radius: 9px;
+    background: #111;
+    color: #e64b4b;
+    font-size: 22px;
+    font-weight: 800;
   }
 
   .product-image img {
@@ -1152,35 +1640,28 @@ const styles = `
     object-fit: contain;
   }
 
-  .image-placeholder {
-    color: var(--red);
-    font-size: 25px;
-    font-weight: 900;
-  }
-
   .product-info {
     min-width: 0;
   }
 
   .category-label {
-    color: #ff5362;
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 1px;
+    color: #e36a6a;
+    font-size: 10px;
+    font-weight: 750;
+    letter-spacing: .8px;
     text-transform: uppercase;
   }
 
   .product-info h3 {
     margin: 5px 0;
-    color: #fff;
+    color: #f3f3f3;
     font-size: 15px;
-    font-weight: 750;
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
 
   .product-id {
-    color: #777;
+    color: #999;
     font-size: 9px;
     overflow-wrap: anywhere;
   }
@@ -1196,7 +1677,7 @@ const styles = `
     display: inline-flex;
     align-items: center;
     min-height: 21px;
-    padding: 2px 8px;
+    padding: 2px 7px;
     border: 1px solid;
     border-radius: 5px;
     font-size: 9px;
@@ -1204,270 +1685,82 @@ const styles = `
   }
 
   .badge.sale {
-    border-color: #8d202b;
-    background: #351217;
-    color: #ff8791;
+    border-color: #8d3939;
+    background: #3b2020;
+    color: #ffb2b2;
   }
 
-  .badge.unavailable {
-    border-color: #666;
-    background: #292929;
-    color: #eee;
+  .badge.unavailable,
+  .badge.archived {
+    border-color: #76504e;
+    background: #30201f;
+    color: #ffb7b0;
   }
 
-  .badge.inactive {
+  .badge.neutral {
     border-color: #555;
-    background: #202020;
-    color: #aaa;
+    background: #292929;
+    color: #ddd;
   }
 
-  .badge.pending {
-    border-color: #8d202b;
-    background: #351217;
-    color: #ff8791;
-  }
-
-  .price-section,
-  .settings-section {
-    padding: 16px 0;
-    border-bottom: 1px solid #333;
-  }
-
-  .section-heading {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 13px;
-  }
-
-  .section-number {
+  .product-prices {
     display: grid;
-    flex: 0 0 27px;
-    width: 27px;
-    height: 27px;
-    place-items: center;
-    border: 1px solid #70212a;
-    border-radius: 6px;
-    background: #2a1114;
-    color: #ff5968;
-    font-size: 9px;
-    font-weight: 800;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px;
+    padding: 15px 0;
+    border-bottom: 1px solid #383838;
   }
 
-  .section-heading strong {
-    display: block;
-    color: #eee;
-    font-size: 12px;
-  }
-
-  .section-heading small {
-    display: block;
-    margin-top: 3px;
-    color: #858585;
-    font-size: 10px;
-  }
-
-  .price-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-  }
-
-  .price-field {
+  .product-prices div {
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 6px;
     min-width: 0;
   }
 
-  .price-field > span {
-    color: #ddd;
-    font-size: 11px;
-    font-weight: 700;
-  }
-
-  .input-wrap {
-    display: flex;
-    align-items: center;
-    height: 47px;
-    min-width: 0;
-    padding: 0 11px;
-    border: 1px solid #454545;
-    border-radius: 7px;
-    background: #090909;
-  }
-
-  .input-wrap:focus-within {
-    border-color: var(--red);
-    box-shadow: 0 0 0 2px rgba(226, 27, 45, .13);
-  }
-
-  .input-wrap .currency {
-    margin-right: 7px;
-    color: #aaa;
-    font-size: 14px;
-  }
-
-  .input-wrap input {
-    width: 100%;
-    min-width: 0;
-    height: 100%;
-    padding: 0;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    color: #fff;
-    font: inherit;
-    font-size: 17px;
-    font-weight: 750;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .input-wrap input::-webkit-inner-spin-button,
-  .input-wrap input::-webkit-outer-spin-button {
-    margin: 0;
-    appearance: none;
-  }
-
-  .input-wrap input[type="number"] {
-    appearance: textfield;
-  }
-
-  .selling-input {
-    border-color: #8d202b;
-    background: #1c0d0f;
-  }
-
-  .discount-panel {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 12px;
-    padding: 11px 12px;
-    border: 1px solid #3b2528;
-    border-radius: 7px;
-    background: #1d1113;
-  }
-
-  .discount-panel small {
-    display: block;
-    margin-bottom: 4px;
+  .product-prices span {
     color: #999;
-    font-size: 9px;
-  }
-
-  .discount-panel strong {
-    color: #ff6572;
-    font-size: 15px;
-    font-weight: 850;
-  }
-
-  .discount-saving {
-    color: #c8c8c8;
     font-size: 10px;
-    text-align: right;
   }
 
-  .setting-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    min-height: 53px;
-    cursor: pointer;
-  }
-
-  .setting-row + .setting-row {
-    border-top: 1px solid #303030;
-  }
-
-  .setting-row strong {
-    display: block;
+  .product-prices strong {
     color: #eee;
-    font-size: 11px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
   }
 
-  .setting-row small {
-    display: block;
-    margin-top: 4px;
-    color: #858585;
-    font-size: 10px;
+  .product-prices .selling-price {
+    color: #ff7777;
   }
 
-  .setting-row input {
-    flex: 0 0 auto;
-    width: 19px;
-    height: 19px;
-    accent-color: var(--red);
-    cursor: pointer;
-  }
-
-  .save-area {
+  .product-meta {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding-top: 15px;
-  }
-
-  .save-status {
-    display: flex;
-    align-items: center;
-    gap: 7px;
+    flex-wrap: wrap;
+    gap: 8px 13px;
+    padding: 13px 0;
     color: #aaa;
     font-size: 10px;
   }
 
-  .save-status.changed {
-    color: #ff6875;
+  .card-actions {
+    display: flex;
+    gap: 8px;
+    padding-top: 4px;
   }
 
-  .status-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: currentColor;
+  .card-actions button {
+    flex: 1;
   }
 
-  .save-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    min-height: 42px;
-    padding: 0 16px;
-    border: 1px solid var(--red);
-    border-radius: 7px;
-    background: var(--red);
-    color: #fff;
-    font: inherit;
-    font-size: 11px;
-    font-weight: 800;
-    cursor: pointer;
-    transition: background .15s ease;
-  }
-
-  .save-button:hover:not(:disabled) {
-    border-color: #ff3b4d;
-    background: #c91427;
-  }
-
-  .save-button:disabled {
-    border-color: #414141;
-    background: #292929;
-    color: #777;
-    cursor: not-allowed;
-  }
-
-  .save-button span {
-    font-size: 15px;
+  .archive-button {
+    border-color: #5b3737;
+    background: #2b1c1c;
+    color: #ffb5b5;
   }
 
   .empty-state {
     display: flex;
-    min-height: 230px;
+    min-height: 220px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
@@ -1482,15 +1775,15 @@ const styles = `
   }
 
   .empty-state span {
-    color: #888;
+    color: #999;
     font-size: 12px;
   }
 
   .loader {
-    width: 27px;
-    height: 27px;
-    border: 3px solid #383838;
-    border-top-color: var(--red);
+    width: 25px;
+    height: 25px;
+    border: 3px solid #444;
+    border-top-color: #d23a3a;
     border-radius: 50%;
     animation: spin .8s linear infinite;
   }
@@ -1499,62 +1792,52 @@ const styles = `
     to { transform: rotate(360deg); }
   }
 
-  .text-button {
-    margin-top: 5px;
-    border: 0;
-    background: transparent;
-    color: #ff5968;
-    font: inherit;
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
   .footer {
     display: flex;
     justify-content: space-between;
     gap: 10px;
-    padding: 19px 2px;
-    color: #888;
+    padding: 18px 2px;
+    color: #999;
     font-size: 9px;
-    font-weight: 750;
-    letter-spacing: 1.4px;
+    letter-spacing: 1px;
+  }
+
+  .footer span {
+    color: #666;
   }
 
   .access-card {
-    max-width: 430px;
+    max-width: 420px;
     margin: 50px auto;
-    padding: 30px;
+    padding: 28px;
     border: 1px solid #383838;
-    border-radius: 12px;
-    background: #141414;
+    border-radius: 13px;
+    background: #191919;
     text-align: center;
   }
 
-  .brand-mark {
+  .access-icon {
     display: grid;
-    width: 49px;
-    height: 49px;
+    width: 48px;
+    height: 48px;
     margin: 0 auto 15px;
     place-items: center;
-    border: 1px solid var(--red);
-    border-radius: 10px;
-    background: #281014;
-    color: #ff5362;
-    font-size: 24px;
-    font-weight: 900;
+    border: 1px solid #a92727;
+    border-radius: 12px;
+    color: #f06a6a;
+    font-size: 23px;
+    font-weight: 800;
   }
 
   .eyebrow {
-    color: #ff5362;
+    color: #e36a6a;
     font-size: 10px;
-    font-weight: 850;
-    letter-spacing: 1.6px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
   }
 
   .access-card h1 {
-    margin: 9px 0;
-    color: #fff;
+    margin: 8px 0;
     font-size: 22px;
   }
 
@@ -1568,12 +1851,11 @@ const styles = `
     display: block;
     margin-top: 20px;
     padding: 13px;
-    border: 1px solid var(--red);
-    border-radius: 7px;
-    background: var(--red);
+    border-radius: 8px;
+    background: #bd2929;
     color: white;
     font-size: 12px;
-    font-weight: 800;
+    font-weight: 700;
     text-decoration: none;
   }
 
@@ -1583,6 +1865,302 @@ const styles = `
     color: #bbb;
     font-size: 11px;
     text-decoration: none;
+  }
+
+  .modal-backdrop {
+    position: fixed;
+    z-index: 100;
+    inset: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    overflow-y: auto;
+    padding: 24px 14px;
+    background: rgba(0, 0, 0, .82);
+    backdrop-filter: blur(5px);
+  }
+
+  .editor-modal {
+    width: 100%;
+    max-width: 820px;
+    margin: auto;
+    overflow: hidden;
+    border: 1px solid #444;
+    border-radius: 14px;
+    background: #191919;
+    box-shadow: 0 25px 90px rgba(0, 0, 0, .55);
+  }
+
+  .editor-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 21px;
+    border-bottom: 1px solid #393939;
+  }
+
+  .editor-header h2 {
+    margin: 0;
+    font-size: 23px;
+    font-weight: 800;
+  }
+
+  .editor-header p {
+    margin: 7px 0 0;
+    color: #aaa;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .close-button {
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    border: 1px solid #444;
+    border-radius: 8px;
+    background: #252525;
+    color: #fff;
+    font-size: 24px;
+    cursor: pointer;
+  }
+
+  .form-section {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px;
+    border-bottom: 1px solid #383838;
+  }
+
+  .form-section h3 {
+    margin: 0;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 800;
+  }
+
+  .section-help {
+    margin: -7px 0 0;
+    color: #999;
+    font-size: 11px;
+    line-height: 1.6;
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+    color: #ddd;
+    font-size: 12px;
+    font-weight: 650;
+  }
+
+  .form-field small {
+    color: #999;
+    font-size: 10px;
+    font-weight: 400;
+  }
+
+  .discount-preview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 9px;
+    padding: 11px 13px;
+    border: 1px solid #663535;
+    border-radius: 8px;
+    background: #2b1c1c;
+    color: #ddd;
+    font-size: 11px;
+  }
+
+  .discount-preview strong {
+    color: #ff9999;
+  }
+
+  .discount-preview span {
+    color: #aaa;
+  }
+
+  .upload-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    padding: 22px 15px;
+    border: 1px dashed #775050;
+    border-radius: 10px;
+    background: #211818;
+    color: #eee;
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .upload-area:hover {
+    border-color: #d24a4a;
+    background: #2a1a1a;
+  }
+
+  .upload-symbol {
+    color: #f06a6a;
+    font-size: 25px;
+  }
+
+  .upload-area strong {
+    font-size: 12px;
+  }
+
+  .upload-area small {
+    color: #aaa;
+    font-size: 10px;
+  }
+
+  .upload-area input {
+    width: 100%;
+    max-width: 250px;
+    color: #aaa;
+    font-size: 10px;
+  }
+
+  .selected-files {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 11px;
+    border: 1px solid #3b3b3b;
+    border-radius: 8px;
+    background: #111;
+  }
+
+  .selected-files > strong {
+    color: #eee;
+    font-size: 11px;
+  }
+
+  .file-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    color: #aaa;
+    font-size: 10px;
+  }
+
+  .file-row span {
+    overflow-wrap: anywhere;
+  }
+
+  .file-row button {
+    flex: 0 0 auto;
+    border: 0;
+    background: transparent;
+    color: #ff8d8d;
+    font-size: 10px;
+    cursor: pointer;
+  }
+
+  .gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+    gap: 10px;
+  }
+
+  .gallery-item {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 5px;
+    padding: 6px;
+    border: 1px solid #3e3e3e;
+    border-radius: 8px;
+    background: #101010;
+  }
+
+  .gallery-item img {
+    width: 100%;
+    height: 90px;
+    border-radius: 5px;
+    object-fit: contain;
+  }
+
+  .main-image-tag {
+    min-height: 27px;
+    border: 1px solid #555;
+    border-radius: 5px;
+    background: #292929;
+    color: #ddd;
+    font-size: 9px;
+    cursor: pointer;
+  }
+
+  .main-image-tag.selected {
+    border-color: #a92727;
+    background: #3b2020;
+    color: #ffb5b5;
+  }
+
+  .remove-image {
+    position: absolute;
+    top: 9px;
+    right: 9px;
+    width: 23px;
+    height: 23px;
+    border: 1px solid #7e3c3c;
+    border-radius: 50%;
+    background: #351c1c;
+    color: #fff;
+    font-size: 16px;
+    cursor: pointer;
+  }
+
+  .check-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 53px;
+    border-top: 1px solid #353535;
+    cursor: pointer;
+  }
+
+  .check-row strong {
+    display: block;
+    color: #eee;
+    font-size: 12px;
+  }
+
+  .check-row small {
+    display: block;
+    margin-top: 4px;
+    color: #999;
+    font-size: 10px;
+  }
+
+  .check-row input {
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+    accent-color: #c33232;
+  }
+
+  .editor-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 9px;
+    padding: 18px 20px;
+  }
+
+  .cancel-button {
+    background: #292929;
   }
 
   @media (max-width: 900px) {
@@ -1615,13 +2193,25 @@ const styles = `
       padding: 14px;
     }
 
-    .summary-card > strong {
-      font-size: 25px;
+    .summary-card strong {
+      font-size: 24px;
     }
 
     .catalogue-heading {
       align-items: flex-start;
+      flex-direction: column;
       padding: 16px;
+    }
+
+    .view-tabs {
+      padding-right: 10px;
+      padding-left: 10px;
+    }
+
+    .view-tab {
+      flex: 1;
+      padding: 9px 5px;
+      font-size: 10px;
     }
 
     .filters {
@@ -1644,55 +2234,43 @@ const styles = `
       height: 74px;
     }
 
-    .save-area {
-      align-items: stretch;
-      flex-direction: column;
-      gap: 10px;
+    .form-grid {
+      grid-template-columns: 1fr;
     }
 
-    .save-status {
-      min-height: 18px;
+    .editor-actions {
+      flex-direction: column-reverse;
     }
 
-    .save-button {
+    .editor-actions button {
       width: 100%;
-      min-height: 48px;
+      min-height: 47px;
+    }
+
+    .modal-backdrop {
+      padding: 10px;
+    }
+
+    .editor-modal {
+      border-radius: 10px;
+    }
+
+    .form-section {
+      padding: 16px;
     }
   }
 
-  @media (max-width: 360px) {
-    .product-top {
-      align-items: flex-start;
+  @media (max-width: 370px) {
+    .product-prices {
+      gap: 5px;
     }
 
-    .product-image {
-      flex-basis: 58px;
-      width: 58px;
-      height: 64px;
+    .product-prices strong {
+      font-size: 12px;
     }
 
-    .price-grid {
+    .product-meta {
       gap: 7px;
-    }
-
-    .price-field > span {
-      font-size: 10px;
-    }
-
-    .input-wrap {
-      padding: 0 8px;
-    }
-
-    .input-wrap input {
-      font-size: 15px;
-    }
-
-    .discount-saving {
-      text-align: left;
-    }
-
-    .footer {
-      font-size: 8px;
     }
   }
 `;
