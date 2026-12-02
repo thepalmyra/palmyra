@@ -61,6 +61,23 @@ function initials(name: string) {
     : "P";
 }
 
+function passwordStrength(value: string) {
+  if (!value) return { score: 0, label: "Enter a password" };
+
+  let score = 0;
+
+  if (value.length >= 8) score++;
+  if (value.length >= 12) score++;
+  if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score++;
+  if (/\d/.test(value)) score++;
+  if (/[^A-Za-z0-9]/.test(value)) score++;
+
+  if (score <= 1) return { score, label: "Weak" };
+  if (score <= 3) return { score, label: "Fair" };
+
+  return { score, label: "Strong" };
+}
+
 function statusStyle(status: string | null) {
   const value = (status ?? "processing").toLowerCase();
 
@@ -72,7 +89,7 @@ function statusStyle(status: string | null) {
     return "border-red-500/25 bg-red-500/10 text-red-300";
   }
 
-  return "border-amber-500/25 bg-amber-500/10 text-amber-300";
+  return "border-white/15 bg-white/5 text-zinc-300";
 }
 
 const policyLinks = [
@@ -114,14 +131,24 @@ export default function ProfilePage() {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  // Password states
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [orders, setOrders] = useState<Order[]>([]);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [deletionRequest, setDeletionRequest] =
     useState<DeletionRequest | null>(null);
+
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  const strength = passwordStrength(password);
 
   const loadDashboard = useCallback(
     async (currentUser: User) => {
@@ -189,7 +216,6 @@ export default function ProfilePage() {
     [supabase]
   );
 
-  // Initialize authentication and listen for session changes.
   useEffect(() => {
     let active = true;
 
@@ -206,7 +232,6 @@ export default function ProfilePage() {
           );
         }
 
-        // Capture the returned user before checking it.
         const authenticatedUser = data.user;
 
         if (authenticatedUser === null) {
@@ -215,7 +240,6 @@ export default function ProfilePage() {
           return;
         }
 
-        // Explicitly establish the non-null User type.
         const currentUser: User = authenticatedUser;
 
         setUser(currentUser);
@@ -252,6 +276,8 @@ export default function ProfilePage() {
         setDeletionRequest(null);
         setFullName("");
         setPhone("");
+        setPassword("");
+        setConfirmPassword("");
         setLoading(false);
       }
     });
@@ -292,6 +318,56 @@ export default function ProfilePage() {
       setError("Unable to save your profile. Please try again.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function updatePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+
+    if (!user) {
+      setError("Please sign in again to change your password.");
+      return;
+    }
+
+    if (password.length < 8) {
+      setError("Your new password must be at least 8 characters.");
+      return;
+    }
+
+    if (password.length > 128) {
+      setError("Your password must be 128 characters or fewer.");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError("The passwords do not match.");
+      return;
+    }
+
+    setChangingPassword(true);
+
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({
+        password,
+      });
+
+      if (updateError) {
+        setError(updateError.message);
+        return;
+      }
+
+      setPassword("");
+      setConfirmPassword("");
+      setShowPassword(false);
+      setShowConfirm(false);
+
+      setNotice("Your password has been updated successfully.");
+    } catch {
+      setError("Unable to update your password. Please try again.");
+    } finally {
+      setChangingPassword(false);
     }
   }
 
@@ -495,7 +571,7 @@ export default function ProfilePage() {
                   className={`rounded-full border px-3 py-1.5 ${
                     verified
                       ? "border-green-500/25 bg-green-500/10 text-green-300"
-                      : "border-amber-500/25 bg-amber-500/10 text-amber-300"
+                      : "border-white/15 bg-white/5 text-zinc-300"
                   }`}
                 >
                   {verified
@@ -617,6 +693,182 @@ export default function ProfilePage() {
           </section>
         )}
 
+        {/* Change Password */}
+        <section className="mt-6 rounded-2xl border border-white/10 bg-zinc-950 p-6 sm:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">
+                Account protection
+              </p>
+
+              <h2 className="mt-2 text-xl font-bold">
+                Change password
+              </h2>
+
+              <p className="mt-2 text-sm leading-6 text-zinc-400">
+                Update your password regularly and use a unique password
+                that you don't use on other websites.
+              </p>
+            </div>
+
+            <span className="rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1.5 text-xs text-green-300">
+              Account security
+            </span>
+          </div>
+
+          <form onSubmit={updatePassword} className="mt-6 max-w-2xl space-y-5">
+            <div>
+              <label
+                htmlFor="profileNewPassword"
+                className="mb-2 block text-sm text-zinc-300"
+              >
+                New password
+              </label>
+
+              <div className="flex overflow-hidden rounded-xl border border-white/15 bg-black focus-within:border-red-500">
+                <input
+                  id="profileNewPassword"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  maxLength={128}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Enter your new password"
+                  className="min-w-0 flex-1 bg-transparent px-4 py-3 outline-none"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((value) => !value)}
+                  className="px-4 text-sm text-zinc-400 hover:text-white"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+
+              {password && (
+                <div className="mt-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-zinc-500">
+                      Password strength
+                    </span>
+
+                    <span
+                      className={
+                        strength.label === "Strong"
+                          ? "text-green-300"
+                          : strength.label === "Fair"
+                            ? "text-zinc-300"
+                            : "text-red-300"
+                      }
+                    >
+                      {strength.label}
+                    </span>
+                  </div>
+
+                  <div
+                    className="mt-2 grid grid-cols-5 gap-1.5"
+                    aria-hidden="true"
+                  >
+                    {[1, 2, 3, 4, 5].map((part) => (
+                      <div
+                        key={part}
+                        className={`h-1.5 rounded-full ${
+                          part <= strength.score
+                            ? strength.score >= 4
+                              ? "bg-green-500"
+                              : strength.score >= 2
+                                ? "bg-zinc-400"
+                                : "bg-red-500"
+                            : "bg-white/10"
+                        }`}
+                      />
+                    ))}
+                  </div>
+
+                  <p className="mt-2 text-xs text-zinc-500">
+                    Aim for 12+ characters, uppercase and lowercase letters,
+                    a number and a symbol.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="profileConfirmPassword"
+                className="mb-2 block text-sm text-zinc-300"
+              >
+                Confirm new password
+              </label>
+
+              <div className="flex overflow-hidden rounded-xl border border-white/15 bg-black focus-within:border-red-500">
+                <input
+                  id="profileConfirmPassword"
+                  type={showConfirm ? "text" : "password"}
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  maxLength={128}
+                  value={confirmPassword}
+                  onChange={(event) =>
+                    setConfirmPassword(event.target.value)
+                  }
+                  placeholder="Enter your password again"
+                  className="min-w-0 flex-1 bg-transparent px-4 py-3 outline-none"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => setShowConfirm((value) => !value)}
+                  className="px-4 text-sm text-zinc-400 hover:text-white"
+                  aria-label={
+                    showConfirm ? "Hide confirmation" : "Show confirmation"
+                  }
+                >
+                  {showConfirm ? "Hide" : "Show"}
+                </button>
+              </div>
+
+              {confirmPassword && password !== confirmPassword && (
+                <p className="mt-2 text-xs text-red-300">
+                  The passwords do not match yet.
+                </p>
+              )}
+
+              {confirmPassword && password === confirmPassword && (
+                <p className="mt-2 text-xs text-green-300">
+                  Passwords match.
+                </p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={
+                changingPassword ||
+                !password ||
+                !confirmPassword ||
+                password !== confirmPassword
+              }
+              className="w-full rounded-xl bg-red-600 px-5 py-3 font-semibold transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            >
+              {changingPassword
+                ? "Updating password..."
+                : "Update password"}
+            </button>
+
+            <p className="text-xs leading-5 text-zinc-500">
+              Your password is securely updated through Supabase
+              authentication. Never share your password with anyone.
+            </p>
+          </form>
+        </section>
+
+        {/* Account Statistics */}
         <section className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-2xl border border-white/10 bg-zinc-950 p-5">
             <p className="text-sm text-zinc-400">Recent orders</p>
@@ -657,6 +909,7 @@ export default function ProfilePage() {
           </div>
         </section>
 
+        {/* Orders and Addresses */}
         <section className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
           <div className="rounded-2xl border border-white/10 bg-zinc-950 p-6 sm:p-8">
             <div className="flex items-center justify-between gap-3">
@@ -788,6 +1041,7 @@ export default function ProfilePage() {
           </div>
         </section>
 
+        {/* Account & Security */}
         <section className="mt-8 rounded-2xl border border-white/10 bg-zinc-950 p-6 sm:p-8">
           <h2 className="text-xl font-bold">Account & security</h2>
           <p className="mt-1 text-sm text-zinc-400">
@@ -799,9 +1053,9 @@ export default function ProfilePage() {
               href="/profile/security"
               className="rounded-xl border border-white/10 p-4 transition hover:border-red-500/50 hover:bg-white/[0.02]"
             >
-              <p className="font-semibold">Password & sessions</p>
+              <p className="font-semibold">More security options</p>
               <p className="mt-1 text-sm text-zinc-400">
-                Update your password and manage security.
+                Email verification and sign out from all devices.
               </p>
             </Link>
 
@@ -940,8 +1194,8 @@ export default function ProfilePage() {
           </div>
 
           {deletionRequest ? (
-            <div className="mt-5 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
-              <p className="font-semibold text-amber-300">
+            <div className="mt-5 rounded-xl border border-white/15 bg-white/[0.03] p-4">
+              <p className="font-semibold text-zinc-200">
                 Request submitted
               </p>
 
