@@ -1,4 +1,3 @@
-
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -13,6 +12,29 @@ const allowedStatuses = [
   "cancelled",
 ] as const;
 
+const ORDER_COLUMNS = [
+  "id",
+  "order_number",
+  "created_at",
+  "status",
+  "payment_status",
+  "subtotal",
+  "platform_fee",
+  "delivery_fee",
+  "total_amount",
+  "items",
+  "customer_name",
+  "phone",
+  "email",
+  "address",
+  "city",
+  "state",
+  "pincode",
+  "country",
+  "tracking_id",
+  "tracking_link",
+].join(", ");
+
 async function authorizeAdmin(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const publicKey =
@@ -25,7 +47,7 @@ async function authorizeAdmin(request: NextRequest) {
       client: null,
       response: NextResponse.json(
         { error: "Admin environment variables are not configured." },
-        { status: 503 }
+        { status: 503 },
       ),
     };
   }
@@ -39,7 +61,7 @@ async function authorizeAdmin(request: NextRequest) {
       client: null,
       response: NextResponse.json(
         { error: "Please sign in first." },
-        { status: 401 }
+        { status: 401 },
       ),
     };
   }
@@ -61,7 +83,7 @@ async function authorizeAdmin(request: NextRequest) {
       client: null,
       response: NextResponse.json(
         { error: "Your session is invalid. Please sign in again." },
-        { status: 401 }
+        { status: 401 },
       ),
     };
   }
@@ -71,7 +93,7 @@ async function authorizeAdmin(request: NextRequest) {
       client: null,
       response: NextResponse.json(
         { error: "Administrator access only." },
-        { status: 403 }
+        { status: 403 },
       ),
     };
   }
@@ -118,47 +140,54 @@ export async function GET(request: NextRequest) {
 
     if (auth.response) return auth.response;
 
-    const { data, error } = await auth.client!
+    const searchParams = request.nextUrl.searchParams;
+
+    const requestedPage = Number(searchParams.get("page") || "1");
+    const requestedLimit = Number(searchParams.get("limit") || "100");
+
+    if (
+      !Number.isInteger(requestedPage) ||
+      requestedPage < 1 ||
+      !Number.isInteger(requestedLimit) ||
+      requestedLimit < 1
+    ) {
+      return errorResponse("Invalid pagination parameters.", 400);
+    }
+
+    const page = Math.min(requestedPage, 100000);
+    const pageSize = Math.min(requestedLimit, 500);
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+
+    const { data, error, count } = await auth.client!
       .from("orders")
-      .select(
-        [
-          "id",
-          "order_number",
-          "created_at",
-          "status",
-          "payment_status",
-          "subtotal",
-          "platform_fee",
-          "delivery_fee",
-          "total_amount",
-          "items",
-          "customer_name",
-          "phone",
-          "email",
-          "address",
-          "city",
-          "state",
-          "pincode",
-          "country",
-          "tracking_id",
-          "tracking_link",
-        ].join(", ")
-      )
+      .select(ORDER_COLUMNS, { count: "exact" })
       .order("created_at", { ascending: false })
-      .limit(100);
+      .range(from, to);
 
     if (error) {
       console.error("Admin order query failed:", error.message);
       return errorResponse("Unable to load orders.", 500);
     }
 
+    const orders = data ?? [];
+    const total = count ?? 0;
+
     return NextResponse.json(
-      { orders: data ?? [] },
+      {
+        orders,
+        pagination: {
+          page,
+          pageSize,
+          total,
+          hasMore: from + orders.length < total,
+        },
+      },
       {
         headers: {
           "Cache-Control": "no-store, max-age=0",
         },
-      }
+      },
     );
   } catch (error) {
     console.error("Admin GET error:", error);
@@ -208,7 +237,7 @@ export async function PATCH(request: NextRequest) {
       if (
         typeof body.status !== "string" ||
         !allowedStatuses.includes(
-          body.status as (typeof allowedStatuses)[number]
+          body.status as (typeof allowedStatuses)[number],
         )
       ) {
         return errorResponse("Invalid fulfilment status.", 400);
@@ -237,7 +266,7 @@ export async function PATCH(request: NextRequest) {
       if (!isValidTrackingLink(trackingLink)) {
         return errorResponse(
           "Tracking link must be a valid HTTP or HTTPS URL.",
-          400
+          400,
         );
       }
 
@@ -256,7 +285,7 @@ export async function PATCH(request: NextRequest) {
           "payment_status",
           "tracking_id",
           "tracking_link",
-        ].join(", ")
+        ].join(", "),
       )
       .maybeSingle();
 
