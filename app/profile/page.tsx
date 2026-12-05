@@ -46,12 +46,17 @@ const money = (value: number | string | null) =>
     maximumFractionDigits: 2,
   }).format(Number(value ?? 0));
 
-const dateLabel = (value: string) =>
-  new Date(value).toLocaleDateString("en-IN", {
+function dateLabel(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+
+  return date.toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
     year: "numeric",
   });
+}
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -59,23 +64,6 @@ function initials(name: string) {
   return parts.length
     ? parts.slice(0, 2).map((part) => part[0].toUpperCase()).join("")
     : "P";
-}
-
-function passwordStrength(value: string) {
-  if (!value) return { score: 0, label: "Enter a password" };
-
-  let score = 0;
-
-  if (value.length >= 8) score++;
-  if (value.length >= 12) score++;
-  if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score++;
-  if (/\d/.test(value)) score++;
-  if (/[^A-Za-z0-9]/.test(value)) score++;
-
-  if (score <= 1) return { score, label: "Weak" };
-  if (score <= 3) return { score, label: "Fair" };
-
-  return { score, label: "Strong" };
 }
 
 function statusStyle(status: string | null) {
@@ -89,33 +77,33 @@ function statusStyle(status: string | null) {
     return "border-red-500/25 bg-red-500/10 text-red-300";
   }
 
+  if (value === "shipped") {
+    return "border-blue-500/25 bg-blue-500/10 text-blue-300";
+  }
+
   return "border-white/15 bg-white/5 text-zinc-300";
 }
 
 const policyLinks = [
   {
     title: "Shipping Policy",
-    description: "Delivery information, timelines and shipping details.",
+    description: "Delivery information and shipping details.",
     href: "/shipping-policy",
-    label: "View policy",
   },
   {
     title: "Returns & Refunds",
-    description: "Learn how to submit a return, replacement or refund request.",
+    description: "Information about returns and refunds.",
     href: "/returns-refund",
-    label: "View policy",
   },
   {
     title: "Privacy Policy",
-    description: "How Palmyra handles your personal information.",
+    description: "How Palmyra handles your information.",
     href: "/privacy-policy",
-    label: "View policy",
   },
   {
     title: "Terms & Conditions",
-    description: "The terms that apply when using Palmyra.",
+    description: "Terms that apply when using Palmyra.",
     href: "/terms-and-conditions",
-    label: "View terms",
   },
 ];
 
@@ -125,21 +113,17 @@ export default function ProfilePage() {
 
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [submittingRequest, setSubmittingRequest] = useState(false);
+
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // Password states
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [changingPassword, setChangingPassword] = useState(false);
-
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+
   const [orders, setOrders] = useState<Order[]>([]);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [deletionRequest, setDeletionRequest] =
@@ -147,8 +131,6 @@ export default function ProfilePage() {
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-
-  const strength = passwordStrength(password);
 
   const loadDashboard = useCallback(
     async (currentUser: User) => {
@@ -186,18 +168,21 @@ export default function ProfilePage() {
             .maybeSingle(),
         ]);
 
+      const errors: string[] = [];
+
       if (ordersResult.error) {
         console.error("Orders load failed:", ordersResult.error.message);
-        setError("Recent orders could not be loaded.");
+        errors.push("Recent orders could not be loaded.");
       } else {
         setOrders((ordersResult.data ?? []) as Order[]);
       }
 
       if (addressesResult.error) {
-        console.error("Addresses load failed:", addressesResult.error.message);
-        setError((previous) =>
-          previous || "Saved addresses could not be loaded."
+        console.error(
+          "Addresses load failed:",
+          addressesResult.error.message
         );
+        errors.push("Saved addresses could not be loaded.");
       } else {
         setAddresses((addressesResult.data ?? []) as Address[]);
       }
@@ -211,6 +196,12 @@ export default function ProfilePage() {
         setDeletionRequest(
           (requestResult.data as DeletionRequest | null) ?? null
         );
+      }
+
+      if (errors.length) {
+        setError(errors.join(" "));
+      } else {
+        setError("");
       }
     },
     [supabase]
@@ -232,23 +223,16 @@ export default function ProfilePage() {
           );
         }
 
-        const authenticatedUser = data.user;
-
-        if (authenticatedUser === null) {
+        if (!data.user) {
           setUser(null);
           setLoading(false);
           return;
         }
 
-        const currentUser: User = authenticatedUser;
+        setUser(data.user);
+        await loadDashboard(data.user);
 
-        setUser(currentUser);
-
-        await loadDashboard(currentUser);
-
-        if (active) {
-          setLoading(false);
-        }
+        if (active) setLoading(false);
       } catch (initError) {
         console.error("Profile initialization failed:", initError);
 
@@ -267,7 +251,6 @@ export default function ProfilePage() {
       if (!active) return;
 
       const sessionUser = session?.user ?? null;
-
       setUser(sessionUser);
 
       if (!sessionUser) {
@@ -276,8 +259,6 @@ export default function ProfilePage() {
         setDeletionRequest(null);
         setFullName("");
         setPhone("");
-        setPassword("");
-        setConfirmPassword("");
         setLoading(false);
       }
     });
@@ -288,10 +269,38 @@ export default function ProfilePage() {
     };
   }, [supabase, loadDashboard]);
 
+  async function refreshDashboard() {
+    if (!user) return;
+
+    setRefreshing(true);
+    setError("");
+    setNotice("");
+
+    try {
+      await loadDashboard(user);
+      setNotice("Your account information has been refreshed.");
+    } catch {
+      setError("Unable to refresh your account. Please try again.");
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setNotice("");
+
+    if (fullName.trim().length > 100) {
+      setError("Your name must be 100 characters or fewer.");
+      return;
+    }
+
+    if (phone.trim().length > 30) {
+      setError("Your phone number must be 30 characters or fewer.");
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -321,65 +330,14 @@ export default function ProfilePage() {
     }
   }
 
-  async function updatePassword(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    setNotice("");
-
-    if (!user) {
-      setError("Please sign in again to change your password.");
-      return;
-    }
-
-    if (password.length < 8) {
-      setError("Your new password must be at least 8 characters.");
-      return;
-    }
-
-    if (password.length > 128) {
-      setError("Your password must be 128 characters or fewer.");
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setError("The passwords do not match.");
-      return;
-    }
-
-    setChangingPassword(true);
-
-    try {
-      const { error: updateError } = await supabase.auth.updateUser({
-        password,
-      });
-
-      if (updateError) {
-        setError(updateError.message);
-        return;
-      }
-
-      setPassword("");
-      setConfirmPassword("");
-      setShowPassword(false);
-      setShowConfirm(false);
-
-      setNotice("Your password has been updated successfully.");
-    } catch {
-      setError("Unable to update your password. Please try again.");
-    } finally {
-      setChangingPassword(false);
-    }
-  }
-
   async function signOut() {
     setError("");
+    setNotice("");
     setSigningOut(true);
 
     try {
       const { error: signOutError } =
-        await supabase.auth.signOut({
-          scope: "local",
-        });
+        await supabase.auth.signOut({ scope: "local" });
 
       if (signOutError) {
         setError("Unable to sign out. Please try again.");
@@ -403,7 +361,9 @@ export default function ProfilePage() {
     try {
       const response = await fetch("/api/account/delete", {
         method: "DELETE",
-        headers: { Accept: "application/json" },
+        headers: {
+          Accept: "application/json",
+        },
       });
 
       const result = await response.json().catch(() => ({}));
@@ -420,13 +380,11 @@ export default function ProfilePage() {
 
       setConfirmDelete(false);
 
-      const currentUser = user;
-
-      if (currentUser !== null) {
+      if (user) {
         const { data, error: requestError } = await supabase
           .from("account_deletion_requests")
           .select("id, status, requested_at")
-          .eq("user_id", currentUser.id)
+          .eq("user_id", user.id)
           .eq("status", "pending")
           .maybeSingle();
 
@@ -446,9 +404,12 @@ export default function ProfilePage() {
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-black text-white">
-        <p className="animate-pulse text-sm text-zinc-400">
-          Loading your Palmyra account...
-        </p>
+        <div className="text-center">
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-white/10 border-t-red-500" />
+          <p className="mt-4 text-sm text-zinc-400">
+            Loading your Palmyra account...
+          </p>
+        </div>
       </main>
     );
   }
@@ -457,7 +418,7 @@ export default function ProfilePage() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-black px-5 text-white">
         <div className="w-full max-w-md rounded-3xl border border-white/10 bg-zinc-950 p-8 text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-red-600/15 text-2xl font-black text-red-400">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-red-500/30 bg-red-600/10 text-2xl font-black text-red-400">
             P
           </div>
 
@@ -466,12 +427,13 @@ export default function ProfilePage() {
           </h1>
 
           <p className="mt-3 text-sm leading-6 text-zinc-400">
-            Sign in to manage your profile, orders and addresses.
+            Sign in to manage your profile, orders and delivery
+            addresses.
           </p>
 
           <Link
             href="/login"
-            className="mt-6 block rounded-xl bg-red-600 px-5 py-3 font-semibold hover:bg-red-700"
+            className="mt-6 block rounded-xl bg-red-600 px-5 py-3 font-semibold transition hover:bg-red-700"
           >
             Sign In
           </Link>
@@ -506,28 +468,33 @@ export default function ProfilePage() {
   return (
     <main className="min-h-screen bg-black px-4 py-6 text-white sm:px-6 sm:py-10">
       <div className="mx-auto max-w-6xl">
+        {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
           <Link
             href="/"
-            className="text-2xl font-black tracking-[0.18em] text-red-500"
+            className="text-2xl font-black tracking-[0.18em] text-white"
           >
-            PALMYRA
+            PALMYRA<span className="text-red-500">.</span>
           </Link>
 
-          <nav className="flex flex-wrap items-center gap-3 text-sm">
-            <Link href="/store" className="text-zinc-300 hover:text-white">
+          <nav className="flex flex-wrap items-center gap-4 text-sm">
+            <Link
+              href="/store"
+              className="text-zinc-300 transition hover:text-white"
+            >
               Store
             </Link>
 
             <Link
               href="/orders"
-              className="rounded-full border border-white/15 px-4 py-2 hover:border-red-500 hover:text-red-300"
+              className="rounded-full border border-white/15 px-4 py-2 transition hover:border-red-500 hover:text-red-300"
             >
               My orders →
             </Link>
           </nav>
         </header>
 
+        {/* Alerts */}
         {(error || notice) && (
           <div
             role={error ? "alert" : "status"}
@@ -541,10 +508,11 @@ export default function ProfilePage() {
           </div>
         )}
 
+        {/* Profile hero */}
         <section className="relative mt-7 overflow-hidden rounded-3xl border border-red-500/20 bg-gradient-to-br from-zinc-900 via-zinc-950 to-red-950/40 p-6 sm:p-9">
-          <div className="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full bg-red-600/10 blur-3xl" />
+          <div className="pointer-events-none absolute -right-12 -top-16 h-64 w-64 rounded-full bg-red-600/10 blur-3xl" />
 
-          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
+          <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center">
             <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-red-500/40 bg-red-600/15 text-3xl font-black text-red-300">
               {initials(memberName)}
             </div>
@@ -571,12 +539,10 @@ export default function ProfilePage() {
                   className={`rounded-full border px-3 py-1.5 ${
                     verified
                       ? "border-green-500/25 bg-green-500/10 text-green-300"
-                      : "border-white/15 bg-white/5 text-zinc-300"
+                      : "border-red-500/25 bg-red-500/10 text-red-300"
                   }`}
                 >
-                  {verified
-                    ? "✓ Email verified"
-                    : "Email not verified"}
+                  {verified ? "✓ Email verified" : "Email not verified"}
                 </span>
 
                 <span className="rounded-full border border-white/10 px-3 py-1.5 text-zinc-400">
@@ -585,29 +551,49 @@ export default function ProfilePage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setError("");
-                setNotice("");
-                setEditing((value) => !value);
-              }}
-              className="rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold hover:border-red-500 hover:bg-white/5"
-            >
-              {editing ? "Close editor" : "Edit profile"}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setError("");
+                  setNotice("");
+                  setEditing((value) => !value);
+                }}
+                className="rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold transition hover:border-red-500 hover:bg-white/5"
+              >
+                {editing ? "Close editor" : "Edit profile"}
+              </button>
+
+              <button
+                type="button"
+                onClick={refreshDashboard}
+                disabled={refreshing}
+                className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold transition hover:bg-red-700 disabled:opacity-50"
+              >
+                {refreshing ? "Refreshing..." : "↻ Refresh"}
+              </button>
+            </div>
           </div>
         </section>
 
+        {/* Profile editor */}
         {editing && (
-          <section className="mt-6 rounded-2xl border border-white/10 bg-zinc-950 p-6">
-            <h2 className="text-xl font-bold">
-              Personal information
-            </h2>
+          <section className="mt-6 rounded-2xl border border-white/10 bg-zinc-950 p-6 sm:p-8">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">
+                Personal details
+              </p>
+              <h2 className="mt-2 text-xl font-bold">
+                Edit your profile
+              </h2>
+              <p className="mt-2 text-sm text-zinc-400">
+                Keep your contact information up to date.
+              </p>
+            </div>
 
             <form
               onSubmit={saveProfile}
-              className="mt-5 grid gap-5 sm:grid-cols-2"
+              className="mt-6 grid gap-5 sm:grid-cols-2"
             >
               <div>
                 <label
@@ -622,10 +608,8 @@ export default function ProfilePage() {
                   autoComplete="name"
                   maxLength={100}
                   value={fullName}
-                  onChange={(event) =>
-                    setFullName(event.target.value)
-                  }
-                  className="w-full rounded-xl border border-white/15 bg-black px-4 py-3 outline-none focus:border-red-500"
+                  onChange={(event) => setFullName(event.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-black px-4 py-3 outline-none transition focus:border-red-500"
                   placeholder="Enter your full name"
                 />
               </div>
@@ -645,7 +629,7 @@ export default function ProfilePage() {
                   maxLength={30}
                   value={phone}
                   onChange={(event) => setPhone(event.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-black px-4 py-3 outline-none focus:border-red-500"
+                  className="w-full rounded-xl border border-white/15 bg-black px-4 py-3 outline-none transition focus:border-red-500"
                   placeholder="Enter your phone number"
                 />
               </div>
@@ -657,10 +641,9 @@ export default function ProfilePage() {
                     {user.email}
                   </span>
                 </p>
-
                 <p className="mt-1 text-xs text-zinc-500">
-                  To change your email, use your account&apos;s
-                  email-change flow.
+                  Email changes should be handled through a separate
+                  email-change verification flow.
                 </p>
               </div>
 
@@ -668,7 +651,7 @@ export default function ProfilePage() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-xl bg-red-600 px-5 py-3 font-semibold hover:bg-red-700 disabled:opacity-50"
+                  className="rounded-xl bg-red-600 px-5 py-3 font-semibold transition hover:bg-red-700 disabled:opacity-50"
                 >
                   {saving ? "Saving..." : "Save changes"}
                 </button>
@@ -684,7 +667,7 @@ export default function ProfilePage() {
                     setPhone(user.user_metadata?.phone ?? "");
                     setEditing(false);
                   }}
-                  className="rounded-xl border border-white/15 px-5 py-3 hover:bg-white/5"
+                  className="rounded-xl border border-white/15 px-5 py-3 transition hover:bg-white/5"
                 >
                   Cancel
                 </button>
@@ -693,192 +676,17 @@ export default function ProfilePage() {
           </section>
         )}
 
-        {/* Change Password */}
-        <section className="mt-6 rounded-2xl border border-white/10 bg-zinc-950 p-6 sm:p-8">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">
-                Account protection
-              </p>
-
-              <h2 className="mt-2 text-xl font-bold">
-                Change password
-              </h2>
-
-              <p className="mt-2 text-sm leading-6 text-zinc-400">
-                Update your password regularly and use a unique password
-                that you don't use on other websites.
-              </p>
-            </div>
-
-            <span className="rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1.5 text-xs text-green-300">
-              Account security
-            </span>
-          </div>
-
-          <form onSubmit={updatePassword} className="mt-6 max-w-2xl space-y-5">
-            <div>
-              <label
-                htmlFor="profileNewPassword"
-                className="mb-2 block text-sm text-zinc-300"
-              >
-                New password
-              </label>
-
-              <div className="flex overflow-hidden rounded-xl border border-white/15 bg-black focus-within:border-red-500">
-                <input
-                  id="profileNewPassword"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  maxLength={128}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Enter your new password"
-                  className="min-w-0 flex-1 bg-transparent px-4 py-3 outline-none"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((value) => !value)}
-                  className="px-4 text-sm text-zinc-400 hover:text-white"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                >
-                  {showPassword ? "Hide" : "Show"}
-                </button>
-              </div>
-
-              {password && (
-                <div className="mt-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-zinc-500">
-                      Password strength
-                    </span>
-
-                    <span
-                      className={
-                        strength.label === "Strong"
-                          ? "text-green-300"
-                          : strength.label === "Fair"
-                            ? "text-zinc-300"
-                            : "text-red-300"
-                      }
-                    >
-                      {strength.label}
-                    </span>
-                  </div>
-
-                  <div
-                    className="mt-2 grid grid-cols-5 gap-1.5"
-                    aria-hidden="true"
-                  >
-                    {[1, 2, 3, 4, 5].map((part) => (
-                      <div
-                        key={part}
-                        className={`h-1.5 rounded-full ${
-                          part <= strength.score
-                            ? strength.score >= 4
-                              ? "bg-green-500"
-                              : strength.score >= 2
-                                ? "bg-zinc-400"
-                                : "bg-red-500"
-                            : "bg-white/10"
-                        }`}
-                      />
-                    ))}
-                  </div>
-
-                  <p className="mt-2 text-xs text-zinc-500">
-                    Aim for 12+ characters, uppercase and lowercase letters,
-                    a number and a symbol.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="profileConfirmPassword"
-                className="mb-2 block text-sm text-zinc-300"
-              >
-                Confirm new password
-              </label>
-
-              <div className="flex overflow-hidden rounded-xl border border-white/15 bg-black focus-within:border-red-500">
-                <input
-                  id="profileConfirmPassword"
-                  type={showConfirm ? "text" : "password"}
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  maxLength={128}
-                  value={confirmPassword}
-                  onChange={(event) =>
-                    setConfirmPassword(event.target.value)
-                  }
-                  placeholder="Enter your password again"
-                  className="min-w-0 flex-1 bg-transparent px-4 py-3 outline-none"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setShowConfirm((value) => !value)}
-                  className="px-4 text-sm text-zinc-400 hover:text-white"
-                  aria-label={
-                    showConfirm ? "Hide confirmation" : "Show confirmation"
-                  }
-                >
-                  {showConfirm ? "Hide" : "Show"}
-                </button>
-              </div>
-
-              {confirmPassword && password !== confirmPassword && (
-                <p className="mt-2 text-xs text-red-300">
-                  The passwords do not match yet.
-                </p>
-              )}
-
-              {confirmPassword && password === confirmPassword && (
-                <p className="mt-2 text-xs text-green-300">
-                  Passwords match.
-                </p>
-              )}
-            </div>
-
-            <button
-              type="submit"
-              disabled={
-                changingPassword ||
-                !password ||
-                !confirmPassword ||
-                password !== confirmPassword
-              }
-              className="w-full rounded-xl bg-red-600 px-5 py-3 font-semibold transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-            >
-              {changingPassword
-                ? "Updating password..."
-                : "Update password"}
-            </button>
-
-            <p className="text-xs leading-5 text-zinc-500">
-              Your password is securely updated through Supabase
-              authentication. Never share your password with anyone.
-            </p>
-          </form>
-        </section>
-
-        {/* Account Statistics */}
+        {/* Account overview */}
         <section className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-white/10 bg-zinc-950 p-5">
+          <div className="rounded-2xl border border-white/10 bg-zinc-950 p-5 transition hover:border-red-500/30">
             <p className="text-sm text-zinc-400">Recent orders</p>
             <p className="mt-3 text-3xl font-bold">{orders.length}</p>
             <p className="mt-2 text-xs text-zinc-500">
-              Up to five latest orders
+              Latest five orders
             </p>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-zinc-950 p-5">
+          <div className="rounded-2xl border border-white/10 bg-zinc-950 p-5 transition hover:border-red-500/30">
             <p className="text-sm text-zinc-400">Recently completed</p>
             <p className="mt-3 text-3xl font-bold">
               {completedRecentOrders}
@@ -888,7 +696,7 @@ export default function ProfilePage() {
             </p>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-zinc-950 p-5">
+          <div className="rounded-2xl border border-white/10 bg-zinc-950 p-5 transition hover:border-red-500/30">
             <p className="text-sm text-zinc-400">Recent order value</p>
             <p className="mt-3 break-words text-2xl font-bold">
               {money(recentOrderValue)}
@@ -898,23 +706,27 @@ export default function ProfilePage() {
             </p>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-zinc-950 p-5">
+          <div className="rounded-2xl border border-white/10 bg-zinc-950 p-5 transition hover:border-red-500/30">
             <p className="text-sm text-zinc-400">Saved addresses</p>
             <p className="mt-3 text-3xl font-bold">
               {addresses.length}
             </p>
             <p className="mt-2 text-xs text-zinc-500">
-              Up to three saved addresses
+              Latest three saved addresses
             </p>
           </div>
         </section>
 
-        {/* Orders and Addresses */}
+        {/* Orders and addresses */}
         <section className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+          {/* Recent orders */}
           <div className="rounded-2xl border border-white/10 bg-zinc-950 p-6 sm:p-8">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold">Recent orders</h2>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-red-400">
+                  Purchase activity
+                </p>
+                <h2 className="mt-2 text-xl font-bold">Recent orders</h2>
                 <p className="mt-1 text-sm text-zinc-400">
                   Your latest Palmyra purchases.
                 </p>
@@ -922,22 +734,27 @@ export default function ProfilePage() {
 
               <Link
                 href="/orders"
-                className="shrink-0 text-sm text-red-400 hover:text-red-300"
+                className="shrink-0 text-sm font-semibold text-red-400 transition hover:text-red-300"
               >
                 All orders →
               </Link>
             </div>
 
             {orders.length === 0 ? (
-              <div className="mt-6 rounded-xl border border-dashed border-white/15 p-6 text-center">
-                <p className="font-medium">No orders to show yet</p>
+              <div className="mt-6 rounded-xl border border-dashed border-white/15 p-7 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white/5 text-xl">
+                  ◇
+                </div>
+                <p className="mt-4 font-semibold">
+                  No orders to show yet
+                </p>
                 <p className="mt-2 text-sm text-zinc-400">
                   Your purchases will appear here.
                 </p>
 
                 <Link
                   href="/store"
-                  className="mt-4 inline-block rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold hover:bg-red-700"
+                  className="mt-5 inline-block rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold transition hover:bg-red-700"
                 >
                   Explore the store
                 </Link>
@@ -947,10 +764,10 @@ export default function ProfilePage() {
                 {orders.map((order) => (
                   <div
                     key={order.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-4"
+                    className="flex flex-wrap items-center justify-between gap-4 py-4"
                   >
                     <div className="min-w-0">
-                      <p className="font-semibold">
+                      <p className="break-all font-semibold">
                         {order.order_number || `Order #${order.id}`}
                       </p>
 
@@ -976,10 +793,16 @@ export default function ProfilePage() {
             )}
           </div>
 
+          {/* Saved addresses */}
           <div className="rounded-2xl border border-white/10 bg-zinc-950 p-6 sm:p-8">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold">Saved addresses</h2>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-red-400">
+                  Delivery information
+                </p>
+                <h2 className="mt-2 text-xl font-bold">
+                  Saved addresses
+                </h2>
                 <p className="mt-1 text-sm text-zinc-400">
                   Your delivery details.
                 </p>
@@ -987,22 +810,27 @@ export default function ProfilePage() {
 
               <Link
                 href="/addresses"
-                className="shrink-0 text-sm text-red-400 hover:text-red-300"
+                className="shrink-0 text-sm font-semibold text-red-400 transition hover:text-red-300"
               >
                 Manage →
               </Link>
             </div>
 
             {addresses.length === 0 ? (
-              <div className="mt-6 rounded-xl border border-dashed border-white/15 p-6 text-center">
-                <p className="font-medium">No saved addresses</p>
+              <div className="mt-6 rounded-xl border border-dashed border-white/15 p-7 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white/5 text-xl">
+                  ⌖
+                </div>
+                <p className="mt-4 font-semibold">
+                  No saved addresses
+                </p>
                 <p className="mt-2 text-sm text-zinc-400">
                   Add an address for easier checkout.
                 </p>
 
                 <Link
                   href="/addresses"
-                  className="mt-4 inline-block rounded-lg border border-white/15 px-4 py-2 text-sm hover:border-red-500"
+                  className="mt-5 inline-block rounded-xl border border-white/15 px-5 py-3 text-sm font-semibold transition hover:border-red-500"
                 >
                   Add address
                 </Link>
@@ -1020,7 +848,7 @@ export default function ProfilePage() {
                       </p>
 
                       {address.is_default && (
-                        <span className="rounded-full bg-green-500/10 px-2 py-1 text-xs text-green-300">
+                        <span className="rounded-full border border-green-500/20 bg-green-500/10 px-2 py-1 text-xs text-green-300">
                           Default
                         </span>
                       )}
@@ -1041,41 +869,71 @@ export default function ProfilePage() {
           </div>
         </section>
 
-        {/* Account & Security */}
+        {/* Account security and quick links */}
         <section className="mt-8 rounded-2xl border border-white/10 bg-zinc-950 p-6 sm:p-8">
-          <h2 className="text-xl font-bold">Account & security</h2>
-          <p className="mt-1 text-sm text-zinc-400">
-            Manage your account, privacy and sign-in settings.
-          </p>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">
+              Account management
+            </p>
+            <h2 className="mt-2 text-xl font-bold">
+              Account & security
+            </h2>
+            <p className="mt-2 text-sm text-zinc-400">
+              Manage your personal information, account protection and
+              purchases.
+            </p>
+          </div>
 
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
             <Link
               href="/profile/security"
-              className="rounded-xl border border-white/10 p-4 transition hover:border-red-500/50 hover:bg-white/[0.02]"
+              className="group rounded-xl border border-red-500/20 bg-red-950/10 p-5 transition hover:border-red-500/50 hover:bg-red-950/20"
             >
-              <p className="font-semibold">More security options</p>
-              <p className="mt-1 text-sm text-zinc-400">
-                Email verification and sign out from all devices.
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-semibold group-hover:text-red-300">
+                  Account security
+                </p>
+                <span className="text-red-400 transition group-hover:translate-x-1">
+                  →
+                </span>
+              </div>
+              <p className="mt-2 text-sm leading-6 text-zinc-400">
+                Change your password, verify your email and manage
+                sign-in sessions.
               </p>
             </Link>
 
             <Link
               href="/addresses"
-              className="rounded-xl border border-white/10 p-4 transition hover:border-red-500/50 hover:bg-white/[0.02]"
+              className="group rounded-xl border border-white/10 p-5 transition hover:border-red-500/40 hover:bg-white/[0.02]"
             >
-              <p className="font-semibold">Delivery addresses</p>
-              <p className="mt-1 text-sm text-zinc-400">
-                Add, edit, or remove saved addresses.
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-semibold group-hover:text-red-300">
+                  Delivery addresses
+                </p>
+                <span className="text-red-400 transition group-hover:translate-x-1">
+                  →
+                </span>
+              </div>
+              <p className="mt-2 text-sm leading-6 text-zinc-400">
+                Add, edit or remove your saved delivery addresses.
               </p>
             </Link>
 
             <Link
               href="/orders"
-              className="rounded-xl border border-white/10 p-4 transition hover:border-red-500/50 hover:bg-white/[0.02]"
+              className="group rounded-xl border border-white/10 p-5 transition hover:border-red-500/40 hover:bg-white/[0.02]"
             >
-              <p className="font-semibold">Order history</p>
-              <p className="mt-1 text-sm text-zinc-400">
-                Review your purchases and order status.
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-semibold group-hover:text-red-300">
+                  Order history
+                </p>
+                <span className="text-red-400 transition group-hover:translate-x-1">
+                  →
+                </span>
+              </div>
+              <p className="mt-2 text-sm leading-6 text-zinc-400">
+                Review your purchases and track order progress.
               </p>
             </Link>
 
@@ -1083,55 +941,45 @@ export default function ProfilePage() {
               type="button"
               onClick={signOut}
               disabled={signingOut}
-              className="rounded-xl border border-white/10 p-4 text-left transition hover:border-red-500/50 hover:bg-white/[0.02] disabled:opacity-50"
+              className="rounded-xl border border-white/10 p-5 text-left transition hover:border-red-500/40 hover:bg-white/[0.02] disabled:opacity-50"
             >
-              <p className="font-semibold">
-                {signingOut
-                  ? "Signing out..."
-                  : "Sign out of this device"}
-              </p>
-              <p className="mt-1 text-sm text-zinc-400">
-                End this browser session.
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-semibold">
+                  {signingOut ? "Signing out..." : "Sign out"}
+                </p>
+                <span className="text-red-400">↗</span>
+              </div>
+              <p className="mt-2 text-sm leading-6 text-zinc-400">
+                End your current browser session.
               </p>
             </button>
           </div>
         </section>
 
-        {/* Help & Policies */}
+        {/* Help and policies */}
         <section className="mt-8 rounded-2xl border border-white/10 bg-zinc-950 p-6 sm:p-8">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">
-                Palmyra support
-              </p>
-
-              <h2 className="mt-2 text-xl font-bold">
-                Help & Policies
-              </h2>
-
-              <p className="mt-2 text-sm leading-6 text-zinc-400">
-                Find information about your purchases, delivery, returns
-                and account privacy.
-              </p>
-            </div>
-
-            <span className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-zinc-400">
-              Customer help
-            </span>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">
+              Palmyra support
+            </p>
+            <h2 className="mt-2 text-xl font-bold">Help & policies</h2>
+            <p className="mt-2 text-sm leading-6 text-zinc-400">
+              Find information about your purchases, delivery, returns
+              and account privacy.
+            </p>
           </div>
 
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
             {policyLinks.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className="group rounded-xl border border-white/10 bg-black/40 p-4 transition hover:border-red-500/50 hover:bg-white/[0.02]"
+                className="group rounded-xl border border-white/10 bg-black/40 p-4 transition hover:border-red-500/50"
               >
                 <div className="flex items-center justify-between gap-3">
                   <p className="font-semibold group-hover:text-red-300">
                     {item.title}
                   </p>
-
                   <span className="text-red-400 transition group-hover:translate-x-1">
                     →
                   </span>
@@ -1139,10 +987,6 @@ export default function ProfilePage() {
 
                 <p className="mt-2 text-sm leading-6 text-zinc-400">
                   {item.description}
-                </p>
-
-                <p className="mt-3 text-xs font-semibold text-red-400">
-                  {item.label}
                 </p>
               </Link>
             ))}
@@ -1162,13 +1006,13 @@ export default function ProfilePage() {
               rel="noopener noreferrer"
               className="inline-flex shrink-0 items-center justify-center rounded-xl border border-red-500/40 px-5 py-3 text-sm font-semibold text-red-300 transition hover:bg-red-500/10"
             >
-              Contact Support ↗
+              Contact support ↗
             </a>
           </div>
         </section>
 
         {/* Manual account deletion request */}
-        <section className="mt-6 rounded-2xl border border-red-500/25 bg-gradient-to-br from-red-950/20 to-zinc-950 p-6 sm:p-8">
+        <section className="mt-8 rounded-2xl border border-red-500/25 bg-gradient-to-br from-red-950/20 to-zinc-950 p-6 sm:p-8">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">
@@ -1176,19 +1020,19 @@ export default function ProfilePage() {
               </p>
 
               <h2 className="mt-2 text-xl font-bold">
-                Delete account
+                Account deletion request
               </h2>
 
               <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
-                You can request deletion of your Palmyra account. The
-                request will be reviewed manually. Your account will not
-                be deleted immediately when you submit this request.
-                Some order or transaction records may need to be retained
-                where legally required.
+                You can request deletion of your Palmyra account.
+                Every request is reviewed manually. Your account will
+                remain active until the review process is completed.
+                Some order or transaction records may need to be
+                retained where legally required.
               </p>
             </div>
 
-            <span className="inline-flex shrink-0 items-center rounded-full border border-white/10 px-3 py-1.5 text-xs text-zinc-300">
+            <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-white/10 px-3 py-1.5 text-xs text-zinc-300">
               {deletionRequest ? "Request pending" : "Manual review"}
             </span>
           </div>
@@ -1196,7 +1040,7 @@ export default function ProfilePage() {
           {deletionRequest ? (
             <div className="mt-5 rounded-xl border border-white/15 bg-white/[0.03] p-4">
               <p className="font-semibold text-zinc-200">
-                Request submitted
+                Your request has been submitted
               </p>
 
               <p className="mt-2 text-sm text-zinc-300">
@@ -1205,6 +1049,11 @@ export default function ProfilePage() {
 
               <p className="mt-1 text-xs text-zinc-500">
                 Submitted on {dateLabel(deletionRequest.requested_at)}
+              </p>
+
+              <p className="mt-3 text-xs leading-5 text-zinc-500">
+                Your account remains active while your request is
+                being reviewed.
               </p>
             </div>
           ) : !confirmDelete ? (
@@ -1215,14 +1064,14 @@ export default function ProfilePage() {
                 setNotice("");
                 setConfirmDelete(true);
               }}
-              className="mt-5 rounded-xl border border-red-500/40 px-4 py-3 text-sm font-semibold text-red-300 transition hover:bg-red-500/10"
+              className="mt-5 rounded-xl border border-red-500/40 px-5 py-3 text-sm font-semibold text-red-300 transition hover:bg-red-500/10"
             >
               Request account deletion
             </button>
           ) : (
-            <div className="mt-5 rounded-xl border border-red-500/20 bg-black/40 p-4">
+            <div className="mt-5 rounded-xl border border-red-500/20 bg-black/40 p-5">
               <p className="font-semibold">
-                Submit a deletion request?
+                Confirm account deletion request?
               </p>
 
               <p className="mt-2 text-sm leading-6 text-zinc-400">
@@ -1235,7 +1084,7 @@ export default function ProfilePage() {
                   type="button"
                   onClick={requestAccountDeletion}
                   disabled={submittingRequest}
-                  className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold hover:bg-red-700 disabled:opacity-50"
+                  className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold transition hover:bg-red-700 disabled:opacity-50"
                 >
                   {submittingRequest
                     ? "Submitting..."
@@ -1246,7 +1095,7 @@ export default function ProfilePage() {
                   type="button"
                   onClick={() => setConfirmDelete(false)}
                   disabled={submittingRequest}
-                  className="rounded-xl border border-white/15 px-4 py-3 text-sm hover:bg-white/5"
+                  className="rounded-xl border border-white/15 px-5 py-3 text-sm transition hover:bg-white/5 disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -1255,6 +1104,7 @@ export default function ProfilePage() {
           )}
         </section>
 
+        {/* Footer */}
         <footer className="mt-12 border-t border-white/10 py-6 text-center text-xs text-zinc-500">
           <div className="mb-3 flex flex-wrap justify-center gap-x-5 gap-y-2">
             <Link href="/shipping-policy" className="hover:text-white">
