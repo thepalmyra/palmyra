@@ -1,54 +1,15 @@
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-
-type OrderItem = {
-  id?: string | number;
-  name?: string;
-  title?: string;
-  product_name?: string;
-  quantity?: number;
-  price?: number | string;
-  color?: string;
-  size?: string;
-};
-
-type Order = {
-  id: string | number;
-  order_number?: string | null;
-  created_at?: string | null;
-  customer_name?: string | null;
-  full_name?: string | null;
-  name?: string | null;
-  email?: string | null;
-  phone?: string | null;
-  address?: string | null;
-  city?: string | null;
-  state?: string | null;
-  pincode?: string | null;
-  postal_code?: string | null;
-  country?: string | null;
-  items?: OrderItem[] | null;
-  subtotal?: number | string | null;
-  platform_fee?: number | string | null;
-  delivery_fee?: number | string | null;
-  total_amount?: number | string | null;
-  total?: number | string | null;
-  payment_status?: string | null;
-  status?: string | null;
-  razorpay_payment_id?: string | null;
-  razorpay_order_id?: string | null;
-};
-
-type OrderStatus =
-  | "pending"
-  | "processing"
-  | "shipped"
-  | "delivered"
-  | "cancelled";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 
 type AccessState =
   | "checking"
@@ -57,1927 +18,1099 @@ type AccessState =
   | "error"
   | "ready";
 
-const STATUS_OPTIONS: OrderStatus[] = [
-  "pending",
-  "processing",
-  "shipped",
-  "delivered",
-  "cancelled",
-];
-
-const money = (value: unknown) => {
-  const amount = Number(value ?? 0);
-
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(Number.isFinite(amount) ? amount : 0);
+type Order = {
+  id: string | number;
+  order_number?: string | number | null;
+  created_at?: string | null;
+  status?: string | null;
+  payment_status?: string | null;
+  subtotal?: number | string | null;
+  platform_fee?: number | string | null;
+  delivery_fee?: number | string | null;
+  total_amount?: number | string | null;
+  items?: unknown;
+  customer_name?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  pincode?: string | null;
+  country?: string | null;
+  tracking_id?: string | null;
+  tracking_link?: string | null;
 };
 
-const formatDate = (value?: string | null) => {
-  if (!value) return "Date unavailable";
+type OrdersResponse = {
+  orders?: Order[];
+  pagination?: {
+    page?: number;
+    pageSize?: number;
+    total?: number;
+    hasMore?: boolean;
+  };
+  error?: string;
+};
+
+const supabase = createClient();
+
+const currency = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 0,
+});
+
+function money(value: unknown) {
+  const amount = Number(value ?? 0);
+  return currency.format(Number.isFinite(amount) ? amount : 0);
+}
+
+function getTotal(order: Order) {
+  const total = Number(order.total_amount ?? order.subtotal ?? 0);
+  return Number.isFinite(total) ? total : 0;
+}
+
+function getOrderNumber(order: Order) {
+  return order.order_number
+    ? String(order.order_number)
+    : `#${String(order.id).slice(0, 8)}`;
+}
+
+function getCustomerName(order: Order) {
+  return order.customer_name?.trim() || "Customer";
+}
+
+function isPaid(status?: string | null) {
+  const value = (status || "").toLowerCase();
+
+  return [
+    "paid",
+    "captured",
+    "success",
+    "successful",
+  ].includes(value);
+}
+
+function formatDate(value?: string | null) {
+  if (!value) return "—";
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  if (Number.isNaN(date.getTime())) return "—";
 
   return date.toLocaleString("en-IN", {
-    dateStyle: "medium",
-    timeStyle: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
-};
+}
 
-const normalizeStatus = (status?: string | null) =>
-  (status || "pending").toLowerCase();
+function getDateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
 
-const getCustomerName = (order: Order) =>
-  order.customer_name ||
-  order.full_name ||
-  order.name ||
-  "Customer";
+  return `${year}-${month}-${day}`;
+}
 
-const getOrderNumber = (order: Order) =>
-  order.order_number || String(order.id);
+function getStatusClass(status?: string | null) {
+  const value = (status || "").toLowerCase();
 
-const getTotal = (order: Order) =>
-  Number(order.total_amount ?? order.total ?? 0);
+  if (["delivered", "paid", "captured", "success"].includes(value)) {
+    return "border-emerald-500/20 bg-emerald-500/10 text-emerald-400";
+  }
 
-const isPaid = (order: Order) =>
-  ["paid", "captured", "success", "successful"].includes(
-    normalizeStatus(order.payment_status),
+  if (value === "shipped") {
+    return "border-blue-500/20 bg-blue-500/10 text-blue-400";
+  }
+
+  if (value === "processing") {
+    return "border-violet-500/20 bg-violet-500/10 text-violet-400";
+  }
+
+  if (["cancelled", "failed"].includes(value)) {
+    return "border-red-500/20 bg-red-500/10 text-red-400";
+  }
+
+  return "border-amber-500/20 bg-amber-500/10 text-amber-400";
+}
+
+function labelStatus(status?: string | null) {
+  if (!status) return "Unknown";
+
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+function SectionHeading({
+  eyebrow,
+  title,
+  description,
+  action,
+}: {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        {eyebrow && (
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-red-400">
+            {eyebrow}
+          </p>
+        )}
+
+        <h2 className="text-lg font-semibold tracking-tight text-white sm:text-xl">
+          {title}
+        </h2>
+
+        {description && (
+          <p className="mt-1.5 text-sm text-zinc-500">{description}</p>
+        )}
+      </div>
+
+      {action}
+    </div>
   );
+}
 
-const paymentClass = (status?: string | null) => {
-  const value = normalizeStatus(status);
+function MetricCard({
+  label,
+  value,
+  note,
+  icon,
+  accent = "red",
+}: {
+  label: string;
+  value: string;
+  note: string;
+  icon: string;
+  accent?: "red" | "green" | "blue" | "violet";
+}) {
+  const accentClasses = {
+    red: "bg-red-500/10 text-red-400 ring-red-500/15",
+    green: "bg-emerald-500/10 text-emerald-400 ring-emerald-500/15",
+    blue: "bg-blue-500/10 text-blue-400 ring-blue-500/15",
+    violet: "bg-violet-500/10 text-violet-400 ring-violet-500/15",
+  };
 
-  if (["paid", "captured", "success", "successful"].includes(value)) {
-    return "badge-green";
-  }
+  return (
+    <div className="group rounded-2xl border border-white/[0.07] bg-[#111113] p-5 transition duration-200 hover:border-white/[0.13] hover:bg-[#151517]">
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-xs font-medium text-zinc-500">{label}</p>
 
-  if (["failed", "cancelled", "canceled"].includes(value)) {
-    return "badge-red";
-  }
+        <span
+          className={`flex h-9 w-9 items-center justify-center rounded-xl text-base ring-1 ${accentClasses[accent]}`}
+        >
+          {icon}
+        </span>
+      </div>
 
-  return "badge-neutral";
-};
+      <p className="mt-5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+        {value}
+      </p>
 
-const fulfilmentClass = (status?: string | null) => {
-  switch (normalizeStatus(status)) {
-    case "delivered":
-      return "badge-green";
-    case "shipped":
-      return "badge-neutral";
-    case "processing":
-      return "badge-processing";
-    case "cancelled":
-    case "canceled":
-      return "badge-red";
-    default:
-      return "badge-pending";
-  }
-};
+      <p className="mt-2 text-xs text-zinc-500">{note}</p>
+    </div>
+  );
+}
 
-const csvCell = (value: unknown) => {
-  const text = String(value ?? "");
-  return `"${text.replace(/"/g, '""')}"`;
-};
+function ShortcutCard({
+  href,
+  number,
+  title,
+  description,
+  icon,
+  detail,
+}: {
+  href: string;
+  number: string;
+  title: string;
+  description: string;
+  icon: string;
+  detail: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="group relative flex min-h-[180px] flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-[#111113] p-5 transition duration-200 hover:-translate-y-0.5 hover:border-red-500/30 hover:bg-[#151517]"
+    >
+      <div className="flex items-start justify-between">
+        <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-xl text-zinc-200 transition group-hover:border-red-500/20 group-hover:bg-red-500/10 group-hover:text-red-400">
+          {icon}
+        </span>
 
-export default function AdminPage() {
-  const supabase = useMemo(() => createClient(), []);
+        <span className="text-[10px] font-semibold tracking-[0.15em] text-zinc-700">
+          {number}
+        </span>
+      </div>
 
-  const [orders, setOrders] = useState<Order[]>([]);
+      <div className="mt-5">
+        <h3 className="text-base font-semibold text-white transition group-hover:text-red-300">
+          {title}
+        </h3>
+
+        <p className="mt-1.5 text-xs leading-5 text-zinc-500">
+          {description}
+        </p>
+      </div>
+
+      <div className="mt-auto flex items-center justify-between pt-4">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.15em] text-zinc-600">
+          {detail}
+        </span>
+
+        <span className="text-sm text-zinc-500 transition group-hover:translate-x-1 group-hover:text-red-400">
+          ↗
+        </span>
+      </div>
+    </Link>
+  );
+}
+
+export default function AdminHomePage() {
+  const router = useRouter();
+
   const [access, setAccess] = useState<AccessState>("checking");
-  const [loading, setLoading] = useState(false);
-  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [totalOrders, setTotalOrders] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [search, setSearch] = useState("");
-  const [paymentFilter, setPaymentFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
 
-  const loadOrders = useCallback(async () => {
-    setAccess("checking");
-    setLoading(true);
-    setError("");
-    setNotice("");
-
-    try {
-      const {
-        data: { session },
-        error: sessionError,
-      } = await supabase.auth.getSession();
-
-      if (sessionError || !session?.access_token) {
-        setAccess("signed-out");
-        setOrders([]);
-        return;
+  const loadOverview = useCallback(
+    async (mode: "initial" | "refresh" = "initial") => {
+      if (mode === "initial") {
+        setLoading(true);
+      } else {
+        setRefreshing(true);
       }
 
-      const response = await fetch("/api/admin/orders", {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        cache: "no-store",
-      });
+      setError("");
 
-      const result = await response.json().catch(() => ({}));
+      try {
+        const {
+          data: { session },
+          error: sessionError,
+        } = await supabase.auth.getSession();
 
-      if (response.status === 401) {
-        setAccess("signed-out");
-        setOrders([]);
-        return;
-      }
+        if (sessionError) {
+          throw new Error("Unable to verify your admin session.");
+        }
 
-      if (response.status === 403) {
-        setAccess("forbidden");
-        setOrders([]);
-        return;
-      }
+        if (!session?.access_token) {
+          setOrders([]);
+          setTotalOrders(0);
+          setAccess("signed-out");
+          return;
+        }
 
-      if (!response.ok) {
+        const response = await fetch(
+          "/api/admin/orders?page=1&limit=500",
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${session.access_token}`,
+            },
+            cache: "no-store",
+          },
+        );
+
+        const payload = (await response
+          .json()
+          .catch(() => ({}))) as OrdersResponse;
+
+        if (response.status === 401) {
+          setOrders([]);
+          setAccess("signed-out");
+          return;
+        }
+
+        if (response.status === 403) {
+          setOrders([]);
+          setAccess("forbidden");
+          return;
+        }
+
+        if (!response.ok) {
+          throw new Error(
+            payload.error || "Unable to load the admin overview.",
+          );
+        }
+
+        const nextOrders = Array.isArray(payload.orders)
+          ? payload.orders
+          : [];
+
+        setOrders(nextOrders);
+        setTotalOrders(
+          Number(payload.pagination?.total ?? nextOrders.length),
+        );
+        setLoadedAt(new Date());
+        setAccess("ready");
+      } catch (err) {
         setError(
-          result.error ||
-            `Unable to load orders. Server returned ${response.status}.`,
+          err instanceof Error
+            ? err.message
+            : "Something went wrong while loading the dashboard.",
         );
         setAccess("error");
-        return;
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-
-      const receivedOrders = Array.isArray(result)
-        ? result
-        : Array.isArray(result.orders)
-          ? result.orders
-          : null;
-
-      if (!receivedOrders) {
-        setError("The orders API returned an unexpected response.");
-        setAccess("error");
-        return;
-      }
-
-      setOrders(receivedOrders as Order[]);
-      setAccess("ready");
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to connect to the orders API.",
-      );
-      setAccess("error");
-    } finally {
-      setLoading(false);
-    }
-  }, [supabase]);
+    },
+    [],
+  );
 
   useEffect(() => {
-    void loadOrders();
+    void loadOverview("initial");
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_OUT" || !session) {
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
         setOrders([]);
-        setSelectedOrder(null);
+        setTotalOrders(0);
         setAccess("signed-out");
         setLoading(false);
-      } else if (
+      }
+
+      if (
         event === "SIGNED_IN" ||
         event === "TOKEN_REFRESHED"
       ) {
-        void loadOrders();
+        void loadOverview("refresh");
       }
     });
 
-    return () => subscription.unsubscribe();
-  }, [loadOrders, supabase]);
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [loadOverview]);
 
-  const filteredOrders = useMemo(() => {
-    const term = search.trim().toLowerCase();
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    router.replace("/login?next=/admin");
+  };
 
+  const today = new Date();
+  const todayKey = getDateKey(today);
+
+  const todayOrders = useMemo(() => {
     return orders.filter((order) => {
-      const payment = normalizeStatus(order.payment_status);
-      const status = normalizeStatus(order.status);
+      if (!order.created_at) return false;
 
-      const matchesPayment =
-        paymentFilter === "all" ||
-        (paymentFilter === "paid" && isPaid(order)) ||
-        (paymentFilter === "unpaid" && !isPaid(order)) ||
-        (paymentFilter === "failed" &&
-          ["failed", "cancelled", "canceled"].includes(payment));
-
-      const matchesStatus =
-        statusFilter === "all" || status === statusFilter;
-
-      const searchableText = [
-        getOrderNumber(order),
-        String(order.id),
-        getCustomerName(order),
-        order.email,
-        order.phone,
-        order.razorpay_payment_id,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
+      const date = new Date(order.created_at);
 
       return (
-        matchesPayment &&
-        matchesStatus &&
-        (!term || searchableText.includes(term))
+        !Number.isNaN(date.getTime()) &&
+        getDateKey(date) === todayKey
       );
     });
-  }, [orders, search, paymentFilter, statusFilter]);
+  }, [orders, todayKey]);
 
-  const metrics = useMemo(() => {
-    const paidOrders = orders.filter(isPaid);
+  const paidOrders = useMemo(
+    () => orders.filter((order) => isPaid(order.payment_status)),
+    [orders],
+  );
 
-    return {
-      total: orders.length,
-      paid: paidOrders.length,
-      pending: orders.filter(
-        (order) => normalizeStatus(order.status) === "pending",
-      ).length,
-      processing: orders.filter(
-        (order) => normalizeStatus(order.status) === "processing",
-      ).length,
-      shipped: orders.filter(
-        (order) => normalizeStatus(order.status) === "shipped",
-      ).length,
-      delivered: orders.filter(
-        (order) => normalizeStatus(order.status) === "delivered",
-      ).length,
-      revenue: paidOrders.reduce(
-        (sum, order) => sum + getTotal(order),
-        0,
+  const todayRevenue = useMemo(
+    () =>
+      todayOrders
+        .filter((order) => isPaid(order.payment_status))
+        .reduce((sum, order) => sum + getTotal(order), 0),
+    [todayOrders],
+  );
+
+  const recentPaidRevenue = useMemo(
+    () =>
+      paidOrders.reduce((sum, order) => sum + getTotal(order), 0),
+    [paidOrders],
+  );
+
+  const awaitingFulfilment = useMemo(
+    () =>
+      orders.filter((order) =>
+        ["pending", "processing"].includes(
+          (order.status || "").toLowerCase(),
+        ),
       ),
-    };
+    [orders],
+  );
+
+  const unpaidOrders = useMemo(
+    () => orders.filter((order) => !isPaid(order.payment_status)),
+    [orders],
+  );
+
+  const attentionOrders = useMemo(() => {
+    return orders
+      .filter((order) => {
+        const status = (order.status || "").toLowerCase();
+
+        return (
+          !isPaid(order.payment_status) ||
+          ["pending", "processing"].includes(status)
+        );
+      })
+      .slice(0, 6);
   }, [orders]);
 
-  const updateStatus = async (
-    order: Order,
-    newStatus: OrderStatus,
-  ) => {
-    if (normalizeStatus(order.status) === newStatus) return;
+  const recentOrders = useMemo(
+    () => orders.slice(0, 8),
+    [orders],
+  );
 
-    setUpdatingId(String(order.id));
-    setError("");
-    setNotice("");
+  const weeklyActivity = useMemo(() => {
+    const days = [];
 
-    try {
-      const {
-        data: { session },
-        error: sessionError,
-      } = await supabase.auth.getSession();
+    for (let offset = 6; offset >= 0; offset -= 1) {
+      const date = new Date();
+      date.setHours(0, 0, 0, 0);
+      date.setDate(date.getDate() - offset);
 
-      if (sessionError || !session?.access_token) {
-        setAccess("signed-out");
-        setOrders([]);
-        setSelectedOrder(null);
-        return;
-      }
+      const key = getDateKey(date);
+      const count = orders.filter((order) => {
+        if (!order.created_at) return false;
 
-      const response = await fetch("/api/admin/orders", {
-        method: "PATCH",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          id: order.id,
-          status: newStatus,
-        }),
-        cache: "no-store",
-      });
+        const orderDate = new Date(order.created_at);
 
-      const result = await response.json().catch(() => ({}));
-
-      if (response.status === 401) {
-        setAccess("signed-out");
-        setOrders([]);
-        setSelectedOrder(null);
-        return;
-      }
-
-      if (response.status === 403) {
-        setAccess("forbidden");
-        setOrders([]);
-        setSelectedOrder(null);
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error(
-          result.error ||
-            `Unable to update order (${response.status}).`,
+        return (
+          !Number.isNaN(orderDate.getTime()) &&
+          getDateKey(orderDate) === key
         );
-      }
+      }).length;
 
-      const updatedOrder: Order = {
-        ...order,
-        ...(result.order || {}),
-        status: result.order?.status || newStatus,
-      };
-
-      setOrders((current) =>
-        current.map((item) =>
-          String(item.id) === String(order.id)
-            ? { ...item, ...updatedOrder }
-            : item,
-        ),
-      );
-
-      setSelectedOrder((current) =>
-        current && String(current.id) === String(order.id)
-          ? { ...current, ...updatedOrder }
-          : current,
-      );
-
-      setNotice(
-        `Order ${getOrderNumber(order)} updated successfully.`,
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to update order.",
-      );
-    } finally {
-      setUpdatingId(null);
-    }
-  };
-
-  const copyShippingDetails = async (order: Order) => {
-    const details = [
-      `Order: ${getOrderNumber(order)}`,
-      `Customer: ${getCustomerName(order)}`,
-      `Phone: ${order.phone || "Not provided"}`,
-      `Email: ${order.email || "Not provided"}`,
-      `Address: ${order.address || "Not provided"}`,
-      `City: ${order.city || ""}`,
-      `State: ${order.state || ""}`,
-      `PIN code: ${order.pincode || order.postal_code || ""}`,
-      `Country: ${order.country || ""}`,
-    ].join("\n");
-
-    try {
-      await navigator.clipboard.writeText(details);
-      setNotice("Shipping details copied.");
-      setError("");
-    } catch {
-      setError("Unable to copy details. Please copy them manually.");
-    }
-  };
-
-  const exportOrders = () => {
-    if (filteredOrders.length === 0) {
-      setError("There are no orders to export.");
-      return;
+      days.push({
+        key,
+        label: date.toLocaleDateString("en-IN", {
+          weekday: "short",
+        }),
+        count,
+      });
     }
 
-    const headers = [
-      "Order Number",
-      "Order ID",
-      "Date",
-      "Customer",
-      "Email",
-      "Phone",
-      "Address",
-      "City",
-      "State",
-      "PIN Code",
-      "Country",
-      "Items",
-      "Subtotal",
-      "Platform Fee",
-      "Delivery Fee",
-      "Total",
-      "Payment Status",
-      "Order Status",
-      "Razorpay Payment ID",
-      "Razorpay Order ID",
-    ];
+    return days;
+  }, [orders]);
 
-    const rows = filteredOrders.map((order) => {
-      const items = (order.items || [])
-        .map((item) => {
-          const name =
-            item.name || item.title || item.product_name || "Product";
+  const maxActivity = Math.max(
+    1,
+    ...weeklyActivity.map((day) => day.count),
+  );
 
-          return `${name} x ${item.quantity ?? 1}${
-            item.color ? ` (${item.color})` : ""
-          }${item.size ? ` / ${item.size}` : ""}`;
-        })
-        .join("; ");
+  const dateLabel = today.toLocaleDateString("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 
-      return [
-        getOrderNumber(order),
-        order.id,
-        order.created_at || "",
-        getCustomerName(order),
-        order.email || "",
-        order.phone || "",
-        order.address || "",
-        order.city || "",
-        order.state || "",
-        order.pincode || order.postal_code || "",
-        order.country || "",
-        items,
-        order.subtotal ?? "",
-        order.platform_fee ?? "",
-        order.delivery_fee ?? "",
-        getTotal(order),
-        order.payment_status || "pending",
-        order.status || "pending",
-        order.razorpay_payment_id || "",
-        order.razorpay_order_id || "",
-      ];
-    });
-
-    const csv = [
-      headers.map(csvCell).join(","),
-      ...rows.map((row) => row.map(csvCell).join(",")),
-    ].join("\r\n");
-
-    const blob = new Blob(["\uFEFF" + csv], {
-      type: "text/csv;charset=utf-8;",
-    });
-
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `palmyra-orders-${new Date()
-      .toISOString()
-      .slice(0, 10)}.csv`;
-
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
-
-    setNotice(`${filteredOrders.length} orders exported to CSV.`);
-    setError("");
-  };
-
-  const clearFilters = () => {
-    setSearch("");
-    setPaymentFilter("all");
-    setStatusFilter("all");
-  };
-
-  const closeDrawer = () => setSelectedOrder(null);
-
-  if (access !== "ready") {
-    const signedOut = access === "signed-out";
-    const forbidden = access === "forbidden";
-    const checking = access === "checking";
-
+  if (loading || access === "checking") {
     return (
-      <div className="admin-auth-screen">
-        <div className="admin-auth-card">
-          <Link href="/" className="admin-auth-brand">
-            PALMYRA<span>.</span>
-          </Link>
-
-          <div className="admin-auth-caption">
-            STORE ADMINISTRATION
-          </div>
-
-          {checking ? (
-            <>
-              <div className="admin-loader" />
-              <h1>Verifying access</h1>
-              <p>
-                Please wait while we securely verify your
-                administrator access.
-              </p>
-            </>
-          ) : signedOut ? (
-            <>
-              <div className="admin-auth-icon">↗</div>
-              <h1>Sign-in required</h1>
-              <p>
-                Sign in with your administrator account to
-                manage Palmyra store orders.
-              </p>
-              <Link
-                href="/login?next=/admin"
-                className="admin-auth-button"
-              >
-                Go to sign in <span>→</span>
-              </Link>
-            </>
-          ) : forbidden ? (
-            <>
-              <div className="admin-auth-icon">!</div>
-              <h1>Administrator access only</h1>
-              <p>
-                Your account is signed in, but it is not
-                authorized to manage store orders.
-              </p>
-              <Link
-                href="/login?next=/admin"
-                className="admin-auth-button"
-              >
-                Return to sign in <span>→</span>
-              </Link>
-            </>
-          ) : (
-            <>
-              <div className="admin-auth-icon">!</div>
-              <h1>Unable to verify access</h1>
-              <p>
-                {error || "Something went wrong. Please try again."}
-              </p>
-              <button
-                type="button"
-                className="admin-auth-button"
-                onClick={() => void loadOrders()}
-                disabled={loading}
-              >
-                {loading ? "Checking..." : "Try again"}
-                <span>→</span>
-              </button>
-            </>
-          )}
-
-          <div className="admin-auth-divider">
-            <span />
-            <span>PALMYRA STORE</span>
-            <span />
-          </div>
-
-          <Link href="/" className="admin-back-link">
-            ← Return to website
-          </Link>
-
-          <p className="admin-security-note">
-            Protected administrator access
+      <div className="flex min-h-[65vh] items-center justify-center">
+        <div className="text-center">
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-white/10 border-t-red-500" />
+          <p className="mt-4 text-sm text-zinc-400">
+            Loading Palmyra Admin...
           </p>
         </div>
+      </div>
+    );
+  }
 
-        <style jsx>{`
-          .admin-auth-screen {
-            min-height: 60vh;
-            display: grid;
-            place-items: center;
-            padding: 30px 15px;
-            color: #f5f5f5;
-          }
+  if (access === "signed-out") {
+    return (
+      <div className="mx-auto flex min-h-[65vh] max-w-lg items-center justify-center">
+        <div className="w-full rounded-2xl border border-white/[0.08] bg-[#111113] p-8 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-red-500/20 bg-red-500/10 text-2xl font-black text-red-400">
+            P
+          </div>
 
-          .admin-auth-card {
-            width: 100%;
-            max-width: 430px;
-            padding: 38px;
-            border: 1px solid #303034;
-            border-radius: 18px;
-            background: #141416;
-            text-align: center;
-          }
+          <h1 className="mt-6 text-xl font-semibold text-white">
+            Admin sign-in required
+          </h1>
 
-          .admin-auth-brand {
-            color: #fff;
-            font-size: 29px;
-            font-weight: 900;
-            letter-spacing: 3px;
-            text-decoration: none;
-          }
+          <p className="mt-2 text-sm leading-6 text-zinc-500">
+            Sign in with your administrator account to access the
+            Palmyra dashboard.
+          </p>
 
-          .admin-auth-brand span {
-            color: #ef4444;
-          }
+          <Link
+            href="/login?next=/admin"
+            className="mt-6 inline-flex rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-500"
+          >
+            Sign in to Admin
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
-          .admin-auth-caption {
-            margin: 9px 0 34px;
-            color: #888;
-            font-size: 10px;
-            font-weight: 700;
-            letter-spacing: 2px;
-          }
+  if (access === "forbidden") {
+    return (
+      <div className="mx-auto flex min-h-[65vh] max-w-lg items-center justify-center">
+        <div className="w-full rounded-2xl border border-red-500/20 bg-[#111113] p-8 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-500/10 text-2xl text-red-400">
+            !
+          </div>
 
-          .admin-auth-icon {
-            width: 48px;
-            height: 48px;
-            display: grid;
-            place-items: center;
-            margin: 0 auto 20px;
-            border: 1px solid #71313a;
-            border-radius: 14px;
-            background: #281215;
-            color: #ff9ca5;
-            font-size: 23px;
-            font-weight: 800;
-          }
+          <h1 className="mt-6 text-xl font-semibold text-white">
+            Administrator access only
+          </h1>
 
-          .admin-loader {
-            width: 30px;
-            height: 30px;
-            margin: 0 auto 22px;
-            border: 3px solid #383838;
-            border-top-color: #ef4444;
-            border-radius: 50%;
-            animation: admin-spin 0.8s linear infinite;
-          }
+          <p className="mt-2 text-sm leading-6 text-zinc-500">
+            This account does not have permission to access the
+            Palmyra Admin workspace.
+          </p>
 
-          @keyframes admin-spin {
-            to {
-              transform: rotate(360deg);
-            }
-          }
+          <button
+            onClick={handleSignOut}
+            className="mt-6 rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold text-zinc-200 transition hover:bg-white/5"
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
+    );
+  }
 
-          h1 {
-            margin: 0;
-            color: #fff;
-            font-size: 26px;
-            line-height: 1.3;
-          }
+  if (access === "error") {
+    return (
+      <div className="mx-auto flex min-h-[65vh] max-w-lg items-center justify-center">
+        <div className="w-full rounded-2xl border border-white/[0.08] bg-[#111113] p-8 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-500/10 text-2xl text-red-400">
+            !
+          </div>
 
-          p {
-            margin: 14px 0 0;
-            color: #aaa;
-            font-size: 14px;
-            line-height: 1.8;
-          }
+          <h1 className="mt-6 text-xl font-semibold text-white">
+            Dashboard unavailable
+          </h1>
 
-          .admin-auth-button {
-            width: 100%;
-            min-height: 48px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 12px;
-            margin-top: 25px;
-            padding: 12px 18px;
-            border: 1px solid #ef4444;
-            border-radius: 9px;
-            background: #ef4444;
-            color: #fff;
-            font-family: inherit;
-            font-size: 14px;
-            font-weight: 800;
-            text-decoration: none;
-            cursor: pointer;
-          }
+          <p className="mt-2 text-sm leading-6 text-zinc-500">
+            {error || "Unable to load dashboard information."}
+          </p>
 
-          .admin-auth-button:hover {
-            background: #dc2626;
-          }
-
-          .admin-auth-button:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
-          }
-
-          .admin-auth-divider {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin-top: 30px;
-            color: #777;
-            font-size: 9px;
-            font-weight: 700;
-            letter-spacing: 1.5px;
-          }
-
-          .admin-auth-divider span:first-child,
-          .admin-auth-divider span:last-child {
-            height: 1px;
-            flex: 1;
-            background: #303030;
-          }
-
-          .admin-back-link {
-            display: inline-block;
-            margin-top: 24px;
-            color: #ccc;
-            font-size: 13px;
-            text-decoration: none;
-          }
-
-          .admin-back-link:hover {
-            color: #fff;
-          }
-
-          .admin-security-note {
-            margin-top: 22px;
-            color: #666;
-            font-size: 11px;
-          }
-
-          @media (max-width: 480px) {
-            .admin-auth-card {
-              padding: 28px 20px;
-            }
-          }
-        `}</style>
+          <button
+            onClick={() => void loadOverview("initial")}
+            className="mt-6 rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-500"
+          >
+            Try again
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="admin-page">
-      <style jsx global>{`
-        .admin-page {
-          min-height: auto;
-          padding: 0;
-          color: #f4f4f5;
-          background: transparent;
-        }
-
-        .admin-page * {
-          box-sizing: border-box;
-        }
-
-        .admin-page .dashboard-heading {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 20px;
-          margin-bottom: 25px;
-        }
-
-        .admin-page .eyebrow {
-          margin-bottom: 9px;
-          color: #ef4444;
-          font-size: 10px;
-          font-weight: 800;
-          letter-spacing: 2px;
-          text-transform: uppercase;
-        }
-
-        .admin-page .dashboard-heading h1 {
-          margin: 0;
-          color: #fff;
-          font-size: clamp(25px, 3vw, 35px);
-          font-weight: 800;
-          letter-spacing: -1px;
-        }
-
-        .admin-page .dashboard-heading p {
-          margin: 9px 0 0;
-          color: #96969d;
-          font-size: 13px;
-          line-height: 1.7;
-        }
-
-        .admin-page .dashboard-actions {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 9px;
-        }
-
-        .admin-page .dashboard-button {
-          display: inline-flex;
-          min-height: 42px;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          padding: 10px 15px;
-          border: 1px solid #38383e;
-          border-radius: 9px;
-          background: #202024;
-          color: #f4f4f5;
-          font-size: 12px;
-          font-weight: 700;
-          text-decoration: none;
-          cursor: pointer;
-          transition: 0.2s ease;
-        }
-
-        .admin-page .dashboard-button:hover {
-          border-color: #ef4444;
-          color: #ff777e;
-        }
-
-        .admin-page .dashboard-button:disabled {
-          opacity: 0.55;
-          cursor: not-allowed;
-        }
-
-        .admin-page .dashboard-button-primary {
-          border-color: #ef4444;
-          background: #ef4444;
-          color: #fff;
-        }
-
-        .admin-page .dashboard-button-primary:hover {
-          border-color: #dc2626;
-          background: #dc2626;
-          color: #fff;
-        }
-
-        .admin-page .dashboard-metrics {
-          display: grid;
-          grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 13px;
-          margin-bottom: 14px;
-        }
-
-        .admin-page .dashboard-metric {
-          position: relative;
-          min-width: 0;
-          overflow: hidden;
-          padding: 19px;
-          border: 1px solid #303036;
-          border-radius: 13px;
-          background: linear-gradient(145deg, #19191d, #121214);
-        }
-
-        .admin-page .dashboard-metric::after {
-          position: absolute;
-          right: -22px;
-          bottom: -32px;
-          width: 90px;
-          height: 90px;
-          border: 1px solid rgb(239 68 68 / 12%);
-          border-radius: 50%;
-          content: "";
-          pointer-events: none;
-        }
-
-        .admin-page .dashboard-metric-label {
-          color: #a1a1aa;
-          font-size: 10px;
-          font-weight: 750;
-          letter-spacing: 0.8px;
-          text-transform: uppercase;
-        }
-
-        .admin-page .dashboard-metric-value {
-          margin-top: 12px;
-          color: #fff;
-          font-size: clamp(22px, 2.5vw, 30px);
-          font-weight: 850;
-          letter-spacing: -0.7px;
-          overflow-wrap: anywhere;
-        }
-
-        .admin-page .dashboard-metric-note {
-          margin-top: 7px;
-          color: #85858d;
-          font-size: 11px;
-          line-height: 1.5;
-        }
-
-        .admin-page .dashboard-workflow {
-          display: grid;
-          grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 10px;
-          margin: 14px 0 25px;
-        }
-
-        .admin-page .workflow-item {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-          padding: 12px 14px;
-          border: 1px solid #2c2c31;
-          border-radius: 10px;
-          background: #171719;
-        }
-
-        .admin-page .workflow-label {
-          color: #aaaab2;
-          font-size: 11px;
-        }
-
-        .admin-page .workflow-value {
-          color: #fff;
-          font-size: 15px;
-          font-weight: 800;
-        }
-
-        .admin-page .dashboard-alert {
-          margin: 13px 0;
-          padding: 13px 15px;
-          border: 1px solid #38383e;
-          border-radius: 9px;
-          font-size: 13px;
-          line-height: 1.7;
-          overflow-wrap: anywhere;
-        }
-
-        .admin-page .dashboard-alert-error {
-          border-color: #71313a;
-          background: #241114;
-          color: #ffb8bf;
-        }
-
-        .admin-page .dashboard-alert-success {
-          border-color: #285c3c;
-          background: #102117;
-          color: #a9edc0;
-        }
-
-        .admin-page .dashboard-toolbar {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          flex-wrap: wrap;
-          margin: 20px 0 14px;
-        }
-
-        .admin-page .dashboard-search {
-          flex: 1;
-          min-width: 220px;
-        }
-
-        .admin-page .dashboard-search,
-        .admin-page .dashboard-filter {
-          min-height: 43px;
-          padding: 10px 12px;
-          border: 1px solid #37373d;
-          border-radius: 9px;
-          outline: none;
-          background: #151517;
-          color: #f4f4f5;
-          font-family: inherit;
-          font-size: 12px;
-        }
-
-        .admin-page .dashboard-search::placeholder {
-          color: #777780;
-        }
-
-        .admin-page .dashboard-search:focus,
-        .admin-page .dashboard-filter:focus {
-          border-color: #ef4444;
-          box-shadow: 0 0 0 2px rgb(239 68 68 / 12%);
-        }
-
-        .admin-page .dashboard-results {
-          color: #96969d;
-          font-size: 11px;
-          white-space: nowrap;
-        }
-
-        .admin-page .dashboard-table-wrap {
-          overflow-x: auto;
-          border: 1px solid #303036;
-          border-radius: 13px;
-          background: #151517;
-        }
-
-        .admin-page .dashboard-table {
-          width: 100%;
-          min-width: 900px;
-          border-collapse: collapse;
-          text-align: left;
-        }
-
-        .admin-page .dashboard-table th {
-          padding: 14px;
-          border-bottom: 1px solid #35353a;
-          background: #1c1c20;
-          color: #aaaab2;
-          font-size: 10px;
-          font-weight: 800;
-          letter-spacing: 0.7px;
-          text-transform: uppercase;
-          white-space: nowrap;
-        }
-
-        .admin-page .dashboard-table td {
-          padding: 15px 14px;
-          border-bottom: 1px solid #29292e;
-          color: #dedee2;
-          font-size: 12px;
-          vertical-align: middle;
-        }
-
-        .admin-page .dashboard-table tbody tr:last-child td {
-          border-bottom: 0;
-        }
-
-        .admin-page .dashboard-table tbody tr:hover td {
-          background: #1b1b1f;
-        }
-
-        .admin-page .dashboard-strong {
-          color: #fff;
-          font-weight: 750;
-        }
-
-        .admin-page .dashboard-muted {
-          margin-top: 5px;
-          color: #92929a;
-          font-size: 11px;
-          line-height: 1.6;
-          overflow-wrap: anywhere;
-        }
-
-        .admin-page .dashboard-status {
-          display: inline-flex;
-          align-items: center;
-          padding: 5px 9px;
-          border: 1px solid #3a3a40;
-          border-radius: 999px;
-          background: #242428;
-          color: #dedee2;
-          font-size: 10px;
-          font-weight: 750;
-          text-transform: uppercase;
-          white-space: nowrap;
-        }
-
-        .admin-page .badge-green {
-          border-color: #286342;
-          background: #11251a;
-          color: #8fe0ad;
-        }
-
-        .admin-page .badge-pending,
-        .admin-page .badge-red {
-          border-color: #71313a;
-          background: #281215;
-          color: #ff9ca5;
-        }
-
-        .admin-page .badge-processing {
-          border-color: #45454d;
-          background: #242429;
-          color: #d4d4dc;
-        }
-
-        .admin-page .badge-neutral {
-          border-color: #3d3d45;
-          background: #202025;
-          color: #c4c4cc;
-        }
-
-        .admin-page .dashboard-status-select {
-          width: 130px;
-          max-width: 100%;
-          min-height: 36px;
-          padding: 7px 9px;
-          border: 1px solid #38383e;
-          border-radius: 8px;
-          background: #111113;
-          color: #f4f4f5;
-          font-size: 11px;
-        }
-
-        .admin-page .dashboard-status-select:focus {
-          outline: 1px solid #ef4444;
-        }
-
-        .admin-page .dashboard-row-button {
-          min-height: 34px;
-          padding: 7px 10px;
-          border: 1px solid #414148;
-          border-radius: 8px;
-          background: #222226;
-          color: #f4f4f5;
-          font-size: 11px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: 0.2s ease;
-        }
-
-        .admin-page .dashboard-row-button:hover {
-          border-color: #ef4444;
-          color: #ff777e;
-        }
-
-        .admin-page .dashboard-empty {
-          padding: 42px 20px !important;
-          color: #96969d !important;
-          text-align: center;
-          line-height: 1.8;
-        }
-
-        .admin-page .mobile-orders {
-          display: none;
-        }
-
-        .admin-page .mobile-order-card {
-          margin-bottom: 11px;
-          padding: 15px;
-          border: 1px solid #303036;
-          border-radius: 12px;
-          background: #171719;
-        }
-
-        .admin-page .mobile-order-top,
-        .admin-page .mobile-order-bottom {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 12px;
-        }
-
-        .admin-page .mobile-order-bottom {
-          align-items: center;
-          margin-top: 13px;
-          padding-top: 12px;
-          border-top: 1px solid #303036;
-        }
-
-        .admin-page .mobile-order-card .dashboard-status-select {
-          width: 100%;
-          margin-top: 12px;
-        }
-
-        .admin-page .mobile-order-actions {
-          display: flex;
-          gap: 8px;
-          margin-top: 10px;
-        }
-
-        .admin-page .mobile-order-actions button {
-          flex: 1;
-        }
-
-        .admin-page .dashboard-overlay {
-          position: fixed;
-          inset: 0;
-          z-index: 100;
-          display: flex;
-          justify-content: flex-end;
-          background: rgb(0 0 0 / 78%);
-          backdrop-filter: blur(3px);
-        }
-
-        .admin-page .dashboard-drawer {
-          width: min(550px, 100%);
-          height: 100%;
-          overflow-y: auto;
-          padding: 25px;
-          border-left: 1px solid #36363c;
-          background: #111113;
-          box-shadow: -20px 0 70px rgb(0 0 0 / 35%);
-        }
-
-        .admin-page .dashboard-drawer-header {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 15px;
-          margin-bottom: 23px;
-        }
-
-        .admin-page .dashboard-drawer-header h2 {
-          margin: 0;
-          color: #fff;
-          font-size: 22px;
-          overflow-wrap: anywhere;
-        }
-
-        .admin-page .dashboard-section {
-          margin-top: 16px;
-          padding: 17px;
-          border: 1px solid #303036;
-          border-radius: 12px;
-          background: #18181b;
-        }
-
-        .admin-page .dashboard-section h3 {
-          margin: 0 0 13px;
-          color: #ff777e;
-          font-size: 10px;
-          font-weight: 800;
-          letter-spacing: 1.2px;
-          text-transform: uppercase;
-        }
-
-        .admin-page .dashboard-detail {
-          display: flex;
-          justify-content: space-between;
-          gap: 16px;
-          padding: 10px 0;
-          font-size: 12px;
-          line-height: 1.6;
-        }
-
-        .admin-page .dashboard-detail + .dashboard-detail {
-          border-top: 1px solid #303036;
-        }
-
-        .admin-page .dashboard-detail-label {
-          flex-shrink: 0;
-          color: #9999a1;
-        }
-
-        .admin-page .dashboard-detail-value {
-          min-width: 0;
-          color: #f4f4f5;
-          text-align: right;
-          overflow-wrap: anywhere;
-        }
-
-        .admin-page .dashboard-item {
-          padding: 12px 0;
-          border-bottom: 1px solid #303036;
-        }
-
-        .admin-page .dashboard-item:last-child {
-          border-bottom: 0;
-        }
-
-        .admin-page .dashboard-item-name {
-          color: #fff;
-          font-size: 13px;
-          font-weight: 700;
-          overflow-wrap: anywhere;
-        }
-
-        .admin-page .dashboard-item-meta {
-          margin-top: 6px;
-          color: #9999a1;
-          font-size: 11px;
-          line-height: 1.7;
-          overflow-wrap: anywhere;
-        }
-
-        .admin-page .dashboard-drawer-actions {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 9px;
-          margin-top: 13px;
-        }
-
-        .admin-page .dashboard-drawer-status {
-          width: 100%;
-          min-height: 42px;
-          padding: 10px;
-          border: 1px solid #38383e;
-          border-radius: 8px;
-          background: #101012;
-          color: #f4f4f5;
-          font-size: 13px;
-        }
-
-        @media (max-width: 1050px) {
-          .admin-page .dashboard-metrics {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-          }
-
-          .admin-page .dashboard-workflow {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-          }
-        }
-
-        @media (max-width: 700px) {
-          .admin-page .dashboard-heading {
-            flex-direction: column;
-          }
-
-          .admin-page .dashboard-actions {
-            width: 100%;
-          }
-
-          .admin-page .dashboard-actions > * {
-            flex: 1;
-          }
-
-          .admin-page .dashboard-toolbar {
-            align-items: stretch;
-            flex-direction: column;
-          }
-
-          .admin-page .dashboard-search,
-          .admin-page .dashboard-filter {
-            width: 100%;
-            min-width: 0;
-          }
-
-          .admin-page .dashboard-results {
-            white-space: normal;
-          }
-
-          .admin-page .dashboard-table-wrap {
-            display: none;
-          }
-
-          .admin-page .mobile-orders {
-            display: block;
-          }
-
-          .admin-page .dashboard-drawer {
-            padding: 18px;
-          }
-        }
-
-        @media (max-width: 390px) {
-          .admin-page .dashboard-metrics {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 8px;
-          }
-
-          .admin-page .dashboard-metric {
-            padding: 13px;
-          }
-
-          .admin-page .dashboard-metric-value {
-            font-size: 21px;
-          }
-
-          .admin-page .dashboard-workflow {
-            gap: 7px;
-          }
-
-          .admin-page .workflow-item {
-            padding: 10px;
-          }
-        }
-      `}</style>
-
-      <header className="dashboard-heading">
-        <div>
-          <div className="eyebrow">Palmyra Store / Operations</div>
-          <h1>Orders Dashboard</h1>
-          <p>
-            Manage customer orders, payments and delivery operations.
-          </p>
-        </div>
-
-        <div className="dashboard-actions">
-          <Link href="/" className="dashboard-button">
-            View website ↗
-          </Link>
-
-          <button
-            type="button"
-            className="dashboard-button"
-            onClick={exportOrders}
-            disabled={filteredOrders.length === 0}
-          >
-            ↓ Export CSV
-          </button>
-
-          <button
-            type="button"
-            className="dashboard-button dashboard-button-primary"
-            onClick={() => void loadOrders()}
-            disabled={loading}
-          >
-            {loading ? "Loading..." : "↻ Refresh"}
-          </button>
-        </div>
-      </header>
-
-      <section className="dashboard-metrics">
-        <div className="dashboard-metric">
-          <div className="dashboard-metric-label">Total orders</div>
-          <div className="dashboard-metric-value">{metrics.total}</div>
-          <div className="dashboard-metric-note">
-            Orders returned by the API
+    <div className="space-y-9">
+      {/* Dashboard welcome */}
+      <section className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-[#111113] p-6 sm:p-8">
+        <div className="pointer-events-none absolute -right-20 -top-28 h-72 w-72 rounded-full bg-red-600/[0.09] blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-32 right-1/3 h-56 w-56 rounded-full bg-red-600/[0.05] blur-3xl" />
+
+        <div className="relative flex flex-col justify-between gap-7 lg:flex-row lg:items-end">
+          <div>
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/[0.07] px-3 py-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-400">
+                Admin workspace active
+              </span>
+            </div>
+
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-red-400">
+              Palmyra Commerce
+            </p>
+
+            <h1 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              Welcome to your
+              <span className="block text-red-400">
+                Admin Overview.
+              </span>
+            </h1>
+
+            <p className="mt-3 max-w-xl text-sm leading-6 text-zinc-400">
+              Your central workspace for store operations, orders,
+              products, content and business performance.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={() => void loadOverview("refresh")}
+              disabled={refreshing}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-4 py-3 text-xs font-semibold text-zinc-200 transition hover:border-white/20 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span className={refreshing ? "animate-spin" : ""}>
+                ↻
+              </span>
+              {refreshing ? "Refreshing..." : "Refresh data"}
+            </button>
+
+            <button
+              onClick={handleSignOut}
+              className="rounded-xl border border-white/10 px-4 py-3 text-xs font-semibold text-zinc-400 transition hover:border-red-500/30 hover:text-red-400"
+            >
+              Sign out
+            </button>
           </div>
         </div>
 
-        <div className="dashboard-metric">
-          <div className="dashboard-metric-label">Paid orders</div>
-          <div className="dashboard-metric-value">{metrics.paid}</div>
-          <div className="dashboard-metric-note">
-            Payments marked successful
+        <div className="relative mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-5">
+          <div>
+            <p className="text-sm font-medium text-zinc-300">
+              {dateLabel}
+            </p>
+            <p className="mt-1 text-xs text-zinc-600">
+              Your store activity at a glance
+            </p>
           </div>
-        </div>
 
-        <div className="dashboard-metric">
-          <div className="dashboard-metric-label">Pending orders</div>
-          <div className="dashboard-metric-value">{metrics.pending}</div>
-          <div className="dashboard-metric-note">
-            Awaiting fulfilment
-          </div>
-        </div>
-
-        <div className="dashboard-metric">
-          <div className="dashboard-metric-label">Paid revenue</div>
-          <div className="dashboard-metric-value">
-            {money(metrics.revenue)}
-          </div>
-          <div className="dashboard-metric-note">
-            Total value of paid orders shown
+          <div className="text-left sm:text-right">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-600">
+              Last data refresh
+            </p>
+            <p className="mt-1 text-xs text-zinc-400">
+              {loadedAt ? formatDate(loadedAt.toISOString()) : "—"}
+            </p>
           </div>
         </div>
       </section>
 
-      <section className="dashboard-workflow">
-        <div className="workflow-item">
-          <span className="workflow-label">Processing</span>
-          <span className="workflow-value">{metrics.processing}</span>
-        </div>
-        <div className="workflow-item">
-          <span className="workflow-label">Shipped</span>
-          <span className="workflow-value">{metrics.shipped}</span>
-        </div>
-        <div className="workflow-item">
-          <span className="workflow-label">Delivered</span>
-          <span className="workflow-value">{metrics.delivered}</span>
-        </div>
-        <div className="workflow-item">
-          <span className="workflow-label">Total shown</span>
-          <span className="workflow-value">{filteredOrders.length}</span>
-        </div>
-      </section>
-
-      {error && (
-        <div
-          className="dashboard-alert dashboard-alert-error"
-          role="alert"
-        >
-          <strong>Unable to complete the request.</strong>
-          <div>{error}</div>
-        </div>
-      )}
-
-      {notice && (
-        <div
-          className="dashboard-alert dashboard-alert-success"
-          role="status"
-        >
-          {notice}
-        </div>
-      )}
-
-      <section className="dashboard-toolbar">
-        <input
-          className="dashboard-search"
-          type="search"
-          placeholder="Search order number, customer, email or phone..."
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          aria-label="Search orders"
+      {/* Main metrics */}
+      <section>
+        <SectionHeading
+          eyebrow="Store snapshot"
+          title="Business at a glance"
+          description="A quick view of your latest store activity."
         />
 
-        <select
-          className="dashboard-filter"
-          value={paymentFilter}
-          onChange={(event) => setPaymentFilter(event.target.value)}
-          aria-label="Filter payment status"
-        >
-          <option value="all">All payments</option>
-          <option value="paid">Paid</option>
-          <option value="unpaid">Not confirmed</option>
-          <option value="failed">Failed</option>
-        </select>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <MetricCard
+            label="All-time orders"
+            value={totalOrders.toLocaleString("en-IN")}
+            note="Total orders recorded in your database"
+            icon="▤"
+            accent="red"
+          />
 
-        <select
-          className="dashboard-filter"
-          value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
-          aria-label="Filter fulfilment status"
-        >
-          <option value="all">All order statuses</option>
-          {STATUS_OPTIONS.map((status) => (
-            <option key={status} value={status}>
-              {status.charAt(0).toUpperCase() + status.slice(1)}
-            </option>
-          ))}
-        </select>
+          <MetricCard
+            label="Today's orders"
+            value={todayOrders.length.toLocaleString("en-IN")}
+            note="Orders received today in your local time"
+            icon="＋"
+            accent="blue"
+          />
 
-        <button
-          type="button"
-          className="dashboard-button"
-          onClick={clearFilters}
-        >
-          Clear filters
-        </button>
+          <MetricCard
+            label="Today's paid revenue"
+            value={money(todayRevenue)}
+            note="Paid orders from today's loaded activity"
+            icon="₹"
+            accent="green"
+          />
 
-        <span className="dashboard-results">
-          Showing {filteredOrders.length} of {orders.length} orders
-        </span>
+          <MetricCard
+            label="Awaiting fulfilment"
+            value={awaitingFulfilment.length.toLocaleString("en-IN")}
+            note="Pending or processing orders in recent activity"
+            icon="◷"
+            accent="violet"
+          />
+        </div>
+
+        <p className="mt-3 text-[11px] leading-5 text-zinc-600">
+          Activity figures and revenue on this overview are calculated
+          from the latest 500 orders. All-time orders uses the exact
+          total returned by the orders API.
+        </p>
       </section>
 
-      {/* Desktop orders table */}
-      <section className="dashboard-table-wrap">
-        <table className="dashboard-table">
-          <thead>
-            <tr>
-              <th>Order</th>
-              <th>Customer</th>
-              <th>Amount</th>
-              <th>Payment</th>
-              <th>Fulfilment</th>
-              <th>Update status</th>
-              <th>Details</th>
-            </tr>
-          </thead>
+      {/* Main shortcuts */}
+      <section>
+        <SectionHeading
+          eyebrow="Management centre"
+          title="Your admin tools"
+          description="Open a dedicated workspace to manage each part of Palmyra."
+        />
 
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={7} className="dashboard-empty">
-                  Loading orders...
-                </td>
-              </tr>
-            ) : filteredOrders.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="dashboard-empty">
-                  <strong>No orders found.</strong>
-                  <br />
-                  Try changing your search or filters.
-                </td>
-              </tr>
-            ) : (
-              filteredOrders.map((order) => (
-                <tr key={String(order.id)}>
-                  <td>
-                    <div className="dashboard-strong">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <ShortcutCard
+            href="/admin/orders"
+            number="01"
+            title="Orders Management"
+            description="Review customer orders, payments, delivery details and fulfilment status."
+            icon="▤"
+            detail="Manage orders"
+          />
+
+          <ShortcutCard
+            href="/admin/products"
+            number="02"
+            title="Products"
+            description="Manage your product catalogue, prices, offers, availability and images."
+            icon="◇"
+            detail="Manage products"
+          />
+
+          <ShortcutCard
+            href="/admin/videos"
+            number="03"
+            title="Video Cards"
+            description="Manage the video cards and content displayed across your website."
+            icon="▷"
+            detail="Manage content"
+          />
+
+          <ShortcutCard
+            href="/admin/analytics"
+            number="04"
+            title="Business Analytics"
+            description="Review business performance and the available sales and order reports."
+            icon="↗"
+            detail="View analytics"
+          />
+        </div>
+      </section>
+
+      {/* Activity and attention */}
+      <section className="grid gap-6 xl:grid-cols-[1.25fr_0.75fr]">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
+          <SectionHeading
+            eyebrow="Order activity"
+            title="Last 7 days"
+            description="Daily order volume from the latest 500 orders."
+          />
+
+          <div className="mt-7 flex h-44 items-end gap-3 sm:gap-5">
+            {weeklyActivity.map((day) => {
+              const height =
+                day.count === 0
+                  ? 4
+                  : Math.max(10, (day.count / maxActivity) * 100);
+
+              const isToday = day.key === todayKey;
+
+              return (
+                <div
+                  key={day.key}
+                  className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-3"
+                >
+                  <span className="text-[10px] font-semibold tabular-nums text-zinc-400">
+                    {day.count}
+                  </span>
+
+                  <div className="flex h-28 w-full items-end justify-center">
+                    <div
+                      className={`w-full max-w-10 rounded-t-lg transition-all ${
+                        isToday
+                          ? "bg-red-500"
+                          : "bg-zinc-700 group-hover:bg-zinc-600"
+                      }`}
+                      style={{ height: `${height}%` }}
+                      title={`${day.count} orders`}
+                    />
+                  </div>
+
+                  <span
+                    className={`text-[10px] font-medium ${
+                      isToday ? "text-red-400" : "text-zinc-600"
+                    }`}
+                  >
+                    {day.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-5 flex items-center justify-between border-t border-white/[0.06] pt-4">
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-red-500" />
+              <span className="text-xs text-zinc-500">
+                Today's orders
+              </span>
+            </div>
+
+            <span className="text-sm font-semibold text-white">
+              {todayOrders.length}
+            </span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
+          <SectionHeading
+            eyebrow="Action centre"
+            title="Needs attention"
+            description="Recent orders that may need your review."
+            action={
+              <Link
+                href="/admin/orders"
+                className="text-xs font-semibold text-red-400 transition hover:text-red-300"
+              >
+                View all →
+              </Link>
+            }
+          />
+
+          <div className="mb-4 grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+              <p className="text-[10px] text-zinc-500">
+                Unpaid orders
+              </p>
+              <p className="mt-1 text-xl font-bold text-white">
+                {unpaidOrders.length}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+              <p className="text-[10px] text-zinc-500">
+                To fulfil
+              </p>
+              <p className="mt-1 text-xl font-bold text-white">
+                {awaitingFulfilment.length}
+              </p>
+            </div>
+          </div>
+
+          {attentionOrders.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-white/[0.09] px-4 py-8 text-center">
+              <span className="text-2xl text-emerald-400">✓</span>
+              <p className="mt-3 text-sm font-medium text-zinc-300">
+                No recent orders need attention
+              </p>
+              <p className="mt-1 text-xs text-zinc-600">
+                Your latest order activity looks clear.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {attentionOrders.map((order) => (
+                <Link
+                  key={String(order.id)}
+                  href="/admin/orders"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.055] bg-white/[0.02] p-3 transition hover:border-red-500/20 hover:bg-white/[0.04]"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-zinc-200">
                       {getOrderNumber(order)}
-                    </div>
-                    <div className="dashboard-muted">
-                      {formatDate(order.created_at)}
-                    </div>
-                  </td>
-
-                  <td>
-                    <div className="dashboard-strong">
+                    </p>
+                    <p className="mt-1 truncate text-[11px] text-zinc-500">
                       {getCustomerName(order)}
-                    </div>
-                    <div className="dashboard-muted">
-                      {order.email || "No email"}
-                    </div>
-                    <div className="dashboard-muted">
-                      {order.phone || "No phone"}
-                    </div>
-                  </td>
+                    </p>
+                  </div>
 
-                  <td>
-                    <div className="dashboard-strong">
-                      {money(getTotal(order))}
-                    </div>
-                  </td>
-
-                  <td>
+                  <div className="shrink-0 text-right">
                     <span
-                      className={`dashboard-status ${paymentClass(
-                        order.payment_status,
-                      )}`}
-                    >
-                      {order.payment_status || "pending"}
-                    </span>
-                  </td>
-
-                  <td>
-                    <span
-                      className={`dashboard-status ${fulfilmentClass(
+                      className={`inline-flex rounded-full border px-2 py-1 text-[9px] font-semibold ${getStatusClass(
                         order.status,
                       )}`}
                     >
-                      {order.status || "pending"}
+                      {labelStatus(order.status)}
                     </span>
-                  </td>
-
-                  <td>
-                    <select
-                      className="dashboard-status-select"
-                      value={
-                        STATUS_OPTIONS.includes(
-                          normalizeStatus(order.status) as OrderStatus,
-                        )
-                          ? normalizeStatus(order.status)
-                          : "pending"
-                      }
-                      disabled={updatingId === String(order.id)}
-                      onChange={(event) =>
-                        void updateStatus(
-                          order,
-                          event.target.value as OrderStatus,
-                        )
-                      }
-                      aria-label={`Update status for ${getOrderNumber(
-                        order,
-                      )}`}
-                    >
-                      {STATUS_OPTIONS.map((status) => (
-                        <option key={status} value={status}>
-                          {status.charAt(0).toUpperCase() +
-                            status.slice(1)}
-                        </option>
-                      ))}
-                    </select>
-
-                    {updatingId === String(order.id) && (
-                      <div className="dashboard-muted">Saving...</div>
-                    )}
-                  </td>
-
-                  <td>
-                    <button
-                      type="button"
-                      className="dashboard-row-button"
-                      onClick={() => setSelectedOrder(order)}
-                    >
-                      View details
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </section>
-
-      {/* Mobile order cards */}
-      <section className="mobile-orders">
-        {loading ? (
-          <div className="dashboard-empty">Loading orders...</div>
-        ) : filteredOrders.length === 0 ? (
-          <div className="dashboard-empty">
-            No orders found. Try changing your filters.
-          </div>
-        ) : (
-          filteredOrders.map((order) => (
-            <article
-              className="mobile-order-card"
-              key={String(order.id)}
-            >
-              <div className="mobile-order-top">
-                <div>
-                  <div className="dashboard-strong">
-                    {getOrderNumber(order)}
+                    <p className="mt-1 text-[10px] text-zinc-500">
+                      {isPaid(order.payment_status)
+                        ? "Payment received"
+                        : "Payment not confirmed"}
+                    </p>
                   </div>
-                  <div className="dashboard-muted">
-                    {formatDate(order.created_at)}
-                  </div>
-                  <div className="dashboard-muted">
-                    {getCustomerName(order)}
-                  </div>
-                </div>
-
-                <div style={{ textAlign: "right" }}>
-                  <div className="dashboard-strong">
-                    {money(getTotal(order))}
-                  </div>
-                  <div style={{ marginTop: 7 }}>
-                    <span
-                      className={`dashboard-status ${paymentClass(
-                        order.payment_status,
-                      )}`}
-                    >
-                      {order.payment_status || "pending"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mobile-order-bottom">
-                <span className="dashboard-muted">Fulfilment</span>
-                <span
-                  className={`dashboard-status ${fulfilmentClass(
-                    order.status,
-                  )}`}
-                >
-                  {order.status || "pending"}
-                </span>
-              </div>
-
-              <select
-                className="dashboard-status-select"
-                value={
-                  STATUS_OPTIONS.includes(
-                    normalizeStatus(order.status) as OrderStatus,
-                  )
-                    ? normalizeStatus(order.status)
-                    : "pending"
-                }
-                disabled={updatingId === String(order.id)}
-                onChange={(event) =>
-                  void updateStatus(
-                    order,
-                    event.target.value as OrderStatus,
-                  )
-                }
-                aria-label={`Update status for ${getOrderNumber(order)}`}
-              >
-                {STATUS_OPTIONS.map((status) => (
-                  <option key={status} value={status}>
-                    Update: {status.charAt(0).toUpperCase() +
-                      status.slice(1)}
-                  </option>
-                ))}
-              </select>
-
-              <div className="mobile-order-actions">
-                <button
-                  type="button"
-                  className="dashboard-row-button"
-                  onClick={() => setSelectedOrder(order)}
-                >
-                  View order details
-                </button>
-                <button
-                  type="button"
-                  className="dashboard-row-button"
-                  onClick={() => void copyShippingDetails(order)}
-                >
-                  Copy address
-                </button>
-              </div>
-            </article>
-          ))
-        )}
-      </section>
-
-      {/* Order details drawer */}
-      {selectedOrder && (
-        <div
-          className="dashboard-overlay"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              closeDrawer();
-            }
-          }}
-        >
-          <aside
-            className="dashboard-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="order-details-title"
-          >
-            <div className="dashboard-drawer-header">
-              <div>
-                <div className="eyebrow">Order details</div>
-                <h2 id="order-details-title">
-                  {getOrderNumber(selectedOrder)}
-                </h2>
-                <div className="dashboard-muted">
-                  {formatDate(selectedOrder.created_at)}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                className="dashboard-button"
-                onClick={closeDrawer}
-              >
-                Close ✕
-              </button>
+                </Link>
+              ))}
             </div>
-
-            <section className="dashboard-section">
-              <h3>Customer information</h3>
-
-              {[
-                ["Name", getCustomerName(selectedOrder)],
-                ["Email", selectedOrder.email || "Not provided"],
-                ["Phone", selectedOrder.phone || "Not provided"],
-              ].map(([label, value]) => (
-                <div className="dashboard-detail" key={label}>
-                  <span className="dashboard-detail-label">{label}</span>
-                  <span className="dashboard-detail-value">{value}</span>
-                </div>
-              ))}
-            </section>
-
-            <section className="dashboard-section">
-              <h3>Shipping address</h3>
-
-              {[
-                ["Address", selectedOrder.address],
-                ["City", selectedOrder.city],
-                ["State", selectedOrder.state],
-                [
-                  "PIN code",
-                  selectedOrder.pincode || selectedOrder.postal_code,
-                ],
-                ["Country", selectedOrder.country],
-              ].map(([label, value]) => (
-                <div className="dashboard-detail" key={label}>
-                  <span className="dashboard-detail-label">{label}</span>
-                  <span className="dashboard-detail-value">
-                    {value || "Not provided"}
-                  </span>
-                </div>
-              ))}
-
-              <div className="dashboard-drawer-actions">
-                <button
-                  type="button"
-                  className="dashboard-button dashboard-button-primary"
-                  onClick={() => void copyShippingDetails(selectedOrder)}
-                >
-                  Copy shipping details
-                </button>
-              </div>
-            </section>
-
-            <section className="dashboard-section">
-              <h3>Order items</h3>
-
-              {!Array.isArray(selectedOrder.items) ||
-              selectedOrder.items.length === 0 ? (
-                <div className="dashboard-muted">
-                  No item details available.
-                </div>
-              ) : (
-                selectedOrder.items.map((item, index) => (
-                  <div
-                    className="dashboard-item"
-                    key={`${item.id || item.name || "item"}-${index}`}
-                  >
-                    <div className="dashboard-item-name">
-                      {item.name ||
-                        item.title ||
-                        item.product_name ||
-                        item.id ||
-                        "Product"}
-                    </div>
-
-                    <div className="dashboard-item-meta">
-                      Quantity: {item.quantity ?? 1}
-                      {item.color ? ` · Colour: ${item.color}` : ""}
-                      {item.size ? ` · Size: ${item.size}` : ""}
-                      {item.price != null
-                        ? ` · Price: ${money(item.price)}`
-                        : ""}
-                    </div>
-                  </div>
-                ))
-              )}
-            </section>
-
-            <section className="dashboard-section">
-              <h3>Payment and totals</h3>
-
-              {[
-                ["Subtotal", money(selectedOrder.subtotal)],
-                ["Platform fee", money(selectedOrder.platform_fee)],
-                ["Delivery fee", money(selectedOrder.delivery_fee)],
-                ["Total", money(getTotal(selectedOrder))],
-                [
-                  "Payment status",
-                  selectedOrder.payment_status || "pending",
-                ],
-                [
-                  "Payment ID",
-                  selectedOrder.razorpay_payment_id || "Not available",
-                ],
-                [
-                  "Payment order ID",
-                  selectedOrder.razorpay_order_id || "Not available",
-                ],
-              ].map(([label, value]) => (
-                <div className="dashboard-detail" key={label}>
-                  <span className="dashboard-detail-label">{label}</span>
-                  <span className="dashboard-detail-value">{value}</span>
-                </div>
-              ))}
-            </section>
-
-            <section className="dashboard-section">
-              <h3>Delivery management</h3>
-
-              <div className="dashboard-detail">
-                <span className="dashboard-detail-label">
-                  Current status
-                </span>
-                <span className="dashboard-detail-value">
-                  {selectedOrder.status || "pending"}
-                </span>
-              </div>
-
-              <label
-                htmlFor="drawer-status"
-                className="dashboard-detail-label"
-                style={{
-                  display: "block",
-                  margin: "14px 0 8px",
-                  fontSize: "12px",
-                }}
-              >
-                Update delivery status
-              </label>
-
-              <select
-                id="drawer-status"
-                className="dashboard-drawer-status"
-                value={
-                  STATUS_OPTIONS.includes(
-                    normalizeStatus(
-                      selectedOrder.status,
-                    ) as OrderStatus,
-                  )
-                    ? normalizeStatus(selectedOrder.status)
-                    : "pending"
-                }
-                disabled={updatingId === String(selectedOrder.id)}
-                onChange={(event) =>
-                  void updateStatus(
-                    selectedOrder,
-                    event.target.value as OrderStatus,
-                  )
-                }
-              >
-                {STATUS_OPTIONS.map((status) => (
-                  <option key={status} value={status}>
-                    {status.charAt(0).toUpperCase() + status.slice(1)}
-                  </option>
-                ))}
-              </select>
-
-              {updatingId === String(selectedOrder.id) && (
-                <div className="dashboard-muted">Saving status...</div>
-              )}
-            </section>
-          </aside>
+          )}
         </div>
-      )}
+      </section>
+
+      {/* Recent orders */}
+      <section>
+        <SectionHeading
+          eyebrow="Latest activity"
+          title="Recent orders"
+          description="The newest orders received by your store."
+          action={
+            <Link
+              href="/admin/orders"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3.5 py-2.5 text-xs font-semibold text-zinc-300 transition hover:border-red-500/30 hover:text-red-400"
+            >
+              Open Orders Dashboard <span>↗</span>
+            </Link>
+          }
+        />
+
+        <div className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#111113]">
+          {recentOrders.length === 0 ? (
+            <div className="px-5 py-14 text-center">
+              <p className="text-sm font-medium text-zinc-300">
+                No orders yet
+              </p>
+              <p className="mt-2 text-xs text-zinc-600">
+                New customer orders will appear here.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="border-b border-white/[0.07] bg-white/[0.02]">
+                      <th className="px-5 py-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-600">
+                        Order
+                      </th>
+                      <th className="px-5 py-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-600">
+                        Customer
+                      </th>
+                      <th className="px-5 py-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-600">
+                        Date
+                      </th>
+                      <th className="px-5 py-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-600">
+                        Payment
+                      </th>
+                      <th className="px-5 py-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-600">
+                        Fulfilment
+                      </th>
+                      <th className="px-5 py-4 text-right text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-600">
+                        Total
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {recentOrders.map((order) => (
+                      <tr
+                        key={String(order.id)}
+                        className="border-b border-white/[0.045] last:border-0 transition hover:bg-white/[0.02]"
+                      >
+                        <td className="px-5 py-4">
+                          <Link
+                            href="/admin/orders"
+                            className="text-xs font-semibold text-white hover:text-red-400"
+                          >
+                            {getOrderNumber(order)}
+                          </Link>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <p className="text-xs font-medium text-zinc-300">
+                            {getCustomerName(order)}
+                          </p>
+                          <p className="mt-1 text-[10px] text-zinc-600">
+                            {order.email || order.phone || "—"}
+                          </p>
+                        </td>
+
+                        <td className="whitespace-nowrap px-5 py-4 text-xs text-zinc-500">
+                          {formatDate(order.created_at)}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span
+                            className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold ${getStatusClass(
+                              order.payment_status,
+                            )}`}
+                          >
+                            {labelStatus(order.payment_status)}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span
+                            className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold ${getStatusClass(
+                              order.status,
+                            )}`}
+                          >
+                            {labelStatus(order.status)}
+                          </span>
+                        </td>
+
+                        <td className="whitespace-nowrap px-5 py-4 text-right text-xs font-semibold text-white">
+                          {money(getTotal(order))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="divide-y divide-white/[0.05] md:hidden">
+                {recentOrders.map((order) => (
+                  <Link
+                    key={String(order.id)}
+                    href="/admin/orders"
+                    className="block p-4 transition hover:bg-white/[0.025]"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-white">
+                          {getOrderNumber(order)}
+                        </p>
+                        <p className="mt-1 truncate text-xs text-zinc-400">
+                          {getCustomerName(order)}
+                        </p>
+                        <p className="mt-1 text-[10px] text-zinc-600">
+                          {formatDate(order.created_at)}
+                        </p>
+                      </div>
+
+                      <p className="shrink-0 text-sm font-bold text-white">
+                        {money(getTotal(order))}
+                      </p>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <span
+                        className={`rounded-full border px-2 py-1 text-[9px] font-semibold ${getStatusClass(
+                          order.payment_status,
+                        )}`}
+                      >
+                        Payment: {labelStatus(order.payment_status)}
+                      </span>
+
+                      <span
+                        className={`rounded-full border px-2 py-1 text-[9px] font-semibold ${getStatusClass(
+                          order.status,
+                        )}`}
+                      >
+                        {labelStatus(order.status)}
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] px-5 py-4">
+            <p className="text-[11px] text-zinc-600">
+              Showing the latest {recentOrders.length} orders
+            </p>
+
+            <Link
+              href="/admin/orders"
+              className="text-xs font-semibold text-red-400 transition hover:text-red-300"
+            >
+              Go to Orders Management →
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Footer note */}
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-5">
+        <p className="text-[10px] tracking-wide text-zinc-600">
+          PALMYRA COMMERCE ADMINISTRATION
+        </p>
+
+        <Link
+          href="/"
+          className="text-xs font-medium text-zinc-500 transition hover:text-red-400"
+        >
+          Visit Palmyra Store ↗
+        </Link>
+      </footer>
     </div>
   );
 }
