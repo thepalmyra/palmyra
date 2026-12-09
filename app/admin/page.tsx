@@ -2,12 +2,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
 type AccessState = "checking" | "signed-out" | "forbidden" | "error" | "ready";
+type ResourceState = "loading" | "ready" | "error";
 
 type Order = {
   id: string;
@@ -47,7 +47,12 @@ type AdminVideo = {
   is_hidden: boolean;
 };
 
-type ResourceState = "loading" | "ready" | "error";
+type ApiResult = {
+  ok: boolean;
+  status?: number;
+  data?: any;
+  error?: string;
+};
 
 const supabase = createClient();
 
@@ -102,6 +107,22 @@ const getStatusClass = (value?: string | null) => {
   if (["cancelled", "failed", "refunded"].includes(status)) return "red";
   return "neutral";
 };
+
+const getErrorMessage = (data: any, fallback: string) =>
+  typeof data?.error === "string" && data.error.trim()
+    ? data.error
+    : fallback;
+
+async function readApiResponse(response: Response): Promise<ApiResult> {
+  const data = await response.json().catch(() => ({}));
+
+  return {
+    ok: response.ok,
+    status: response.status,
+    data,
+    error: getErrorMessage(data, `Request failed (${response.status}).`),
+  };
+}
 
 function MetricCard({
   label,
@@ -220,6 +241,7 @@ export default function AdminDashboardPage() {
   const router = useRouter();
 
   const [access, setAccess] = useState<AccessState>("checking");
+
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [videos, setVideos] = useState<AdminVideo[]>([]);
@@ -231,6 +253,7 @@ export default function AdminDashboardPage() {
   const [orderError, setOrderError] = useState("");
   const [productError, setProductError] = useState("");
   const [videoError, setVideoError] = useState("");
+  const [signOutError, setSignOutError] = useState("");
 
   const [totalOrderCount, setTotalOrderCount] = useState<number | null>(null);
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
@@ -243,6 +266,7 @@ export default function AdminDashboardPage() {
     setOrderState("loading");
     setProductState("loading");
     setVideoState("loading");
+
     setOrderError("");
     setProductError("");
     setVideoError("");
@@ -253,7 +277,15 @@ export default function AdminDashboardPage() {
         error: sessionError,
       } = await supabase.auth.getSession();
 
-      if (sessionError || !session?.access_token) {
+      if (sessionError) {
+        throw new Error(sessionError.message);
+      }
+
+      if (!session?.access_token) {
+        setOrders([]);
+        setProducts([]);
+        setVideos([]);
+        setTotalOrderCount(null);
         setAccess("signed-out");
         return;
       }
@@ -262,50 +294,84 @@ export default function AdminDashboardPage() {
         Authorization: `Bearer ${session.access_token}`,
       };
 
-      const [ordersResponse, productsResponse, videosResponse] =
-        await Promise.all([
-          fetch("/api/admin/orders?page=1&limit=500", {
-            headers,
-            cache: "no-store",
-          }),
-          fetch("/api/admin/products", {
-            headers,
-            cache: "no-store",
-          }),
-          fetch("/api/admin/videos", {
-            headers,
-            cache: "no-store",
-          }),
-        ]);
-
-      if (ordersResponse.status === 401 || productsResponse.status === 401 || videosResponse.status === 401) {
-        setAccess("signed-out");
-        return;
-      }
-
-      if (ordersResponse.status === 403 || productsResponse.status === 403 || videosResponse.status === 403) {
-        setAccess("forbidden");
-        return;
-      }
-
-      const [ordersResult, productsResult, videosResult] = await Promise.all([
-        ordersResponse.json().catch(() => ({})),
-        productsResponse.json().catch(() => ({})),
-        videosResponse.json().catch(() => ({})),
+      // Each request is handled independently so one failed endpoint
+      // does not prevent the other dashboard sections from loading.
+      const requests = await Promise.allSettled([
+        fetch("/api/admin/orders?page=1&limit=500", {
+          headers,
+          cache: "no-store",
+        }),
+        fetch("/api/admin/products", {
+          headers,
+          cache: "no-store",
+        }),
+        fetch("/api/admin/videos", {
+          headers,
+          cache: "no-store",
+        }),
       ]);
 
-      if (ordersResponse.ok) {
-        const orderList = Array.isArray(ordersResult)
-          ? ordersResult
-          : Array.isArray(ordersResult.orders)
-            ? ordersResult.orders
+      const [ordersRequest, productsRequest, videosRequest] = requests;
+
+      // A 401/403 from the primary Orders endpoint means the
+      // administrator session is not accepted by the main admin API.
+      if (ordersRequest.status === "fulfilled") {
+        if (
+          ordersRequest.value.status === 401 ||
+          ordersRequest.value.status === 403
+        ) {
+          setOrders([]);
+          setProducts([]);
+          setVideos([]);
+          setTotalOrderCount(null);
+          setAccess(
+            ordersRequest.value.status === 401 ? "signed-out" : "forbidden",
+          );
+          return;
+        }
+      }
+
+      const parseRequest = async (
+        request: PromiseSettledResult<Response>,
+      ): Promise<ApiResult> => {
+        if (request.status === "rejected") {
+          return {
+            ok: false,
+            error:
+              request.reason instanceof Error
+                ? request.reason.message
+                : "Network request failed.",
+          };
+        }
+
+        return readApiResponse(request.value);
+      };
+
+      const [ordersResult, productsResult, videosResult] = await Promise.all([
+        parseRequest(ordersRequest),
+        parseRequest(productsRequest),
+        parseRequest(videosRequest),
+      ]);
+
+      // Orders
+      if (ordersResult.ok) {
+        const orderData = ordersResult.data;
+        const orderList = Array.isArray(orderData)
+          ? orderData
+          : Array.isArray(orderData?.orders)
+            ? orderData.orders
             : [];
 
         setOrders(orderList);
 
-        const serverTotal = Number(ordersResult.pagination?.total);
+        const rawTotal = orderData?.pagination?.total;
+        const parsedTotal =
+          rawTotal === null || rawTotal === undefined || rawTotal === ""
+            ? Number.NaN
+            : Number(rawTotal);
+
         setTotalOrderCount(
-          Number.isFinite(serverTotal) ? serverTotal : orderList.length,
+          Number.isFinite(parsedTotal) ? parsedTotal : orderList.length,
         );
 
         setOrderState("ready");
@@ -316,32 +382,56 @@ export default function AdminDashboardPage() {
         setOrderError(ordersResult.error || "Unable to load orders.");
       }
 
-      if (productsResponse.ok && Array.isArray(productsResult.products)) {
-        setProducts(productsResult.products);
+      // Products
+      if (
+        productsResult.ok &&
+        Array.isArray(productsResult.data?.products)
+      ) {
+        setProducts(productsResult.data.products);
         setProductState("ready");
       } else {
         setProducts([]);
         setProductState("error");
-        setProductError(productsResult.error || "Unable to load products.");
+        setProductError(
+          productsResult.error ||
+            getErrorMessage(productsResult.data, "Unable to load products."),
+        );
       }
 
-      if (videosResponse.ok && Array.isArray(videosResult.videos)) {
-        setVideos(videosResult.videos);
+      // Videos
+      if (videosResult.ok && Array.isArray(videosResult.data?.videos)) {
+        setVideos(videosResult.data.videos);
         setVideoState("ready");
       } else {
         setVideos([]);
         setVideoState("error");
-        setVideoError(videosResult.error || "Unable to load videos.");
+        setVideoError(
+          videosResult.error ||
+            getErrorMessage(videosResult.data, "Unable to load videos."),
+        );
       }
 
+      // The dashboard can still open when one secondary section fails.
       setAccess("ready");
       setLoadedAt(new Date());
     } catch (error) {
-      setAccess("error");
+      const message =
+        error instanceof Error ? error.message : "Unable to load dashboard.";
+
+      setOrders([]);
+      setProducts([]);
+      setVideos([]);
+      setTotalOrderCount(null);
+
       setOrderState("error");
-      setOrderError(
-        error instanceof Error ? error.message : "Unable to load dashboard.",
-      );
+      setProductState("error");
+      setVideoState("error");
+
+      setOrderError(message);
+      setProductError(message);
+      setVideoError(message);
+
+      setAccess("error");
     } finally {
       setRefreshing(false);
     }
@@ -357,6 +447,7 @@ export default function AdminDashboardPage() {
         setOrders([]);
         setProducts([]);
         setVideos([]);
+        setTotalOrderCount(null);
         setAccess("signed-out");
       } else if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
         void loadOverview();
@@ -368,9 +459,24 @@ export default function AdminDashboardPage() {
 
   const handleSignOut = async () => {
     setSigningOut(true);
-    await supabase.auth.signOut();
-    router.replace("/login?next=/admin");
-    router.refresh();
+    setSignOutError("");
+
+    try {
+      const { error } = await supabase.auth.signOut();
+
+      if (error) {
+        throw error;
+      }
+
+      router.replace("/login?next=/admin");
+      router.refresh();
+    } catch (error) {
+      setSignOutError(
+        error instanceof Error ? error.message : "Unable to sign out.",
+      );
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   const todayKey = new Date().toLocaleDateString("en-CA");
@@ -378,19 +484,16 @@ export default function AdminDashboardPage() {
   const metrics = useMemo(() => {
     const todayOrders = orders.filter((order) => {
       if (!order.created_at) return false;
-      return new Date(order.created_at).toLocaleDateString("en-CA") === todayKey;
+      const date = new Date(order.created_at);
+      return (
+        !Number.isNaN(date.getTime()) &&
+        date.toLocaleDateString("en-CA") === todayKey
+      );
     });
-
-    const paidOrders = orders.filter(isPaid);
 
     const todayPaidRevenue = todayOrders
       .filter(isPaid)
       .reduce((sum, order) => sum + getTotal(order), 0);
-
-    const paidRevenue = paidOrders.reduce(
-      (sum, order) => sum + getTotal(order),
-      0,
-    );
 
     const awaiting = orders.filter((order) =>
       ["pending", "processing"].includes(
@@ -402,48 +505,66 @@ export default function AdminDashboardPage() {
 
     return {
       todayOrders: todayOrders.length,
-      paidOrders: paidOrders.length,
       todayPaidRevenue,
-      paidRevenue,
       awaiting: awaiting.length,
       unpaid: unpaid.length,
     };
   }, [orders, todayKey]);
 
-  const productMetrics = useMemo(() => ({
-    total: products.length,
-    active: products.filter((product) => product.is_active !== false).length,
-    sale: products.filter((product) => product.is_on_sale).length,
-    outOfStock: products.filter((product) => product.is_out_of_stock).length,
-    archived: products.filter((product) => product.is_active === false).length,
-  }), [products]);
+  const productMetrics = useMemo(
+    () => ({
+      total: products.length,
+      sale: products.filter((product) => product.is_on_sale === true).length,
+      outOfStock: products.filter(
+        (product) =>
+          product.is_out_of_stock === true ||
+          (product.stock !== null &&
+            product.stock !== undefined &&
+            numeric(product.stock) <= 0),
+      ).length,
+    }),
+    [products],
+  );
 
-  const videoMetrics = useMemo(() => ({
-    total: videos.length,
-    visible: videos.filter((video) => !video.is_hidden).length,
-    hidden: videos.filter((video) => video.is_hidden).length,
-    featured: videos.filter((video) => video.featured).length,
-  }), [videos]);
+  const videoMetrics = useMemo(
+    () => ({
+      total: videos.length,
+      visible: videos.filter((video) => !video.is_hidden).length,
+      hidden: videos.filter((video) => video.is_hidden).length,
+      featured: videos.filter((video) => video.featured).length,
+    }),
+    [videos],
+  );
 
   const attentionOrders = useMemo(() => {
     return orders
       .filter((order) => {
         const status = String(order.status || "").toLowerCase();
-        return !isPaid(order) || ["pending", "processing"].includes(status);
+
+        // Cancelled and refunded orders should not appear as orders
+        // requiring fulfilment or payment follow-up.
+        if (["cancelled", "refunded"].includes(status)) return false;
+
+        return (
+          !isPaid(order) ||
+          ["pending", "processing"].includes(status)
+        );
       })
-      .sort((a, b) => {
-        return new Date(b.created_at || 0).getTime() -
-          new Date(a.created_at || 0).getTime();
-      })
+      .sort(
+        (a, b) =>
+          new Date(b.created_at || 0).getTime() -
+          new Date(a.created_at || 0).getTime(),
+      )
       .slice(0, 5);
   }, [orders]);
 
   const recentOrders = useMemo(() => {
     return [...orders]
-      .sort((a, b) => {
-        return new Date(b.created_at || 0).getTime() -
-          new Date(a.created_at || 0).getTime();
-      })
+      .sort(
+        (a, b) =>
+          new Date(b.created_at || 0).getTime() -
+          new Date(a.created_at || 0).getTime(),
+      )
       .slice(0, 6);
   }, [orders]);
 
@@ -453,9 +574,15 @@ export default function AdminDashboardPage() {
       date.setDate(date.getDate() - (6 - index));
 
       const key = date.toLocaleDateString("en-CA");
+
       const count = orders.filter((order) => {
         if (!order.created_at) return false;
-        return new Date(order.created_at).toLocaleDateString("en-CA") === key;
+
+        const orderDate = new Date(order.created_at);
+        return (
+          !Number.isNaN(orderDate.getTime()) &&
+          orderDate.toLocaleDateString("en-CA") === key
+        );
       }).length;
 
       return {
@@ -475,20 +602,27 @@ export default function AdminDashboardPage() {
     return (
       <main className="auth-screen">
         <div className="auth-card">
-          <div className="brand">PALMYRA<span>.</span></div>
+          <div className="brand">
+            PALMYRA<span>.</span>
+          </div>
           <div className="auth-eyebrow">ADMIN CONTROL CENTER</div>
 
           {checking ? (
             <>
               <div className="loader" />
               <h1>Preparing your dashboard</h1>
-              <p>Verifying administrator access and loading your workspace.</p>
+              <p>
+                Verifying administrator access and loading your workspace.
+              </p>
             </>
           ) : signedOut ? (
             <>
               <div className="auth-symbol">↗</div>
               <h1>Sign in to continue</h1>
-              <p>Your administrator session is required to access this dashboard.</p>
+              <p>
+                Your administrator session is required to access this
+                dashboard.
+              </p>
               <Link className="primary-button" href="/login?next=/admin">
                 Sign in to Admin →
               </Link>
@@ -497,7 +631,10 @@ export default function AdminDashboardPage() {
             <>
               <div className="auth-symbol">!</div>
               <h1>Administrator access only</h1>
-              <p>This account is not authorized to access the Palmyra Admin Center.</p>
+              <p>
+                This account is not authorized to access the Palmyra Admin
+                Center.
+              </p>
               <Link className="primary-button" href="/login?next=/admin">
                 Return to sign in →
               </Link>
@@ -506,14 +643,22 @@ export default function AdminDashboardPage() {
             <>
               <div className="auth-symbol">!</div>
               <h1>Dashboard unavailable</h1>
-              <p>{orderError || "Something went wrong while loading the dashboard."}</p>
-              <button className="primary-button" onClick={() => void loadOverview()}>
+              <p>
+                {orderError ||
+                  "Something went wrong while loading the dashboard."}
+              </p>
+              <button
+                className="primary-button"
+                onClick={() => void loadOverview()}
+              >
                 Try again
               </button>
             </>
           )}
 
-          <Link className="back-link" href="/">← Back to Palmyra</Link>
+          <Link className="back-link" href="/">
+            ← Back to Palmyra
+          </Link>
         </div>
 
         <style jsx>{`
@@ -542,15 +687,24 @@ export default function AdminDashboardPage() {
             font-weight: 950;
             letter-spacing: 3px;
           }
-          .brand span { color: #ed2638; }
+          .brand span {
+            color: #ed2638;
+          }
           .auth-eyebrow {
             margin: 11px 0 35px;
             color: #85868d;
             font-size: 10px;
             letter-spacing: 2.5px;
           }
-          h1 { margin: 15px 0 10px; font-size: 25px; }
-          p { color: #a0a1a8; font-size: 14px; line-height: 1.8; }
+          h1 {
+            margin: 15px 0 10px;
+            font-size: 25px;
+          }
+          p {
+            color: #a0a1a8;
+            font-size: 14px;
+            line-height: 1.8;
+          }
           .auth-symbol {
             width: 48px;
             height: 48px;
@@ -592,11 +746,17 @@ export default function AdminDashboardPage() {
             border: 3px solid #303138;
             border-top-color: #ed2638;
             border-radius: 50%;
-            animation: spin .8s linear infinite;
+            animation: spin 0.8s linear infinite;
           }
-          @keyframes spin { to { transform: rotate(360deg); } }
-          @media(max-width: 480px) {
-            .auth-card { padding: 30px 21px; }
+          @keyframes spin {
+            to {
+              transform: rotate(360deg);
+            }
+          }
+          @media (max-width: 480px) {
+            .auth-card {
+              padding: 30px 21px;
+            }
           }
         `}</style>
       </main>
@@ -614,7 +774,10 @@ export default function AdminDashboardPage() {
           color: #f5f5f6;
           font-family: Arial, Helvetica, sans-serif;
         }
-        .container { max-width: 1500px; margin: 0 auto; }
+        .container {
+          max-width: 1500px;
+          margin: 0 auto;
+        }
         .topbar {
           display: flex;
           align-items: center;
@@ -627,7 +790,9 @@ export default function AdminDashboardPage() {
           font-weight: 950;
           letter-spacing: 2px;
         }
-        .brand span { color: #ed2638; }
+        .brand span {
+          color: #ed2638;
+        }
         .brand-caption {
           margin-top: 6px;
           color: #777982;
@@ -635,7 +800,11 @@ export default function AdminDashboardPage() {
           letter-spacing: 2px;
           text-transform: uppercase;
         }
-        .top-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+        .top-actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 9px;
+        }
         .button {
           display: inline-flex;
           min-height: 42px;
@@ -652,13 +821,18 @@ export default function AdminDashboardPage() {
           cursor: pointer;
           box-sizing: border-box;
         }
-        .button:hover { border-color: #ed2638; }
+        .button:hover {
+          border-color: #ed2638;
+        }
         .button-primary {
           border-color: #ed2638;
           background: #ed2638;
           color: #fff;
         }
-        .button:disabled { opacity: .5; cursor: not-allowed; }
+        .button:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
         .welcome {
           position: relative;
           overflow: hidden;
@@ -670,10 +844,17 @@ export default function AdminDashboardPage() {
           border: 1px solid #303139;
           border-radius: 19px;
           background:
-            radial-gradient(ellipse at 90% 0%, rgba(237,38,56,.16), transparent 40%),
+            radial-gradient(
+              ellipse at 90% 0%,
+              rgba(237, 38, 56, 0.16),
+              transparent 40%
+            ),
             linear-gradient(120deg, #17181d, #101115);
         }
-        .welcome-copy { position: relative; z-index: 1; }
+        .welcome-copy {
+          position: relative;
+          z-index: 1;
+        }
         .eyebrow {
           color: #ed5361;
           font-size: 10px;
@@ -707,7 +888,7 @@ export default function AdminDashboardPage() {
           margin-right: 7px;
           border-radius: 50%;
           background: #45c987;
-          box-shadow: 0 0 12px rgba(69,201,135,.5);
+          box-shadow: 0 0 12px rgba(69, 201, 135, 0.5);
         }
         .metrics {
           display: grid;
@@ -766,11 +947,17 @@ export default function AdminDashboardPage() {
           left: 0;
           height: 2px;
           background: #ed2638;
-          opacity: .85;
+          opacity: 0.85;
         }
-        .accent-green .metric-line { background: #36bd80; }
-        .accent-blue .metric-line { background: #478ce8; }
-        .accent-white .metric-line { background: #b9bbc4; }
+        .accent-green .metric-line {
+          background: #36bd80;
+        }
+        .accent-blue .metric-line {
+          background: #478ce8;
+        }
+        .accent-white .metric-line {
+          background: #b9bbc4;
+        }
         .section {
           margin-top: 27px;
         }
@@ -784,7 +971,7 @@ export default function AdminDashboardPage() {
         .section-title h2 {
           margin: 6px 0 5px;
           font-size: 21px;
-          letter-spacing: -.5px;
+          letter-spacing: -0.5px;
         }
         .section-title p {
           margin: 0;
@@ -799,7 +986,9 @@ export default function AdminDashboardPage() {
           font-weight: 750;
           text-decoration: none;
         }
-        .text-link span { margin-left: 4px; }
+        .text-link span {
+          margin-left: 4px;
+        }
         .section-grid {
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -815,7 +1004,9 @@ export default function AdminDashboardPage() {
           background: #121318;
           color: inherit;
           text-decoration: none;
-          transition: border-color .2s, transform .2s;
+          transition:
+            border-color 0.2s,
+            transform 0.2s;
         }
         .section-card:hover {
           border-color: #8d303a;
@@ -881,7 +1072,7 @@ export default function AdminDashboardPage() {
         }
         .two-column {
           display: grid;
-          grid-template-columns: minmax(0, 1.35fr) minmax(300px, .85fr);
+          grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.85fr);
           gap: 15px;
         }
         .panel {
@@ -957,7 +1148,9 @@ export default function AdminDashboardPage() {
           text-decoration: none;
           color: inherit;
         }
-        .attention-main { min-width: 0; }
+        .attention-main {
+          min-width: 0;
+        }
         .attention-number {
           font-size: 12px;
           font-weight: 800;
@@ -995,8 +1188,12 @@ export default function AdminDashboardPage() {
           background: #291317;
           color: #ff9ca6;
         }
-        .status.neutral { background: #1c1d22; }
-        .table-wrap { overflow-x: auto; }
+        .status.neutral {
+          background: #1c1d22;
+        }
+        .table-wrap {
+          overflow-x: auto;
+        }
         table {
           width: 100%;
           border-collapse: collapse;
@@ -1017,10 +1214,19 @@ export default function AdminDashboardPage() {
           color: #d5d6dc;
           font-size: 11px;
         }
-        tbody tr:last-child td { border-bottom: 0; }
-        .order-id { color: #fff; font-weight: 800; }
-        .customer { color: #aaaab2; }
-        .amount { font-weight: 800; }
+        tbody tr:last-child td {
+          border-bottom: 0;
+        }
+        .order-id {
+          color: #fff;
+          font-weight: 800;
+        }
+        .customer {
+          color: #aaaab2;
+        }
+        .amount {
+          font-weight: 800;
+        }
         .empty {
           padding: 27px 12px;
           color: #8f9098;
@@ -1034,7 +1240,15 @@ export default function AdminDashboardPage() {
           font-size: 11px;
           line-height: 1.6;
         }
-        .resource-error { color: #ff9ca6; }
+        .resource-error {
+          color: #ff9ca6;
+        }
+        .signout-error {
+          margin: -12px 0 18px;
+          color: #ff9ca6;
+          font-size: 12px;
+          line-height: 1.6;
+        }
         .footnote {
           margin-top: 12px;
           color: #777982;
@@ -1056,48 +1270,92 @@ export default function AdminDashboardPage() {
           color: #c4c5cb;
           text-decoration: none;
         }
-        @media(max-width: 1100px) {
-          .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-          .section-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        @media (max-width: 1100px) {
+          .metrics,
+          .section-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
         }
-        @media(max-width: 800px) {
-          .two-column { grid-template-columns: 1fr; }
+        @media (max-width: 800px) {
+          .two-column {
+            grid-template-columns: 1fr;
+          }
         }
-        @media(max-width: 600px) {
-          .dashboard { padding: 17px 12px; }
-          .topbar, .welcome, .section-title, .footer {
+        @media (max-width: 600px) {
+          .dashboard {
+            padding: 17px 12px;
+          }
+          .topbar,
+          .welcome,
+          .section-title,
+          .footer {
             align-items: flex-start;
             flex-direction: column;
           }
-          .top-actions { width: 100%; }
-          .top-actions .button { flex: 1; }
-          .welcome { padding: 22px 18px; }
-          .welcome-meta { text-align: left; }
-          .metrics { gap: 9px; }
-          .metric-card { padding: 14px; }
-          .metric-value { font-size: 24px; }
-          .section-grid { gap: 9px; }
-          .section-card { padding: 13px; }
-          .section-card p { min-height: 55px; }
-          .panel { padding: 15px; }
-          .text-link { margin-top: 3px; }
-          .activity-chart { gap: 5px; }
+          .top-actions {
+            width: 100%;
+          }
+          .top-actions .button {
+            flex: 1;
+          }
+          .welcome {
+            padding: 22px 18px;
+          }
+          .welcome-meta {
+            text-align: left;
+          }
+          .metrics {
+            gap: 9px;
+          }
+          .metric-card {
+            padding: 14px;
+          }
+          .metric-value {
+            font-size: 24px;
+          }
+          .section-grid {
+            gap: 9px;
+          }
+          .section-card {
+            padding: 13px;
+          }
+          .section-card p {
+            min-height: 55px;
+          }
+          .panel {
+            padding: 15px;
+          }
+          .text-link {
+            margin-top: 3px;
+          }
+          .activity-chart {
+            gap: 5px;
+          }
         }
-        @media(max-width: 370px) {
-          .metrics, .section-grid { grid-template-columns: 1fr; }
-          .section-card p { min-height: 0; }
+        @media (max-width: 370px) {
+          .metrics,
+          .section-grid {
+            grid-template-columns: 1fr;
+          }
+          .section-card p {
+            min-height: 0;
+          }
         }
       `}</style>
 
       <div className="container">
         <header className="topbar">
           <div>
-            <div className="brand">PALMYRA<span>.</span></div>
+            <div className="brand">
+              PALMYRA<span>.</span>
+            </div>
             <div className="brand-caption">Administrator control center</div>
           </div>
 
           <div className="top-actions">
-            <Link className="button" href="/">View website ↗</Link>
+            <Link className="button" href="/">
+              View website ↗
+            </Link>
             <button
               className="button"
               onClick={() => void loadOverview(true)}
@@ -1115,6 +1373,12 @@ export default function AdminDashboardPage() {
           </div>
         </header>
 
+        {signOutError && (
+          <div className="signout-error">
+            Sign-out failed: {signOutError}
+          </div>
+        )}
+
         <section className="welcome">
           <div className="welcome-copy">
             <div className="eyebrow">Palmyra / Admin overview</div>
@@ -1125,36 +1389,53 @@ export default function AdminDashboardPage() {
             </p>
           </div>
           <div className="welcome-meta">
-            <div><span className="live-dot" /> Administrator session active</div>
-            <div>Last updated: {loadedAt ? formatDate(loadedAt.toISOString()) : "Loading..."}</div>
+            <div>
+              <span className="live-dot" /> Administrator session active
+            </div>
+            <div>
+              Last updated:{" "}
+              {loadedAt ? formatDate(loadedAt.toISOString()) : "Loading..."}
+            </div>
           </div>
         </section>
 
         <section className="metrics">
           <MetricCard
             label="TOTAL ORDERS"
-            value={orderState === "ready" ? String(totalOrderCount ?? orders.length) : "—"}
+            value={
+              orderState === "ready"
+                ? String(totalOrderCount ?? orders.length)
+                : "—"
+            }
             detail="Total reported by the orders API"
             icon="▤"
             accent="white"
           />
           <MetricCard
             label="TODAY'S ORDERS"
-            value={orderState === "ready" ? String(metrics.todayOrders) : "—"}
+            value={
+              orderState === "ready" ? String(metrics.todayOrders) : "—"
+            }
             detail="Orders created today"
             icon="↗"
             accent="blue"
           />
           <MetricCard
             label="TODAY'S PAID REVENUE"
-            value={orderState === "ready" ? money(metrics.todayPaidRevenue) : "—"}
+            value={
+              orderState === "ready"
+                ? money(metrics.todayPaidRevenue)
+                : "—"
+            }
             detail="Paid orders in the loaded order list"
             icon="₹"
             accent="green"
           />
           <MetricCard
             label="AWAITING FULFILMENT"
-            value={orderState === "ready" ? String(metrics.awaiting) : "—"}
+            value={
+              orderState === "ready" ? String(metrics.awaiting) : "—"
+            }
             detail="Pending or processing orders loaded"
             icon="◷"
             accent="red"
@@ -1181,37 +1462,48 @@ export default function AdminDashboardPage() {
                 `${orderState === "ready" ? metrics.awaiting : "—"} pending`,
               ]}
             />
+
             <SectionCard
               icon="◈"
               title="Products"
               description="Add and edit products, manage prices, offers, images and stock availability."
               href="/admin/products"
-              status={productState === "ready" ? "Live data" : "Data unavailable"}
+              status={
+                productState === "ready" ? "Live data" : "Data unavailable"
+              }
               stats={[
                 `${productState === "ready" ? productMetrics.total : "—"} total`,
                 `${productState === "ready" ? productMetrics.sale : "—"} on sale`,
                 `${productState === "ready" ? productMetrics.outOfStock : "—"} out of stock`,
               ]}
             />
+
             <SectionCard
               icon="▷"
               title="Videos"
               description="Manage YouTube videos, categories, featured content and visibility."
               href="/admin/videos"
-              status={videoState === "ready" ? "Live data" : "Data unavailable"}
+              status={
+                videoState === "ready" ? "Live data" : "Data unavailable"
+              }
               stats={[
                 `${videoState === "ready" ? videoMetrics.total : "—"} total`,
                 `${videoState === "ready" ? videoMetrics.visible : "—"} visible`,
                 `${videoState === "ready" ? videoMetrics.hidden : "—"} hidden`,
               ]}
             />
+
             <SectionCard
               icon="▥"
               title="Analytics"
               description="Open the dedicated business reporting and performance workspace."
               href="/admin/analytics"
               status="Analytics workspace"
-              stats={["Business reports", "Order performance", "Financial overview"]}
+              stats={[
+                "Business reports",
+                "Order performance",
+                "Financial overview",
+              ]}
             />
           </div>
 
@@ -1233,12 +1525,18 @@ export default function AdminDashboardPage() {
               <>
                 <div className="activity-chart">
                   {weeklyActivity.map((day, index) => (
-                    <div className="activity-day" key={`${day.label}-${index}`}>
+                    <div
+                      className="activity-day"
+                      key={`${day.label}-${index}`}
+                    >
                       <span className="activity-count">{day.count}</span>
                       <div
                         className="activity-bar"
                         style={{
-                          height: `${Math.max(4, (day.count / maxActivity) * 105)}px`,
+                          height: `${Math.max(
+                            4,
+                            (day.count / maxActivity) * 105,
+                          )}px`,
                           opacity: day.count === 0 ? 0.3 : 1,
                         }}
                       />
@@ -1263,7 +1561,9 @@ export default function AdminDashboardPage() {
             {orderState !== "ready" ? (
               <ResourceMessage state={orderState} error={orderError} />
             ) : attentionOrders.length === 0 ? (
-              <div className="empty">No unpaid or pending orders found in the loaded order list.</div>
+              <div className="empty">
+                No unpaid or pending orders found in the loaded order list.
+              </div>
             ) : (
               <div className="attention-list">
                 {attentionOrders.map((order) => (
@@ -1273,8 +1573,12 @@ export default function AdminDashboardPage() {
                     key={order.id}
                   >
                     <div className="attention-main">
-                      <div className="attention-number">{getOrderNumber(order)}</div>
-                      <div className="attention-customer">{getCustomerName(order)}</div>
+                      <div className="attention-number">
+                        {getOrderNumber(order)}
+                      </div>
+                      <div className="attention-customer">
+                        {getCustomerName(order)}
+                      </div>
                     </div>
                     <span className={`status ${getStatusClass(order.status)}`}>
                       {order.status || "Pending"}
@@ -1316,12 +1620,18 @@ export default function AdminDashboardPage() {
                       <td className="customer">{getCustomerName(order)}</td>
                       <td>{formatDate(order.created_at)}</td>
                       <td>
-                        <span className={`status ${getStatusClass(order.payment_status)}`}>
+                        <span
+                          className={`status ${getStatusClass(
+                            order.payment_status,
+                          )}`}
+                        >
                           {order.payment_status || "Unpaid"}
                         </span>
                       </td>
                       <td>
-                        <span className={`status ${getStatusClass(order.status)}`}>
+                        <span
+                          className={`status ${getStatusClass(order.status)}`}
+                        >
                           {order.status || "Pending"}
                         </span>
                       </td>
