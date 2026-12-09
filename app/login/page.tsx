@@ -1,7 +1,7 @@
 
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -18,327 +18,719 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const requestedDestination = searchParams.get("next");
+  const requestedNext = searchParams.get("next") || "/profile";
 
-  // Only allow internal application paths.
   const destination =
-    requestedDestination &&
-    requestedDestination.startsWith("/") &&
-    !requestedDestination.startsWith("//") &&
-    !requestedDestination.includes("\\")
-      ? requestedDestination
+    requestedNext.startsWith("/") &&
+    !requestedNext.startsWith("//") &&
+    !requestedNext.includes("\\")
+      ? requestedNext
       : "/profile";
 
   const isAdminLogin =
     destination === "/admin" || destination.startsWith("/admin/");
 
-  async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
 
     setError("");
     setLoading(true);
 
     try {
-      const { error: loginError } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
+      const { error: loginError } =
+        await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
 
       if (loginError) {
-        setError(loginError.message);
-        setLoading(false);
+        setError(
+          loginError.message === "Invalid login credentials"
+            ? "Incorrect email or password. Please try again."
+            : loginError.message,
+        );
         return;
       }
 
       router.replace(destination);
       router.refresh();
     } catch {
-      setError("Something went wrong. Please try again.");
+      setError("Unable to sign in right now. Please try again.");
+    } finally {
       setLoading(false);
     }
-  }
+  };
 
   return (
-    <main className="min-h-screen bg-[#090909] text-white">
-      <div className="grid min-h-screen lg:grid-cols-2">
+    <main className="login-page">
+      <style jsx>{`
+        .login-page {
+          min-height: 100vh;
+          display: grid;
+          grid-template-columns: 1.05fr .95fr;
+          background: #08090b;
+          color: #fff;
+          font-family: Arial, Helvetica, sans-serif;
+        }
 
-        {/* LEFT BRANDING PANEL - DESKTOP */}
-        <section className="relative hidden overflow-hidden border-r border-white/10 bg-[#101010] lg:flex lg:flex-col lg:justify-between lg:p-14 xl:p-20">
-          <div className="absolute -left-40 top-20 h-96 w-96 rounded-full bg-red-600/10 blur-[120px]" />
-          <div className="absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-red-600/10 blur-[120px]" />
+        .visual-panel {
+          position: relative;
+          display: flex;
+          min-height: 100vh;
+          flex-direction: column;
+          justify-content: space-between;
+          overflow: hidden;
+          padding: 42px 7%;
+          box-sizing: border-box;
+          border-right: 1px solid #292a30;
+          background:
+            radial-gradient(ellipse at 15% 20%, rgba(237,38,56,.18), transparent 38%),
+            radial-gradient(ellipse at 90% 85%, rgba(237,38,56,.10), transparent 35%),
+            linear-gradient(145deg, #17181d, #0a0b0e 75%);
+        }
 
-          <Link
-            href="/"
-            className="relative z-10 text-3xl font-black tracking-[0.2em]"
-          >
-            PALMYRA<span className="text-red-500">.</span>
+        .visual-panel::before {
+          position: absolute;
+          inset: 0;
+          background-image:
+            linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+          background-size: 48px 48px;
+          content: "";
+          mask-image: linear-gradient(to bottom, black, transparent 90%);
+          pointer-events: none;
+        }
+
+        .visual-content,
+        .visual-footer,
+        .visual-brand {
+          position: relative;
+          z-index: 1;
+        }
+
+        .brand {
+          display: inline-flex;
+          align-items: center;
+          color: #fff;
+          font-size: 30px;
+          font-weight: 950;
+          letter-spacing: 4px;
+          text-decoration: none;
+        }
+
+        .brand span {
+          color: #ed2638;
+        }
+
+        .brand-caption {
+          margin-top: 9px;
+          color: #898a92;
+          font-size: 9px;
+          letter-spacing: 3px;
+          text-transform: uppercase;
+        }
+
+        .visual-content {
+          max-width: 620px;
+          margin: auto 0;
+          padding: 65px 0;
+        }
+
+        .visual-tag {
+          display: inline-flex;
+          align-items: center;
+          gap: 9px;
+          padding: 9px 12px;
+          border: 1px solid #493037;
+          border-radius: 30px;
+          background: rgba(237,38,56,.08);
+          color: #ff8d98;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 1.8px;
+          text-transform: uppercase;
+        }
+
+        .tag-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: #ed2638;
+          box-shadow: 0 0 12px rgba(237,38,56,.7);
+        }
+
+        .visual-content h1 {
+          margin: 28px 0 18px;
+          font-size: clamp(42px, 5vw, 68px);
+          font-weight: 900;
+          letter-spacing: -3px;
+          line-height: 1.06;
+        }
+
+        .visual-content h1 span {
+          color: #ed2638;
+        }
+
+        .visual-description {
+          max-width: 480px;
+          color: #a1a2a9;
+          font-size: 15px;
+          line-height: 1.9;
+        }
+
+        .feature-list {
+          display: grid;
+          gap: 16px;
+          margin-top: 42px;
+        }
+
+        .feature {
+          display: flex;
+          align-items: center;
+          gap: 13px;
+          color: #d6d6dc;
+          font-size: 12px;
+        }
+
+        .feature-icon {
+          display: grid;
+          width: 34px;
+          height: 34px;
+          flex-shrink: 0;
+          place-items: center;
+          border: 1px solid #373941;
+          border-radius: 10px;
+          background: #1b1c22;
+          color: #ff7581;
+          font-size: 14px;
+        }
+
+        .visual-footer {
+          display: flex;
+          justify-content: space-between;
+          gap: 15px;
+          padding-top: 20px;
+          border-top: 1px solid #303138;
+          color: #73757d;
+          font-size: 10px;
+          letter-spacing: .5px;
+        }
+
+        .form-panel {
+          display: flex;
+          min-height: 100vh;
+          align-items: center;
+          justify-content: center;
+          padding: 45px 8%;
+          box-sizing: border-box;
+          background:
+            radial-gradient(ellipse at 80% 0%, rgba(255,255,255,.035), transparent 35%),
+            #0c0d10;
+        }
+
+        .mobile-brand {
+          display: none;
+        }
+
+        .form-wrap {
+          width: 100%;
+          max-width: 440px;
+        }
+
+        .form-eyebrow {
+          color: #ed5361;
+          font-size: 10px;
+          font-weight: 850;
+          letter-spacing: 2.3px;
+          text-transform: uppercase;
+        }
+
+        .form-wrap h2 {
+          margin: 13px 0 9px;
+          font-size: clamp(30px, 3vw, 38px);
+          font-weight: 850;
+          letter-spacing: -1.4px;
+        }
+
+        .form-intro {
+          margin: 0 0 31px;
+          color: #90919a;
+          font-size: 13px;
+          line-height: 1.8;
+        }
+
+        .admin-notice {
+          display: flex;
+          gap: 11px;
+          margin-bottom: 23px;
+          padding: 14px;
+          border: 1px solid #63303a;
+          border-radius: 11px;
+          background: #211216;
+          color: #ffb3bc;
+          font-size: 11px;
+          line-height: 1.7;
+        }
+
+        .admin-notice strong {
+          display: block;
+          margin-bottom: 2px;
+          color: #fff;
+          font-size: 12px;
+        }
+
+        .field {
+          margin-bottom: 19px;
+        }
+
+        .field-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          margin-bottom: 9px;
+        }
+
+        label {
+          color: #d4d5da;
+          font-size: 11px;
+          font-weight: 750;
+        }
+
+        .forgot-link {
+          color: #ff7b86;
+          font-size: 11px;
+          font-weight: 700;
+          text-decoration: none;
+        }
+
+        .input-wrap {
+          position: relative;
+        }
+
+        .input-icon {
+          position: absolute;
+          top: 50%;
+          left: 15px;
+          transform: translateY(-50%);
+          color: #777983;
+          font-size: 15px;
+          pointer-events: none;
+        }
+
+        input {
+          width: 100%;
+          height: 52px;
+          padding: 0 48px 0 43px;
+          box-sizing: border-box;
+          border: 1px solid #34363d;
+          border-radius: 10px;
+          outline: none;
+          background: #15161b;
+          color: #fff;
+          font: inherit;
+          font-size: 13px;
+          transition: border-color .2s, background .2s;
+        }
+
+        input::placeholder {
+          color: #686a73;
+        }
+
+        input:focus {
+          border-color: #d83a49;
+          background: #191a20;
+        }
+
+        .password-toggle {
+          position: absolute;
+          top: 50%;
+          right: 12px;
+          transform: translateY(-50%);
+          padding: 7px;
+          border: 0;
+          background: transparent;
+          color: #a2a3aa;
+          font-size: 11px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .password-toggle:hover {
+          color: #fff;
+        }
+
+        .error-box {
+          margin: 3px 0 17px;
+          padding: 12px 14px;
+          border: 1px solid #71313a;
+          border-radius: 9px;
+          background: #291317;
+          color: #ffabb4;
+          font-size: 12px;
+          line-height: 1.7;
+        }
+
+        .submit-button {
+          display: flex;
+          width: 100%;
+          height: 53px;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
+          margin-top: 7px;
+          border: 1px solid #ed2638;
+          border-radius: 10px;
+          background: #ed2638;
+          color: #fff;
+          font-size: 13px;
+          font-weight: 850;
+          cursor: pointer;
+          transition: background .2s, transform .2s;
+        }
+
+        .submit-button:hover:not(:disabled) {
+          transform: translateY(-1px);
+          background: #d91f30;
+        }
+
+        .submit-button:disabled {
+          opacity: .6;
+          cursor: not-allowed;
+        }
+
+        .button-arrow {
+          font-size: 17px;
+        }
+
+        .divider {
+          display: flex;
+          align-items: center;
+          gap: 13px;
+          margin: 26px 0;
+          color: #666871;
+          font-size: 10px;
+        }
+
+        .divider::before,
+        .divider::after {
+          height: 1px;
+          flex: 1;
+          background: #303138;
+          content: "";
+        }
+
+        .register-line {
+          color: #92939a;
+          font-size: 12px;
+          text-align: center;
+        }
+
+        .register-line a {
+          margin-left: 4px;
+          color: #ff7b86;
+          font-weight: 800;
+          text-decoration: none;
+        }
+
+        .security-note {
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+          margin-top: 35px;
+          padding: 14px;
+          border: 1px solid #292b31;
+          border-radius: 10px;
+          background: #121318;
+          color: #85868e;
+          font-size: 10px;
+          line-height: 1.8;
+        }
+
+        .security-icon {
+          color: #8ccea9;
+          font-size: 15px;
+        }
+
+        .bottom-links {
+          display: flex;
+          justify-content: center;
+          gap: 18px;
+          margin-top: 25px;
+        }
+
+        .bottom-links a {
+          color: #777982;
+          font-size: 10px;
+          text-decoration: none;
+        }
+
+        .bottom-links a:hover,
+        .forgot-link:hover,
+        .register-line a:hover {
+          color: #fff;
+        }
+
+        @media(max-width: 900px) {
+          .login-page {
+            grid-template-columns: .85fr 1.15fr;
+          }
+
+          .visual-panel {
+            padding: 35px 7%;
+          }
+
+          .visual-content h1 {
+            font-size: 48px;
+          }
+
+          .form-panel {
+            padding: 35px 7%;
+          }
+        }
+
+        @media(max-width: 700px) {
+          .login-page {
+            display: block;
+          }
+
+          .visual-panel {
+            display: none;
+          }
+
+          .form-panel {
+            min-height: 100vh;
+            align-items: flex-start;
+            padding: 30px 22px 35px;
+          }
+
+          .form-wrap {
+            max-width: 460px;
+            margin: auto;
+          }
+
+          .mobile-brand {
+            display: block;
+            margin-bottom: 58px;
+          }
+
+          .mobile-brand .brand {
+            font-size: 25px;
+          }
+
+          .mobile-brand .brand-caption {
+            margin-top: 6px;
+          }
+
+          .form-wrap h2 {
+            font-size: 34px;
+          }
+
+          .form-intro {
+            margin-bottom: 27px;
+          }
+        }
+
+        @media(max-width: 380px) {
+          .form-panel {
+            padding-right: 17px;
+            padding-left: 17px;
+          }
+
+          .mobile-brand {
+            margin-bottom: 42px;
+          }
+
+          .form-wrap h2 {
+            font-size: 30px;
+          }
+        }
+
+        @media(prefers-reduced-motion: reduce) {
+          *,
+          *::before,
+          *::after {
+            scroll-behavior: auto !important;
+            transition-duration: .01ms !important;
+            animation-duration: .01ms !important;
+          }
+        }
+      `}</style>
+
+      <section className="visual-panel">
+        <div className="visual-brand">
+          <Link href="/" className="brand">
+            PALMYRA<span>.</span>
           </Link>
+          <div className="brand-caption">Entertainment · Sports · Culture</div>
+        </div>
 
-          <div className="relative z-10 max-w-xl">
-            <div className="mb-6 inline-flex rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.25em] text-red-400">
-              Welcome to Palmyra
-            </div>
-
-            <h1 className="text-5xl font-bold leading-[1.15] xl:text-6xl">
-              Entertainment.
-              <br />
-              Sports.
-              <br />
-              <span className="text-red-500">Your world.</span>
-            </h1>
-
-            <p className="mt-7 max-w-md text-base leading-8 text-white/55">
-              Discover entertainment, sports, movies and the latest
-              from the world of Palmyra.
-            </p>
-
-            <div className="mt-12 grid grid-cols-3 gap-4">
-              {["Entertainment", "Sports", "Lifestyle"].map((item) => (
-                <div
-                  key={item}
-                  className="rounded-xl border border-white/10 bg-white/[0.03] p-4"
-                >
-                  <div className="mb-2 h-1 w-8 rounded-full bg-red-500" />
-                  <p className="text-sm font-medium text-white/80">{item}</p>
-                </div>
-              ))}
-            </div>
+        <div className="visual-content">
+          <div className="visual-tag">
+            <span className="tag-dot" />
+            Your world. Your Palmyra.
           </div>
 
-          <p className="relative z-10 text-xs tracking-wide text-white/35">
-            © {new Date().getFullYear()} Palmyra. All rights reserved.
+          <h1>
+            Everything
+            <br />
+            starts <span>here.</span>
+          </h1>
+
+          <p className="visual-description">
+            Welcome to Palmyra. Sign in to access your account and continue
+            exploring entertainment, sports, products and the Palmyra experience.
           </p>
-        </section>
 
-        {/* LOGIN SECTION */}
-        <section className="flex min-h-screen flex-col bg-[#090909]">
-          {/* MOBILE HEADER */}
-          <header className="flex items-center justify-between border-b border-white/10 px-6 py-5 lg:hidden">
-            <Link
-              href="/"
-              className="text-xl font-black tracking-[0.18em]"
-            >
-              PALMYRA<span className="text-red-500">.</span>
+          <div className="feature-list">
+            <div className="feature">
+              <span className="feature-icon">▶</span>
+              Discover videos and entertainment
+            </div>
+            <div className="feature">
+              <span className="feature-icon">◈</span>
+              Explore the Palmyra collection
+            </div>
+            <div className="feature">
+              <span className="feature-icon">↗</span>
+              Access your account and orders
+            </div>
+          </div>
+        </div>
+
+        <div className="visual-footer">
+          <span>PALMYRA DIGITAL EXPERIENCE</span>
+          <span>© {new Date().getFullYear()} PALMYRA</span>
+        </div>
+      </section>
+
+      <section className="form-panel">
+        <div className="form-wrap">
+          <div className="mobile-brand">
+            <Link href="/" className="brand">
+              PALMYRA<span>.</span>
             </Link>
+            <div className="brand-caption">Entertainment · Sports · Culture</div>
+          </div>
 
-            <Link
-              href="/"
-              className="text-sm text-white/55 transition hover:text-white"
-            >
-              Home
-            </Link>
-          </header>
+          <div className="form-eyebrow">
+            {isAdminLogin ? "Administrator access" : "Welcome back"}
+          </div>
 
-          <div className="flex flex-1 items-center justify-center px-5 py-12 sm:px-8 lg:px-12">
-            <div className="w-full max-w-md">
+          <h2>{isAdminLogin ? "Admin sign in." : "Sign in to Palmyra."}</h2>
 
-              {/* MOBILE INTRO */}
-              <div className="mb-9 lg:hidden">
-                <p className="mb-3 text-xs font-semibold uppercase tracking-[0.25em] text-red-400">
-                  Welcome back
-                </p>
+          <p className="form-intro">
+            {isAdminLogin
+              ? "Use your authorized administrator account to access the private control center."
+              : "Enter your account details below to continue your Palmyra experience."}
+          </p>
 
-                <h1 className="text-3xl font-bold tracking-tight">
-                  Sign in to Palmyra
-                </h1>
+          {isAdminLogin && (
+            <div className="admin-notice">
+              <span>◆</span>
+              <div>
+                <strong>Secure administrator login</strong>
+                This area is restricted to authorized Palmyra administrators.
+                Access is verified by the server.
+              </div>
+            </div>
+          )}
 
-                <p className="mt-3 text-sm leading-6 text-white/50">
-                  Access your account and continue exploring Palmyra.
-                </p>
+          <form onSubmit={handleLogin}>
+            <div className="field">
+              <div className="field-top">
+                <label htmlFor="email">EMAIL ADDRESS</label>
               </div>
 
-              {/* DESKTOP INTRO */}
-              <div className="mb-9 hidden lg:block">
-                <p className="mb-3 text-xs font-semibold uppercase tracking-[0.25em] text-red-400">
-                  {isAdminLogin ? "Administrator access" : "Your account"}
-                </p>
-
-                <h2 className="text-4xl font-bold tracking-tight">
-                  {isAdminLogin ? "Admin Sign In" : "Welcome back"}
-                </h2>
-
-                <p className="mt-3 text-sm leading-6 text-white/50">
-                  {isAdminLogin
-                    ? "Sign in with your authorized administrator account."
-                    : "Sign in to access your Palmyra account."}
-                </p>
+              <div className="input-wrap">
+                <span className="input-icon">✉</span>
+                <input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                  required
+                  disabled={loading}
+                />
               </div>
+            </div>
 
-              {/* FORM CARD */}
-              <div className="rounded-2xl border border-white/10 bg-[#111111] p-6 shadow-2xl shadow-black/30 sm:p-8">
-                <form onSubmit={handleLogin} className="space-y-6">
-
-                  <div>
-                    <label
-                      htmlFor="email"
-                      className="mb-2 block text-sm font-medium text-white/80"
-                    >
-                      Email address
-                    </label>
-
-                    <div className="relative">
-                      <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/35">
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.7"
-                          className="h-5 w-5"
-                        >
-                          <rect x="3" y="5" width="18" height="14" rx="2" />
-                          <path d="m3 7 9 6 9-6" />
-                        </svg>
-                      </span>
-
-                      <input
-                        id="email"
-                        type="email"
-                        autoComplete="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="Enter your email"
-                        className="h-13 w-full rounded-xl border border-white/10 bg-[#090909] py-3 pl-12 pr-4 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-red-500"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="mb-2 flex items-center justify-between">
-                      <label
-                        htmlFor="password"
-                        className="text-sm font-medium text-white/80"
-                      >
-                        Password
-                      </label>
-
-                      <Link
-                        href="/forgot-password"
-                        className="text-xs font-medium text-red-400 transition hover:text-red-300"
-                      >
-                        Forgot password?
-                      </Link>
-                    </div>
-
-                    <div className="relative">
-                      <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/35">
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.7"
-                          className="h-5 w-5"
-                        >
-                          <rect x="4" y="10" width="16" height="11" rx="2" />
-                          <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-                        </svg>
-                      </span>
-
-                      <input
-                        id="password"
-                        type={showPassword ? "text" : "password"}
-                        autoComplete="current-password"
-                        required
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Enter your password"
-                        className="h-13 w-full rounded-xl border border-white/10 bg-[#090909] py-3 pl-12 pr-14 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-red-500"
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                        className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-white/45 transition hover:text-white"
-                      >
-                        {showPassword ? "Hide" : "Show"}
-                      </button>
-                    </div>
-                  </div>
-
-                  {error && (
-                    <div
-                      role="alert"
-                      className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm leading-6 text-red-300"
-                    >
-                      {error}
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="flex h-13 w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-5 text-sm font-bold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {loading ? "Signing in..." : "Sign In"}
-
-                    {!loading && (
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        className="h-4 w-4"
-                      >
-                        <path d="M5 12h14M13 6l6 6-6 6" />
-                      </svg>
-                    )}
-                  </button>
-                </form>
-
-                {!isAdminLogin && (
-                  <p className="mt-7 text-center text-sm text-white/50">
-                    Don&apos;t have an account?{" "}
-                    <Link
-                      href="/register"
-                      className="font-semibold text-red-400 transition hover:text-red-300"
-                    >
-                      Create account
-                    </Link>
-                  </p>
-                )}
-
-                {isAdminLogin && (
-                  <div className="mt-6 rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                    <p className="text-center text-xs leading-6 text-white/45">
-                      Administrator access is restricted to authorized
-                      accounts. Customer accounts cannot access the Admin
-                      Dashboard.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-7 flex items-center justify-center gap-2 text-xs text-white/35">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  className="h-4 w-4"
-                >
-                  <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
-                  <path d="m9 12 2 2 4-4" />
-                </svg>
-                Secure sign-in powered by Supabase
-              </div>
-
-              <div className="mt-8 text-center">
-                <Link
-                  href="/"
-                  className="text-sm text-white/45 transition hover:text-white"
-                >
-                  ← Back to Palmyra
+            <div className="field">
+              <div className="field-top">
+                <label htmlFor="password">PASSWORD</label>
+                <Link href="/forgot-password" className="forgot-link">
+                  Forgot password?
                 </Link>
               </div>
+
+              <div className="input-wrap">
+                <span className="input-icon">▣</span>
+                <input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
+                  required
+                  disabled={loading}
+                />
+
+                <button
+                  className="password-toggle"
+                  type="button"
+                  onClick={() => setShowPassword((current) => !current)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  disabled={loading}
+                >
+                  {showPassword ? "HIDE" : "SHOW"}
+                </button>
+              </div>
             </div>
+
+            {error && (
+              <div className="error-box" role="alert">
+                {error}
+              </div>
+            )}
+
+            <button
+              className="submit-button"
+              type="submit"
+              disabled={loading || !email.trim() || !password}
+            >
+              {loading ? "Signing you in..." : "Sign in securely"}
+              {!loading && <span className="button-arrow">→</span>}
+            </button>
+          </form>
+
+          {!isAdminLogin && (
+            <>
+              <div className="divider">NEW TO PALMYRA?</div>
+              <div className="register-line">
+                Don&apos;t have an account?
+                <Link href="/register">Create account</Link>
+              </div>
+            </>
+          )}
+
+          <div className="security-note">
+            <span className="security-icon">✓</span>
+            <span>
+              Your sign-in is securely handled by Supabase authentication.
+              Never share your password or verification codes with anyone.
+            </span>
           </div>
 
-          <footer className="px-6 pb-6 text-center text-xs text-white/25">
-            © {new Date().getFullYear()} Palmyra
-          </footer>
-        </section>
-      </div>
+          <div className="bottom-links">
+            <Link href="/">Home</Link>
+            <Link href="/store">Store</Link>
+            <Link href="/watch">Watch</Link>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }
@@ -347,9 +739,18 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#090909] text-sm text-white/60">
-          Loading login...
-        </div>
+        <main
+          style={{
+            minHeight: "100vh",
+            display: "grid",
+            placeItems: "center",
+            background: "#08090b",
+            color: "#fff",
+            fontFamily: "Arial, sans-serif",
+          }}
+        >
+          Loading Palmyra...
+        </main>
       }
     >
       <LoginForm />
