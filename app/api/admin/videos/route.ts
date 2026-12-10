@@ -5,495 +5,764 @@ import { NextRequest, NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const allowedCategories = [
-  "Live Stream",
-  "LevelUp",
-  "Featured",
-  "Football",
-  "Movies",
-];
+// Using one consistent client type avoids Supabase generic inference errors.
+type AdminClient = any;
+type JsonBody = Record<string, unknown>;
 
-type VideoInput = {
-  youtubeUrl?: unknown;
-  youtube_id?: unknown;
-  title?: unknown;
-  name?: unknown;
-  description?: unknown;
-  category?: unknown;
-  featured?: unknown;
-  is_hidden?: unknown;
-};
+const MAX_TITLE_LENGTH = 180;
+const MAX_NAME_LENGTH = 120;
+const MAX_DESCRIPTION_LENGTH = 500;
+const MAX_CATEGORY_LENGTH = 80;
 
-function getYoutubeId(value: string): string | null {
+function errorResponse(message: string, status = 400) {
+  return NextResponse.json({ error: message }, { status });
+}
+
+function cleanText(value: unknown, maxLength: number): string {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, maxLength);
+}
+
+function getBoolean(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined;
+}
+
+function getNumber(value: unknown, fallback = 0): number {
+  const number = Number(value);
+
+  return Number.isInteger(number) && number >= 0
+    ? number
+    : fallback;
+}
+
+function validYoutubeId(value: string): boolean {
+  return /^[a-zA-Z0-9_-]{11}$/.test(value);
+}
+
+function parseYoutubeId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+
   const input = value.trim();
 
-  if (/^[a-zA-Z0-9_-]{11}$/.test(input)) {
-    return input;
-  }
+  if (validYoutubeId(input)) return input;
 
   try {
     const url = new URL(input);
-    let id: string | null = null;
+    let id = "";
 
     if (
       url.hostname === "youtu.be" ||
       url.hostname === "www.youtu.be"
     ) {
-      id = url.pathname.split("/").filter(Boolean)[0] ?? null;
+      id = url.pathname.split("/").filter(Boolean)[0] || "";
     } else if (
-      [
-        "youtube.com",
-        "www.youtube.com",
-        "m.youtube.com",
-        "youtube-nocookie.com",
-        "www.youtube-nocookie.com",
-      ].includes(url.hostname)
+      url.hostname === "youtube.com" ||
+      url.hostname === "www.youtube.com" ||
+      url.hostname.endsWith(".youtube.com") ||
+      url.hostname === "youtube-nocookie.com" ||
+      url.hostname === "www.youtube-nocookie.com"
     ) {
       id =
         url.searchParams.get("v") ||
         url.pathname.match(
-          /^\/(?:embed|shorts|live)\/([^/?#]+)/
+          /\/(?:embed|shorts|live)\/([^/?]+)/
         )?.[1] ||
-        null;
+        "";
     }
 
-    return id && /^[a-zA-Z0-9_-]{11}$/.test(id)
-      ? id
-      : null;
+    return validYoutubeId(id) ? id : null;
   } catch {
     return null;
   }
 }
 
-async function authorizeAdmin(request: NextRequest) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const publicKey =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
-  const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
-  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+async function readBody(
+  request: NextRequest
+): Promise<JsonBody | null> {
+  try {
+    const body: unknown = await request.json();
 
-  if (!url || !publicKey || !secretKey || !adminEmail) {
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      return null;
+    }
+
+    return body as JsonBody;
+  } catch {
+    return null;
+  }
+}
+
+async function authorizeAdmin(
+  request: NextRequest
+): Promise<
+  | { supabase: AdminClient; error?: never }
+  | { error: NextResponse; supabase?: never }
+> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const publishableKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const secretKey = process.env.SUPABASE_SECRET_KEY;
+  const adminEmail =
+    process.env.ADMIN_EMAIL?.trim().toLowerCase();
+
+  if (
+    !supabaseUrl ||
+    !publishableKey ||
+    !secretKey ||
+    !adminEmail
+  ) {
     return {
-      client: null,
-      response: NextResponse.json(
-        { error: "Admin environment variables are not configured." },
-        { status: 503 }
+      error: errorResponse(
+        "Server configuration is incomplete. Check your Supabase environment variables.",
+        500
       ),
     };
   }
 
-  const token = request.headers
-    .get("authorization")
-    ?.match(/^Bearer\s+(.+)$/i)?.[1];
+  const authorization =
+    request.headers.get("authorization") || "";
+
+  const token = authorization.startsWith("Bearer ")
+    ? authorization.slice(7).trim()
+    : "";
 
   if (!token) {
     return {
-      client: null,
-      response: NextResponse.json(
-        { error: "Please sign in first." },
-        { status: 401 }
-      ),
+      error: errorResponse("Authentication required.", 401),
     };
   }
 
-  const authClient = createClient(url, publicKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
-  });
+  const authClient: AdminClient = createClient(
+    supabaseUrl,
+    publishableKey,
+    {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    }
+  );
 
-  const {
-    data: { user },
-    error: authError,
-  } = await authClient.auth.getUser(token);
+  const { data, error } =
+    await authClient.auth.getUser(token);
 
-  if (authError || !user?.email) {
+  if (error || !data?.user) {
     return {
-      client: null,
-      response: NextResponse.json(
-        { error: "Your session is invalid. Please sign in again." },
-        { status: 401 }
+      error: errorResponse(
+        "Your session has expired. Please sign in again.",
+        401
       ),
     };
   }
 
-  if (user.email.toLowerCase() !== adminEmail) {
+  if (
+    data.user.email?.trim().toLowerCase() !== adminEmail
+  ) {
     return {
-      client: null,
-      response: NextResponse.json(
-        { error: "Administrator access only." },
-        { status: 403 }
+      error: errorResponse(
+        "Administrator access only.",
+        403
       ),
     };
   }
 
-  const client = createClient(url, secretKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
-  });
+  const supabase: AdminClient = createClient(
+    supabaseUrl,
+    secretKey,
+    {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    }
+  );
 
-  return { client, response: null };
+  return { supabase };
 }
 
-function validText(
-  value: unknown,
-  maxLength: number,
-  required = false
-): value is string {
-  return (
-    typeof value === "string" &&
-    value.trim().length <= maxLength &&
-    (!required || value.trim().length > 0)
+async function categoryExists(
+  supabase: AdminClient,
+  name: string
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("admin_video_categories")
+    .select("name");
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data || []).some(
+    (category: { name: string }) =>
+      category.name.toLowerCase() === name.toLowerCase()
   );
 }
 
+async function loadCategories(supabase: AdminClient) {
+  return supabase
+    .from("admin_video_categories")
+    .select(
+      "name,description,home_enabled,watch_enabled,home_sort_order,watch_sort_order,created_at,updated_at"
+    )
+    .order("home_sort_order", { ascending: true })
+    .order("name", { ascending: true });
+}
+
+// =====================================================
+// GET: LOAD VIDEOS AND CATEGORIES
+// =====================================================
+
 export async function GET(request: NextRequest) {
-  try {
-    const auth = await authorizeAdmin(request);
+  const auth = await authorizeAdmin(request);
 
-    if (auth.response) return auth.response;
+  if ("error" in auth) return auth.error;
 
-    const { data, error } = await auth.client!
+  const { data: videos, error: videoError } =
+    await auth.supabase
       .from("admin_youtube_videos")
       .select(
-        "youtube_id, title, name, description, category, featured, is_hidden, created_at, updated_at"
+        "youtube_id,title,name,description,category,featured,is_hidden,show_on_home,show_on_watch,created_at,updated_at"
       )
       .order("created_at", { ascending: false });
 
-    if (error) {
-      console.error("Admin videos query failed:", error.message);
-
-      return NextResponse.json(
-        { error: "Unable to load YouTube videos." },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json(
-      { videos: data ?? [] },
-      { headers: { "Cache-Control": "no-store" } }
-    );
-  } catch (error) {
-    console.error("Admin videos GET error:", error);
-
-    return NextResponse.json(
-      { error: "An unexpected error occurred." },
-      { status: 500 }
-    );
+  if (videoError) {
+    return errorResponse(videoError.message, 500);
   }
+
+  const { data: categories, error: categoryError } =
+    await loadCategories(auth.supabase);
+
+  if (categoryError) {
+    return errorResponse(categoryError.message, 500);
+  }
+
+  return NextResponse.json(
+    {
+      videos: videos || [],
+      categories: categories || [],
+    },
+    {
+      headers: {
+        "Cache-Control": "no-store, max-age=0",
+      },
+    }
+  );
 }
 
+// =====================================================
+// POST: CREATE CATEGORY OR ADD YOUTUBE VIDEO
+// =====================================================
+
 export async function POST(request: NextRequest) {
-  try {
-    const auth = await authorizeAdmin(request);
+  const auth = await authorizeAdmin(request);
 
-    if (auth.response) return auth.response;
+  if ("error" in auth) return auth.error;
 
-    let body: VideoInput;
+  const body = await readBody(request);
+
+  if (!body) {
+    return errorResponse("Invalid request body.");
+  }
+
+  // CREATE CATEGORY
+  if (body.resource === "category") {
+    const name = cleanText(
+      body.name,
+      MAX_CATEGORY_LENGTH
+    );
+
+    const description = cleanText(
+      body.description,
+      300
+    );
+
+    if (!name) {
+      return errorResponse("Enter a category name.");
+    }
 
     try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid request body." },
-        { status: 400 }
+      if (await categoryExists(auth.supabase, name)) {
+        return errorResponse(
+          "A category with this name already exists.",
+          409
+        );
+      }
+    } catch (error) {
+      return errorResponse(
+        error instanceof Error
+          ? error.message
+          : "Unable to check categories.",
+        500
       );
     }
 
-    const source =
-      typeof body.youtubeUrl === "string"
-        ? body.youtubeUrl
-        : typeof body.youtube_id === "string"
-          ? body.youtube_id
-          : "";
-
-    const youtubeId = getYoutubeId(source);
-
-    if (!youtubeId) {
-      return NextResponse.json(
-        { error: "Enter a valid YouTube URL or 11-character video ID." },
-        { status: 400 }
-      );
-    }
-
-    if (!validText(body.title, 180, true)) {
-      return NextResponse.json(
-        { error: "Enter a video title (maximum 180 characters)." },
-        { status: 400 }
-      );
-    }
-
-    if (!validText(body.name ?? "", 120)) {
-      return NextResponse.json(
-        { error: "Creator or channel name is too long." },
-        { status: 400 }
-      );
-    }
-
-    if (!validText(body.description ?? "", 500)) {
-      return NextResponse.json(
-        { error: "Description must be 500 characters or fewer." },
-        { status: 400 }
-      );
-    }
-
-    if (
-      typeof body.category !== "string" ||
-      !allowedCategories.includes(body.category.trim())
-    ) {
-      return NextResponse.json(
-        { error: "Choose one of the available video categories." },
-        { status: 400 }
-      );
-    }
-
-    const { data, error } = await auth.client!
-      .from("admin_youtube_videos")
+    const { data, error } = await auth.supabase
+      .from("admin_video_categories")
       .insert({
-        youtube_id: youtubeId,
-        title: body.title.trim(),
-        name:
-          typeof body.name === "string" && body.name.trim()
-            ? body.name.trim()
-            : null,
-        description:
-          typeof body.description === "string" &&
-          body.description.trim()
-            ? body.description.trim()
-            : null,
-        category: body.category.trim(),
-        featured: body.featured === true,
-        is_hidden: false,
+        name,
+        description,
+        home_enabled:
+          getBoolean(body.home_enabled) ?? false,
+        watch_enabled:
+          getBoolean(body.watch_enabled) ?? true,
+        home_sort_order: getNumber(
+          body.home_sort_order
+        ),
+        watch_sort_order: getNumber(
+          body.watch_sort_order
+        ),
       })
       .select()
       .single();
 
     if (error) {
-      if (error.code === "23505") {
-        return NextResponse.json(
-          { error: "This YouTube video has already been added." },
-          { status: 409 }
-        );
-      }
-
-      console.error("Admin video insert failed:", error.message);
-
-      return NextResponse.json(
-        { error: "Unable to add this YouTube video." },
-        { status: 500 }
-      );
+      return errorResponse(error.message, 400);
     }
-
-    return NextResponse.json({ video: data }, { status: 201 });
-  } catch (error) {
-    console.error("Admin videos POST error:", error);
 
     return NextResponse.json(
-      { error: "An unexpected error occurred." },
-      { status: 500 }
+      { category: data },
+      { status: 201 }
     );
   }
+
+  // ADD YOUTUBE VIDEO
+  const youtubeId = parseYoutubeId(
+    body.youtubeUrl ?? body.youtube_id
+  );
+
+  const title = cleanText(
+    body.title,
+    MAX_TITLE_LENGTH
+  );
+
+  const name = cleanText(
+    body.name,
+    MAX_NAME_LENGTH
+  );
+
+  const description = cleanText(
+    body.description,
+    MAX_DESCRIPTION_LENGTH
+  );
+
+  const category = cleanText(
+    body.category,
+    MAX_CATEGORY_LENGTH
+  );
+
+  if (!youtubeId) {
+    return errorResponse(
+      "Enter a valid YouTube URL or 11-character video ID."
+    );
+  }
+
+  if (!title) {
+    return errorResponse("Enter a video title.");
+  }
+
+  if (!category) {
+    return errorResponse("Choose a category.");
+  }
+
+  try {
+    if (!(await categoryExists(auth.supabase, category))) {
+      return errorResponse(
+        "This category does not exist. Create it in Category Manager first."
+      );
+    }
+  } catch (error) {
+    return errorResponse(
+      error instanceof Error
+        ? error.message
+        : "Unable to check categories.",
+      500
+    );
+  }
+
+  const { data, error } = await auth.supabase
+    .from("admin_youtube_videos")
+    .insert({
+      youtube_id: youtubeId,
+      title,
+      name: name || null,
+      description: description || null,
+      category,
+      featured: getBoolean(body.featured) ?? false,
+      is_hidden: false,
+      show_on_home:
+        getBoolean(body.show_on_home) ?? true,
+      show_on_watch:
+        getBoolean(body.show_on_watch) ?? true,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    if (error.code === "23505") {
+      return errorResponse(
+        "This YouTube video is already in your library.",
+        409
+      );
+    }
+
+    return errorResponse(error.message, 400);
+  }
+
+  return NextResponse.json(
+    { video: data },
+    { status: 201 }
+  );
 }
 
+// =====================================================
+// PATCH: EDIT CATEGORY OR YOUTUBE VIDEO
+// =====================================================
+
 export async function PATCH(request: NextRequest) {
-  try {
-    const auth = await authorizeAdmin(request);
+  const auth = await authorizeAdmin(request);
 
-    if (auth.response) return auth.response;
+  if ("error" in auth) return auth.error;
 
-    let body: VideoInput;
+  const body = await readBody(request);
 
-    try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid request body." },
-        { status: 400 }
+  if (!body) {
+    return errorResponse("Invalid request body.");
+  }
+
+  // EDIT OR RENAME CATEGORY
+  if (body.resource === "category") {
+    const oldName = cleanText(
+      body.oldName,
+      MAX_CATEGORY_LENGTH
+    );
+
+    const newName =
+      body.name === undefined
+        ? oldName
+        : cleanText(body.name, MAX_CATEGORY_LENGTH);
+
+    if (!oldName) {
+      return errorResponse(
+        "The current category name is required."
       );
     }
 
-    const youtubeId =
-      typeof body.youtube_id === "string"
-        ? body.youtube_id.trim()
-        : "";
-
-    if (!/^[a-zA-Z0-9_-]{11}$/.test(youtubeId)) {
-      return NextResponse.json(
-        { error: "Invalid YouTube video ID." },
-        { status: 400 }
-      );
+    if (!newName) {
+      return errorResponse("Enter a category name.");
     }
 
-    const updates: Record<string, unknown> = {};
+    const { data: existing, error: findError } =
+      await auth.supabase
+        .from("admin_video_categories")
+        .select("*")
+        .eq("name", oldName)
+        .maybeSingle();
 
-    if (body.title !== undefined) {
-      if (!validText(body.title, 180, true)) {
-        return NextResponse.json(
-          { error: "Enter a valid video title." },
-          { status: 400 }
+    if (findError) {
+      return errorResponse(findError.message, 500);
+    }
+
+    if (!existing) {
+      return errorResponse("Category not found.", 404);
+    }
+
+    if (newName.toLowerCase() !== oldName.toLowerCase()) {
+      try {
+        if (
+          await categoryExists(auth.supabase, newName)
+        ) {
+          return errorResponse(
+            "A category with this name already exists.",
+            409
+          );
+        }
+      } catch (error) {
+        return errorResponse(
+          error instanceof Error
+            ? error.message
+            : "Unable to check categories.",
+          500
         );
       }
-      updates.title = body.title.trim();
     }
+
+    const updates: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    };
 
     if (body.name !== undefined) {
-      if (!validText(body.name, 120)) {
-        return NextResponse.json(
-          { error: "Creator or channel name is too long." },
-          { status: 400 }
-        );
-      }
-      updates.name = body.name.trim() || null;
+      updates.name = newName;
     }
 
     if (body.description !== undefined) {
-      if (!validText(body.description, 500)) {
-        return NextResponse.json(
-          { error: "Description must be 500 characters or fewer." },
-          { status: 400 }
-        );
-      }
-      updates.description = body.description.trim() || null;
-    }
-
-    if (body.category !== undefined) {
-      if (
-        typeof body.category !== "string" ||
-        !allowedCategories.includes(body.category.trim())
-      ) {
-        return NextResponse.json(
-          { error: "Choose a valid video category." },
-          { status: 400 }
-        );
-      }
-      updates.category = body.category.trim();
-    }
-
-    if (body.featured !== undefined) {
-      if (typeof body.featured !== "boolean") {
-        return NextResponse.json(
-          { error: "Invalid featured setting." },
-          { status: 400 }
-        );
-      }
-      updates.featured = body.featured;
-    }
-
-    if (body.is_hidden !== undefined) {
-      if (typeof body.is_hidden !== "boolean") {
-        return NextResponse.json(
-          { error: "Invalid visibility setting." },
-          { status: 400 }
-        );
-      }
-      updates.is_hidden = body.is_hidden;
-    }
-
-    if (Object.keys(updates).length === 0) {
-      return NextResponse.json(
-        { error: "No changes were provided." },
-        { status: 400 }
+      updates.description = cleanText(
+        body.description,
+        300
       );
     }
 
-    updates.updated_at = new Date().toISOString();
+    const booleanFields = [
+      "home_enabled",
+      "watch_enabled",
+    ] as const;
 
-    const { data, error } = await auth.client!
-      .from("admin_youtube_videos")
-      .update(updates)
-      .eq("youtube_id", youtubeId)
-      .select()
-      .maybeSingle();
+    for (const field of booleanFields) {
+      const value = getBoolean(body[field]);
 
-    if (error) {
-      console.error("Admin video update failed:", error.message);
-
-      return NextResponse.json(
-        { error: "Unable to update this video." },
-        { status: 500 }
-      );
+      if (value !== undefined) {
+        updates[field] = value;
+      }
     }
 
-    if (!data) {
-      return NextResponse.json(
-        { error: "Video not found." },
-        { status: 404 }
-      );
+    const numberFields = [
+      "home_sort_order",
+      "watch_sort_order",
+    ] as const;
+
+    for (const field of numberFields) {
+      if (body[field] !== undefined) {
+        updates[field] = getNumber(body[field]);
+      }
     }
 
-    return NextResponse.json({ video: data });
-  } catch (error) {
-    console.error("Admin videos PATCH error:", error);
+    const { data: updated, error: updateError } =
+      await auth.supabase
+        .from("admin_video_categories")
+        .update(updates)
+        .eq("name", oldName)
+        .select()
+        .single();
 
-    return NextResponse.json(
-      { error: "An unexpected error occurred." },
-      { status: 500 }
-    );
+    if (updateError) {
+      return errorResponse(updateError.message, 400);
+    }
+
+    // Rename the category on all its existing videos.
+    if (newName !== oldName) {
+      const { error: videoUpdateError } =
+        await auth.supabase
+          .from("admin_youtube_videos")
+          .update({ category: newName })
+          .eq("category", oldName);
+
+      if (videoUpdateError) {
+        await auth.supabase
+          .from("admin_video_categories")
+          .update({ name: oldName })
+          .eq("name", newName);
+
+        return errorResponse(
+          `Category rename failed: ${videoUpdateError.message}`,
+          500
+        );
+      }
+    }
+
+    return NextResponse.json({
+      category: updated,
+    });
   }
-}
 
-export async function DELETE(request: NextRequest) {
-  try {
-    const auth = await authorizeAdmin(request);
+  // EDIT YOUTUBE VIDEO
+  const youtubeId = cleanText(
+    body.youtube_id,
+    11
+  );
 
-    if (auth.response) return auth.response;
+  if (!validYoutubeId(youtubeId)) {
+    return errorResponse("A valid video ID is required.");
+  }
 
-    let body: { youtube_id?: unknown };
+  const updates: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+
+  if (body.title !== undefined) {
+    const title = cleanText(
+      body.title,
+      MAX_TITLE_LENGTH
+    );
+
+    if (!title) {
+      return errorResponse("Video title cannot be empty.");
+    }
+
+    updates.title = title;
+  }
+
+  if (body.name !== undefined) {
+    updates.name =
+      cleanText(body.name, MAX_NAME_LENGTH) || null;
+  }
+
+  if (body.description !== undefined) {
+    updates.description =
+      cleanText(
+        body.description,
+        MAX_DESCRIPTION_LENGTH
+      ) || null;
+  }
+
+  if (body.category !== undefined) {
+    const category = cleanText(
+      body.category,
+      MAX_CATEGORY_LENGTH
+    );
+
+    if (!category) {
+      return errorResponse("Choose a category.");
+    }
 
     try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid request body." },
-        { status: 400 }
+      if (
+        !(await categoryExists(auth.supabase, category))
+      ) {
+        return errorResponse(
+          "Create this category before assigning it."
+        );
+      }
+    } catch (error) {
+      return errorResponse(
+        error instanceof Error
+          ? error.message
+          : "Unable to check categories.",
+        500
       );
     }
 
-    const youtubeId =
-      typeof body.youtube_id === "string"
-        ? body.youtube_id.trim()
-        : "";
+    updates.category = category;
+  }
 
-    if (!/^[a-zA-Z0-9_-]{11}$/.test(youtubeId)) {
+  const videoBooleanFields = [
+    "featured",
+    "is_hidden",
+    "show_on_home",
+    "show_on_watch",
+  ] as const;
+
+  for (const field of videoBooleanFields) {
+    const value = getBoolean(body[field]);
+
+    if (value !== undefined) {
+      updates[field] = value;
+    }
+  }
+
+  const { data, error } = await auth.supabase
+    .from("admin_youtube_videos")
+    .update(updates)
+    .eq("youtube_id", youtubeId)
+    .select()
+    .maybeSingle();
+
+  if (error) {
+    return errorResponse(error.message, 400);
+  }
+
+  if (!data) {
+    return errorResponse("Video not found.", 404);
+  }
+
+  return NextResponse.json({ video: data });
+}
+
+// =====================================================
+// DELETE: DELETE CATEGORY OR YOUTUBE VIDEO
+// =====================================================
+
+export async function DELETE(request: NextRequest) {
+  const auth = await authorizeAdmin(request);
+
+  if ("error" in auth) return auth.error;
+
+  const body = await readBody(request);
+
+  if (!body) {
+    return errorResponse("Invalid request body.");
+  }
+
+  // DELETE CATEGORY
+  // Categories with assigned videos cannot be deleted.
+  if (body.resource === "category") {
+    const name = cleanText(
+      body.name,
+      MAX_CATEGORY_LENGTH
+    );
+
+    if (!name) {
+      return errorResponse("Category name is required.");
+    }
+
+    const { count, error: countError } =
+      await auth.supabase
+        .from("admin_youtube_videos")
+        .select("youtube_id", {
+          count: "exact",
+          head: true,
+        })
+        .eq("category", name);
+
+    if (countError) {
+      return errorResponse(countError.message, 500);
+    }
+
+    if ((count || 0) > 0) {
       return NextResponse.json(
-        { error: "Invalid YouTube video ID." },
-        { status: 400 }
+        {
+          error:
+            "This category still has videos. Reassign or delete those videos before deleting the category.",
+          videoCount: count,
+        },
+        { status: 409 }
       );
     }
 
-    const { data, error } = await auth.client!
-      .from("admin_youtube_videos")
+    const { data, error } = await auth.supabase
+      .from("admin_video_categories")
       .delete()
-      .eq("youtube_id", youtubeId)
-      .select("youtube_id")
+      .eq("name", name)
+      .select("name")
       .maybeSingle();
 
     if (error) {
-      console.error("Admin video delete failed:", error.message);
-
-      return NextResponse.json(
-        { error: "Unable to delete this video." },
-        { status: 500 }
-      );
+      return errorResponse(error.message, 400);
     }
 
     if (!data) {
-      return NextResponse.json(
-        { error: "Video not found." },
-        { status: 404 }
-      );
+      return errorResponse("Category not found.", 404);
     }
 
     return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Admin videos DELETE error:", error);
-
-    return NextResponse.json(
-      { error: "An unexpected error occurred." },
-      { status: 500 }
-    );
   }
+
+  // DELETE YOUTUBE VIDEO
+  const youtubeId = cleanText(
+    body.youtube_id,
+    11
+  );
+
+  if (!validYoutubeId(youtubeId)) {
+    return errorResponse("A valid video ID is required.");
+  }
+
+  const { data, error } = await auth.supabase
+    .from("admin_youtube_videos")
+    .delete()
+    .eq("youtube_id", youtubeId)
+    .select("youtube_id")
+    .maybeSingle();
+
+  if (error) {
+    return errorResponse(error.message, 400);
+  }
+
+  if (!data) {
+    return errorResponse("Video not found.", 404);
+  }
+
+  return NextResponse.json({ success: true });
 }
