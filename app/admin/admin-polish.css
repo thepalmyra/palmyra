@@ -23,7 +23,7 @@
   box-sizing: border-box;
 }
 
-/* Headings */
+/* ================= HEADINGS ================= */
 
 .admin-page h1 {
   margin: 0 0 8px;
@@ -46,13 +46,13 @@
   font-weight: 650;
 }
 
-/* Paragraphs */
+/* ================= PARAGRAPHS ================= */
 
 .admin-page p {
   line-height: 1.6;
 }
 
-/* Cards */
+/* ================= CARDS ================= */
 
 .admin-page .card,
 .admin-page .metric-card,
@@ -64,7 +64,9 @@
   border: 1px solid var(--border);
   border-radius: 16px;
   box-shadow: 0 8px 30px rgb(0 0 0 / 12%);
-  transition: border-color 180ms ease, transform 180ms ease;
+  transition:
+    border-color 180ms ease,
+    transform 180ms ease;
 }
 
 .admin-page .card:hover,
@@ -113,7 +115,7 @@
   font-size: 12px;
 }
 
-/* Form controls */
+/* ================= FORM CONTROLS ================= */
 
 .admin-page input,
 .admin-page select,
@@ -127,7 +129,9 @@
   border-radius: 10px;
   outline: none;
   font: inherit;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
 }
 
 .admin-page input::placeholder,
@@ -147,7 +151,7 @@
   background: #18181b;
 }
 
-/* Buttons */
+/* ================= BUTTONS ================= */
 
 .admin-page button {
   min-height: 39px;
@@ -193,7 +197,7 @@
   border-color: var(--accent-hover);
 }
 
-/* Tables */
+/* ================= TABLES ================= */
 
 .admin-page table {
   width: 100%;
@@ -236,7 +240,7 @@
   font-size: 12px;
 }
 
-/* Status badges */
+/* ================= STATUS BADGES ================= */
 
 .admin-page .status,
 .admin-page .badge,
@@ -253,7 +257,7 @@
   white-space: nowrap;
 }
 
-/* Links */
+/* ================= LINKS ================= */
 
 .admin-page a {
   color: #ff555d;
@@ -265,14 +269,14 @@
   color: #ff858a;
 }
 
-/* Dividers */
+/* ================= DIVIDERS ================= */
 
 .admin-page hr {
   border: 0;
   border-top: 1px solid var(--border);
 }
 
-/* Scrollbars */
+/* ================= SCROLLBARS ================= */
 
 .admin-page ::-webkit-scrollbar {
   width: 7px;
@@ -292,14 +296,14 @@
   background: #ef3038;
 }
 
-/* Selection */
+/* ================= TEXT SELECTION ================= */
 
 .admin-page ::selection {
   color: #fff;
   background: #b91c1c;
 }
 
-/* Mobile */
+/* ================= MOBILE RESPONSIVE ================= */
 
 @media (max-width: 700px) {
   .admin-page {
@@ -324,7 +328,7 @@
   }
 }
 
-/* Reduced motion */
+/* ================= REDUCED MOTION ================= */
 
 @media (prefers-reduced-motion: reduce) {
   .admin-page *,
