@@ -1,7 +1,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -165,16 +165,16 @@ function allowedImageType(type: string) {
   ].includes(type);
 }
 
-function extensionForType(type: string) {
-  const extensions: Record<string, string> = {
-    "image/jpeg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-    "image/gif": "gif",
-    "image/avif": "avif",
-  };
-
-  return extensions[type] ?? "jpg";
+// Keep the original filename, but reject unsafe paths and invalid names.
+function validOriginalFilename(name: string) {
+  return (
+    name.length > 0 &&
+    name.length <= 200 &&
+    name !== "." &&
+    name !== ".." &&
+    !/[\/\\\u0000-\u001F\u007F]/.test(name) &&
+    name.trim() === name
+  );
 }
 
 // GET: Retrieve all products.
@@ -238,11 +238,19 @@ export async function POST(request: NextRequest) {
         }
 
         if (!allowedImageType(entry.type)) {
-          return responseError("Only JPG, PNG, WebP, GIF and AVIF images are supported.");
+          return responseError(
+            "Only JPG, PNG, WebP, GIF and AVIF images are supported."
+          );
         }
 
         if (entry.size <= 0 || entry.size > MAX_IMAGE_SIZE) {
           return responseError("Each image must be no larger than 4 MB.");
+        }
+
+        if (!validOriginalFilename(entry.name)) {
+          return responseError(
+            "An image has an invalid filename. Use a filename without folders or special control characters."
+          );
         }
 
         validFiles.push(entry);
@@ -250,21 +258,32 @@ export async function POST(request: NextRequest) {
 
       const uploadedUrls: string[] = [];
 
-      // Hash file contents so identical images use the same Storage path.
       for (const file of validFiles) {
         const bytes = Buffer.from(await file.arrayBuffer());
-        const hash = createHash("sha256").update(bytes).digest("hex");
-        const extension = extensionForType(file.type);
-        const filePath = `library/${hash}.${extension}`;
+
+        // Original filename is preserved in Supabase Storage.
+        const filePath = `library/${file.name}`;
 
         const { error: uploadError } = await supabase.storage
           .from(STORAGE_BUCKET)
           .upload(filePath, bytes, {
             contentType: file.type,
-            upsert: true,
+            upsert: false,
           });
 
-        if (uploadError) throw uploadError;
+        if (uploadError) {
+          if (
+            uploadError.message.toLowerCase().includes("already exists") ||
+            uploadError.message.toLowerCase().includes("duplicate")
+          ) {
+            return responseError(
+              `The file "${file.name}" already exists in Storage. Rename the file before uploading it again.`,
+              409
+            );
+          }
+
+          throw uploadError;
+        }
 
         const { data: publicData } = supabase.storage
           .from(STORAGE_BUCKET)
@@ -274,7 +293,7 @@ export async function POST(request: NextRequest) {
       }
 
       return NextResponse.json({
-        message: "Images uploaded or reused successfully.",
+        message: "Images uploaded successfully with their original filenames.",
         images: uploadedUrls,
       });
     }
@@ -312,13 +331,33 @@ export async function POST(request: NextRequest) {
     const isOutOfStock = body.is_out_of_stock === undefined ? false : body.is_out_of_stock;
     const isActive = body.is_active === undefined ? true : body.is_active;
 
-    if (!validDescription(description)) return responseError("Invalid product description.");
-    if (!validImage(image)) return responseError("A valid main product image URL is required.");
-    if (!validStringArray(images)) return responseError("Invalid product gallery.");
-    if (!validStringArray(sizes)) return responseError("Invalid product sizes.");
-    if (!validStringArray(colors)) return responseError("Invalid product colours.");
-    if (!validColorImages(colorImages)) return responseError("Invalid colour-specific images.");
-    if (!validStock(stock)) return responseError("Stock must be a non-negative whole number.");
+    if (!validDescription(description)) {
+      return responseError("Invalid product description.");
+    }
+
+    if (!validImage(image)) {
+      return responseError("A valid main product image URL is required.");
+    }
+
+    if (!validStringArray(images)) {
+      return responseError("Invalid product gallery.");
+    }
+
+    if (!validStringArray(sizes)) {
+      return responseError("Invalid product sizes.");
+    }
+
+    if (!validStringArray(colors)) {
+      return responseError("Invalid product colours.");
+    }
+
+    if (!validColorImages(colorImages)) {
+      return responseError("Invalid colour-specific images.");
+    }
+
+    if (!validStock(stock)) {
+      return responseError("Stock must be a non-negative whole number.");
+    }
 
     if (
       !validBoolean(isOnSale) ||
@@ -409,6 +448,7 @@ export async function PATCH(request: NextRequest) {
       if (!validDescription(body.description)) {
         return responseError("Invalid product description.");
       }
+
       updates.description = body.description;
     }
 
@@ -416,6 +456,7 @@ export async function PATCH(request: NextRequest) {
       if (!validImage(body.image)) {
         return responseError("Invalid main product image URL.");
       }
+
       updates.image = body.image;
     }
 
@@ -429,6 +470,7 @@ export async function PATCH(request: NextRequest) {
         if (!validator(body[field])) {
           return responseError(`Invalid ${label.toLowerCase()}.`);
         }
+
         updates[field] = body[field];
       }
     }
@@ -451,6 +493,7 @@ export async function PATCH(request: NextRequest) {
       if (!validStock(body.stock)) {
         return responseError("Stock must be a non-negative whole number.");
       }
+
       updates.stock = body.stock;
     }
 
@@ -459,6 +502,7 @@ export async function PATCH(request: NextRequest) {
         if (!validBoolean(body[field])) {
           return responseError(`Invalid ${field} value.`);
         }
+
         updates[field] = body[field];
       }
     }
