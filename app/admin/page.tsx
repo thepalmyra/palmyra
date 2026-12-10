@@ -72,7 +72,9 @@ const getTotal = (order: Order) =>
   numeric(order.total_amount ?? order.total ?? order.subtotal);
 
 const getOrderNumber = (order: Order) =>
-  order.order_number ? `#${order.order_number}` : `#${order.id.slice(0, 8)}`;
+  order.order_number
+    ? `#${order.order_number}`
+    : `#${String(order.id || "").slice(0, 8)}`;
 
 const getCustomerName = (order: Order) =>
   order.customer_name || order.name || order.email || "Customer";
@@ -86,6 +88,7 @@ const formatDate = (value?: string | null) => {
   if (!value) return "—";
 
   const date = new Date(value);
+
   if (Number.isNaN(date.getTime())) return "—";
 
   return new Intl.DateTimeFormat("en-IN", {
@@ -103,8 +106,15 @@ const getStatusClass = (value?: string | null) => {
   if (["paid", "captured", "success", "delivered"].includes(status)) {
     return "green";
   }
-  if (["processing", "shipped"].includes(status)) return "blue";
-  if (["cancelled", "failed", "refunded"].includes(status)) return "red";
+
+  if (["processing", "shipped"].includes(status)) {
+    return "blue";
+  }
+
+  if (["cancelled", "failed", "refunded"].includes(status)) {
+    return "red";
+  }
+
   return "neutral";
 };
 
@@ -143,6 +153,7 @@ function MetricCard({
         <span className="metric-label">{label}</span>
         <span className="metric-icon">{icon}</span>
       </div>
+
       <div className="metric-value">{value}</div>
       <div className="metric-detail">{detail}</div>
       <div className="metric-line" />
@@ -170,6 +181,7 @@ function SectionTitle({
         <h2>{title}</h2>
         <p>{description}</p>
       </div>
+
       {href && (
         <Link className="text-link" href={href}>
           {action} <span>↗</span>
@@ -200,16 +212,19 @@ function SectionCard({
         <span className="section-icon">{icon}</span>
         {status && <span className="mini-status">{status}</span>}
       </div>
+
       <h3>{title}</h3>
       <p>{description}</p>
+
       <div className="section-stats">
         {stats.map((item) => (
           <span key={item}>{item}</span>
         ))}
       </div>
+
       <div className="section-card-bottom">
         <span>Manage {title}</span>
-        <span>→</span>
+        <span className="section-arrow">↗</span>
       </div>
     </Link>
   );
@@ -223,7 +238,12 @@ function ResourceMessage({
   error: string;
 }) {
   if (state === "loading") {
-    return <div className="resource-message">Loading live data...</div>;
+    return (
+      <div className="resource-message">
+        <span className="small-loader" />
+        Loading live data...
+      </div>
+    );
   }
 
   if (state === "error") {
@@ -257,11 +277,15 @@ export default function AdminDashboardPage() {
 
   const [totalOrderCount, setTotalOrderCount] = useState<number | null>(null);
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
+  const [todayDate, setTodayDate] = useState<Date | null>(null);
+
   const [refreshing, setRefreshing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   const loadOverview = useCallback(async (showRefresh = false) => {
-    if (showRefresh) setRefreshing(true);
+    if (showRefresh) {
+      setRefreshing(true);
+    }
 
     setOrderState("loading");
     setProductState("loading");
@@ -294,8 +318,6 @@ export default function AdminDashboardPage() {
         Authorization: `Bearer ${session.access_token}`,
       };
 
-      // Each request is handled independently so one failed endpoint
-      // does not prevent the other dashboard sections from loading.
       const requests = await Promise.allSettled([
         fetch("/api/admin/orders?page=1&limit=500", {
           headers,
@@ -313,22 +335,35 @@ export default function AdminDashboardPage() {
 
       const [ordersRequest, productsRequest, videosRequest] = requests;
 
-      // A 401/403 from the primary Orders endpoint means the
-      // administrator session is not accepted by the main admin API.
-      if (ordersRequest.status === "fulfilled") {
-        if (
-          ordersRequest.value.status === 401 ||
-          ordersRequest.value.status === 403
-        ) {
-          setOrders([]);
-          setProducts([]);
-          setVideos([]);
-          setTotalOrderCount(null);
-          setAccess(
-            ordersRequest.value.status === 401 ? "signed-out" : "forbidden",
-          );
-          return;
-        }
+      const allRequests = [
+        ordersRequest,
+        productsRequest,
+        videosRequest,
+      ];
+
+      const authFailures = allRequests
+        .filter(
+          (request): request is PromiseFulfilledResult<Response> =>
+            request.status === "fulfilled",
+        )
+        .map((request) => request.value.status);
+
+      if (authFailures.includes(401)) {
+        setOrders([]);
+        setProducts([]);
+        setVideos([]);
+        setTotalOrderCount(null);
+        setAccess("signed-out");
+        return;
+      }
+
+      if (authFailures.includes(403)) {
+        setOrders([]);
+        setProducts([]);
+        setVideos([]);
+        setTotalOrderCount(null);
+        setAccess("forbidden");
+        return;
       }
 
       const parseRequest = async (
@@ -347,15 +382,17 @@ export default function AdminDashboardPage() {
         return readApiResponse(request.value);
       };
 
-      const [ordersResult, productsResult, videosResult] = await Promise.all([
-        parseRequest(ordersRequest),
-        parseRequest(productsRequest),
-        parseRequest(videosRequest),
-      ]);
+      const [ordersResult, productsResult, videosResult] =
+        await Promise.all([
+          parseRequest(ordersRequest),
+          parseRequest(productsRequest),
+          parseRequest(videosRequest),
+        ]);
 
       // Orders
       if (ordersResult.ok) {
         const orderData = ordersResult.data;
+
         const orderList = Array.isArray(orderData)
           ? orderData
           : Array.isArray(orderData?.orders)
@@ -365,6 +402,7 @@ export default function AdminDashboardPage() {
         setOrders(orderList);
 
         const rawTotal = orderData?.pagination?.total;
+
         const parsedTotal =
           rawTotal === null || rawTotal === undefined || rawTotal === ""
             ? Number.NaN
@@ -383,40 +421,52 @@ export default function AdminDashboardPage() {
       }
 
       // Products
-      if (
-        productsResult.ok &&
-        Array.isArray(productsResult.data?.products)
-      ) {
-        setProducts(productsResult.data.products);
+      const productList = Array.isArray(productsResult.data)
+        ? productsResult.data
+        : productsResult.data?.products;
+
+      if (productsResult.ok && Array.isArray(productList)) {
+        setProducts(productList);
         setProductState("ready");
       } else {
         setProducts([]);
         setProductState("error");
         setProductError(
           productsResult.error ||
-            getErrorMessage(productsResult.data, "Unable to load products."),
+            getErrorMessage(
+              productsResult.data,
+              "Unable to load products.",
+            ),
         );
       }
 
       // Videos
-      if (videosResult.ok && Array.isArray(videosResult.data?.videos)) {
-        setVideos(videosResult.data.videos);
+      const videoList = Array.isArray(videosResult.data)
+        ? videosResult.data
+        : videosResult.data?.videos;
+
+      if (videosResult.ok && Array.isArray(videoList)) {
+        setVideos(videoList);
         setVideoState("ready");
       } else {
         setVideos([]);
         setVideoState("error");
         setVideoError(
           videosResult.error ||
-            getErrorMessage(videosResult.data, "Unable to load videos."),
+            getErrorMessage(
+              videosResult.data,
+              "Unable to load videos.",
+            ),
         );
       }
 
-      // The dashboard can still open when one secondary section fails.
       setAccess("ready");
       setLoadedAt(new Date());
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : "Unable to load dashboard.";
+        error instanceof Error
+          ? error.message
+          : "Unable to load dashboard.";
 
       setOrders([]);
       setProducts([]);
@@ -438,6 +488,8 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
+    setTodayDate(new Date());
+
     void loadOverview();
 
     const {
@@ -449,7 +501,10 @@ export default function AdminDashboardPage() {
         setVideos([]);
         setTotalOrderCount(null);
         setAccess("signed-out");
-      } else if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+      } else if (
+        event === "SIGNED_IN" ||
+        event === "TOKEN_REFRESHED"
+      ) {
         void loadOverview();
       }
     });
@@ -472,19 +527,25 @@ export default function AdminDashboardPage() {
       router.refresh();
     } catch (error) {
       setSignOutError(
-        error instanceof Error ? error.message : "Unable to sign out.",
+        error instanceof Error
+          ? error.message
+          : "Unable to sign out.",
       );
     } finally {
       setSigningOut(false);
     }
   };
 
-  const todayKey = new Date().toLocaleDateString("en-CA");
+  const todayKey = todayDate
+    ? todayDate.toLocaleDateString("en-CA")
+    : "";
 
   const metrics = useMemo(() => {
     const todayOrders = orders.filter((order) => {
-      if (!order.created_at) return false;
+      if (!order.created_at || !todayKey) return false;
+
       const date = new Date(order.created_at);
+
       return (
         !Number.isNaN(date.getTime()) &&
         date.toLocaleDateString("en-CA") === todayKey
@@ -501,7 +562,13 @@ export default function AdminDashboardPage() {
       ),
     );
 
-    const unpaid = orders.filter((order) => !isPaid(order));
+    const unpaid = orders.filter(
+      (order) =>
+        !isPaid(order) &&
+        !["cancelled", "refunded"].includes(
+          String(order.status || "").toLowerCase(),
+        ),
+    );
 
     return {
       todayOrders: todayOrders.length,
@@ -514,7 +581,16 @@ export default function AdminDashboardPage() {
   const productMetrics = useMemo(
     () => ({
       total: products.length,
-      sale: products.filter((product) => product.is_on_sale === true).length,
+
+      sale: products.filter((product) => {
+        if (product.is_on_sale === true) return true;
+
+        const mrp = numeric(product.original_price);
+        const sellingPrice = numeric(product.price);
+
+        return mrp > 0 && sellingPrice > 0 && sellingPrice < mrp;
+      }).length,
+
       outOfStock: products.filter(
         (product) =>
           product.is_out_of_stock === true ||
@@ -541,9 +617,9 @@ export default function AdminDashboardPage() {
       .filter((order) => {
         const status = String(order.status || "").toLowerCase();
 
-        // Cancelled and refunded orders should not appear as orders
-        // requiring fulfilment or payment follow-up.
-        if (["cancelled", "refunded"].includes(status)) return false;
+        if (["cancelled", "refunded"].includes(status)) {
+          return false;
+        }
 
         return (
           !isPaid(order) ||
@@ -569,8 +645,11 @@ export default function AdminDashboardPage() {
   }, [orders]);
 
   const weeklyActivity = useMemo(() => {
+    if (!todayDate) return [];
+
     return Array.from({ length: 7 }, (_, index) => {
-      const date = new Date();
+      const date = new Date(todayDate);
+
       date.setDate(date.getDate() - (6 - index));
 
       const key = date.toLocaleDateString("en-CA");
@@ -579,6 +658,7 @@ export default function AdminDashboardPage() {
         if (!order.created_at) return false;
 
         const orderDate = new Date(order.created_at);
+
         return (
           !Number.isNaN(orderDate.getTime()) &&
           orderDate.toLocaleDateString("en-CA") === key
@@ -586,13 +666,18 @@ export default function AdminDashboardPage() {
       }).length;
 
       return {
-        label: date.toLocaleDateString("en-IN", { weekday: "short" }),
+        label: date.toLocaleDateString("en-IN", {
+          weekday: "short",
+        }),
         count,
       };
     });
-  }, [orders]);
+  }, [orders, todayDate]);
 
-  const maxActivity = Math.max(1, ...weeklyActivity.map((day) => day.count));
+  const maxActivity = Math.max(
+    1,
+    ...weeklyActivity.map((day) => day.count),
+  );
 
   if (access !== "ready") {
     const signedOut = access === "signed-out";
@@ -602,10 +687,13 @@ export default function AdminDashboardPage() {
     return (
       <main className="auth-screen">
         <div className="auth-card">
-          <div className="brand">
+          <div className="auth-brand">
             PALMYRA<span>.</span>
           </div>
-          <div className="auth-eyebrow">ADMIN CONTROL CENTER</div>
+
+          <div className="auth-eyebrow">
+            ADMIN CONTROL CENTER
+          </div>
 
           {checking ? (
             <>
@@ -623,7 +711,11 @@ export default function AdminDashboardPage() {
                 Your administrator session is required to access this
                 dashboard.
               </p>
-              <Link className="primary-button" href="/login?next=/admin">
+
+              <Link
+                className="primary-button"
+                href="/login?next=/admin"
+              >
                 Sign in to Admin →
               </Link>
             </>
@@ -632,10 +724,14 @@ export default function AdminDashboardPage() {
               <div className="auth-symbol">!</div>
               <h1>Administrator access only</h1>
               <p>
-                This account is not authorized to access the Palmyra Admin
-                Center.
+                This account is not authorized to access the Palmyra
+                Admin Center.
               </p>
-              <Link className="primary-button" href="/login?next=/admin">
+
+              <Link
+                className="primary-button"
+                href="/login?next=/admin"
+              >
                 Return to sign in →
               </Link>
             </>
@@ -647,6 +743,7 @@ export default function AdminDashboardPage() {
                 {orderError ||
                   "Something went wrong while loading the dashboard."}
               </p>
+
               <button
                 className="primary-button"
                 onClick={() => void loadOverview()}
@@ -668,43 +765,57 @@ export default function AdminDashboardPage() {
             place-items: center;
             padding: 24px;
             box-sizing: border-box;
-            background: #08090b;
+            background:
+              radial-gradient(
+                ellipse at 50% 0%,
+                rgba(239, 48, 56, 0.12),
+                transparent 55%
+              ),
+              #08090b;
             color: #fff;
             font-family: Arial, sans-serif;
           }
+
           .auth-card {
             width: 100%;
             max-width: 440px;
-            padding: 42px;
-            border: 1px solid #292b30;
+            padding: 44px;
+            border: 1px solid #303139;
             border-radius: 22px;
             background: #111216;
             text-align: center;
             box-sizing: border-box;
+            box-shadow: 0 25px 90px rgba(0, 0, 0, 0.4);
           }
-          .brand {
+
+          .auth-brand {
             font-size: 32px;
             font-weight: 950;
             letter-spacing: 3px;
           }
-          .brand span {
-            color: #ed2638;
+
+          .auth-brand span {
+            color: #ef3038;
           }
+
           .auth-eyebrow {
             margin: 11px 0 35px;
             color: #85868d;
             font-size: 10px;
             letter-spacing: 2.5px;
           }
-          h1 {
+
+          .auth-card h1 {
             margin: 15px 0 10px;
             font-size: 25px;
           }
-          p {
+
+          .auth-card p {
             color: #a0a1a8;
             font-size: 14px;
             line-height: 1.8;
           }
+
           .auth-symbol {
             width: 48px;
             height: 48px;
@@ -718,20 +829,22 @@ export default function AdminDashboardPage() {
             font-size: 23px;
             font-weight: 900;
           }
+
           .primary-button {
             display: inline-flex;
             justify-content: center;
             margin-top: 18px;
             padding: 14px 21px;
-            border: 1px solid #ed2638;
+            border: 1px solid #ef3038;
             border-radius: 10px;
-            background: #ed2638;
+            background: #ef3038;
             color: #fff;
             font-size: 13px;
             font-weight: 800;
             text-decoration: none;
             cursor: pointer;
           }
+
           .back-link {
             display: block;
             margin-top: 30px;
@@ -739,20 +852,23 @@ export default function AdminDashboardPage() {
             font-size: 12px;
             text-decoration: none;
           }
+
           .loader {
             width: 32px;
             height: 32px;
             margin: 0 auto 20px;
             border: 3px solid #303138;
-            border-top-color: #ed2638;
+            border-top-color: #ef3038;
             border-radius: 50%;
-            animation: spin 0.8s linear infinite;
+            animation: auth-spin 0.8s linear infinite;
           }
-          @keyframes spin {
+
+          @keyframes auth-spin {
             to {
               transform: rotate(360deg);
             }
           }
+
           @media (max-width: 480px) {
             .auth-card {
               padding: 30px 21px;
@@ -764,54 +880,77 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <main className="dashboard">
-      <style jsx>{`
+    <main className="dashboard admin-page">
+      <style jsx global>{`
         .dashboard {
+          --admin-red: #ef3038;
+          --admin-red-light: #ff6872;
+          --admin-bg: #08090b;
+          --admin-panel: #111216;
+          --admin-panel-light: #17181d;
+          --admin-border: #2c2e35;
+          --admin-text: #f5f5f6;
+          --admin-muted: #92939b;
+
           min-height: 100vh;
           padding: 30px;
           box-sizing: border-box;
-          background: #08090b;
-          color: #f5f5f6;
+          background: var(--admin-bg);
+          color: var(--admin-text);
           font-family: Arial, Helvetica, sans-serif;
         }
-        .container {
+
+        .dashboard *,
+        .dashboard *::before,
+        .dashboard *::after {
+          box-sizing: border-box;
+        }
+
+        .dashboard .container {
+          width: 100%;
           max-width: 1500px;
           margin: 0 auto;
         }
-        .topbar {
+
+        .dashboard .topbar {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 20px;
           margin-bottom: 27px;
         }
-        .brand {
-          font-size: 27px;
+
+        .dashboard .brand {
+          font-size: 28px;
           font-weight: 950;
-          letter-spacing: 2px;
+          letter-spacing: 2.5px;
         }
-        .brand span {
-          color: #ed2638;
+
+        .dashboard .brand span {
+          color: var(--admin-red);
         }
-        .brand-caption {
+
+        .dashboard .brand-caption {
           margin-top: 6px;
           color: #777982;
           font-size: 10px;
           letter-spacing: 2px;
           text-transform: uppercase;
         }
-        .top-actions {
+
+        .dashboard .top-actions {
           display: flex;
           flex-wrap: wrap;
           gap: 9px;
         }
-        .button {
+
+        .dashboard .button {
           display: inline-flex;
           min-height: 42px;
           align-items: center;
           justify-content: center;
-          padding: 10px 15px;
-          border: 1px solid #34363d;
+          padding: 10px 16px;
+          border: 1px solid #383a42;
           border-radius: 9px;
           background: #15161a;
           color: #eee;
@@ -819,69 +958,106 @@ export default function AdminDashboardPage() {
           font-weight: 750;
           text-decoration: none;
           cursor: pointer;
-          box-sizing: border-box;
+          transition:
+            background 0.2s,
+            border-color 0.2s,
+            transform 0.2s;
         }
-        .button:hover {
-          border-color: #ed2638;
+
+        .dashboard .button:hover {
+          border-color: var(--admin-red);
+          background: #1c1d22;
+          transform: translateY(-1px);
         }
-        .button-primary {
-          border-color: #ed2638;
-          background: #ed2638;
+
+        .dashboard .button-primary {
+          border-color: var(--admin-red);
+          background: var(--admin-red);
           color: #fff;
         }
-        .button:disabled {
+
+        .dashboard .button-primary:hover {
+          border-color: #ff5059;
+          background: #d9232c;
+        }
+
+        .dashboard .button:disabled {
           opacity: 0.5;
           cursor: not-allowed;
+          transform: none;
         }
-        .welcome {
+
+        .dashboard .welcome {
           position: relative;
           overflow: hidden;
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 25px;
-          padding: 30px;
-          border: 1px solid #303139;
+          padding: 34px;
+          border: 1px solid #383039;
           border-radius: 19px;
           background:
             radial-gradient(
               ellipse at 90% 0%,
-              rgba(237, 38, 56, 0.16),
-              transparent 40%
+              rgba(239, 48, 56, 0.19),
+              transparent 42%
             ),
-            linear-gradient(120deg, #17181d, #101115);
+            linear-gradient(120deg, #19191f, #101115);
+          box-shadow: 0 15px 45px rgba(0, 0, 0, 0.16);
         }
-        .welcome-copy {
+
+        .dashboard .welcome::after {
+          position: absolute;
+          right: -55px;
+          bottom: -110px;
+          width: 280px;
+          height: 280px;
+          border: 1px solid rgba(239, 48, 56, 0.12);
+          border-radius: 50%;
+          content: "";
+          pointer-events: none;
+        }
+
+        .dashboard .welcome-copy {
           position: relative;
           z-index: 1;
         }
-        .eyebrow {
-          color: #ed5361;
+
+        .dashboard .eyebrow {
+          color: var(--admin-red-light);
           font-size: 10px;
           font-weight: 850;
           letter-spacing: 2.2px;
           text-transform: uppercase;
         }
-        .welcome h1 {
-          margin: 11px 0 8px;
-          font-size: clamp(28px, 4vw, 40px);
-          letter-spacing: -1.5px;
+
+        .dashboard .welcome h1 {
+          margin: 12px 0 9px;
+          font-size: clamp(28px, 4vw, 42px);
+          letter-spacing: -1.6px;
+          line-height: 1.15;
         }
-        .welcome p {
+
+        .dashboard .welcome p {
           max-width: 650px;
           margin: 0;
           color: #a2a3aa;
           font-size: 13px;
           line-height: 1.8;
         }
-        .welcome-meta {
+
+        .dashboard .welcome-meta {
+          position: relative;
+          z-index: 1;
           flex-shrink: 0;
           color: #92939b;
           font-size: 11px;
-          line-height: 1.9;
+          line-height: 2;
           text-align: right;
         }
-        .live-dot {
+
+        .dashboard .live-dot {
           display: inline-block;
           width: 7px;
           height: 7px;
@@ -890,168 +1066,212 @@ export default function AdminDashboardPage() {
           background: #45c987;
           box-shadow: 0 0 12px rgba(69, 201, 135, 0.5);
         }
-        .metrics {
+
+        .dashboard .metrics {
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 13px;
-          margin: 18px 0;
+          gap: 14px;
+          margin: 19px 0;
         }
-        .metric-card {
+
+        .dashboard .metric-card {
           position: relative;
           overflow: hidden;
           min-width: 0;
-          padding: 19px;
-          border: 1px solid #2b2d33;
+          padding: 21px;
+          border: 1px solid var(--admin-border);
           border-radius: 14px;
-          background: linear-gradient(145deg, #17181d, #101115);
+          background: linear-gradient(145deg, #18191e, #101115);
+          transition:
+            transform 0.2s,
+            border-color 0.2s;
         }
-        .metric-top {
+
+        .dashboard .metric-card:hover {
+          transform: translateY(-2px);
+          border-color: #49404a;
+        }
+
+        .dashboard .metric-top {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 10px;
         }
-        .metric-label {
+
+        .dashboard .metric-label {
           color: #a0a1a8;
           font-size: 10px;
           font-weight: 800;
           letter-spacing: 1px;
         }
-        .metric-icon {
+
+        .dashboard .metric-icon {
           display: grid;
-          width: 32px;
-          height: 32px;
+          width: 34px;
+          height: 34px;
           place-items: center;
           border: 1px solid #383941;
-          border-radius: 9px;
+          border-radius: 10px;
           background: #202127;
+          color: #f3f3f4;
           font-size: 15px;
         }
-        .metric-value {
-          margin-top: 17px;
+
+        .dashboard .metric-value {
+          margin-top: 18px;
           font-size: clamp(23px, 3vw, 31px);
           font-weight: 850;
           letter-spacing: -1px;
           overflow-wrap: anywhere;
         }
-        .metric-detail {
+
+        .dashboard .metric-detail {
           margin-top: 7px;
           color: #85868e;
           font-size: 11px;
-          line-height: 1.5;
+          line-height: 1.6;
         }
-        .metric-line {
+
+        .dashboard .metric-line {
           position: absolute;
           right: 0;
           bottom: 0;
           left: 0;
           height: 2px;
-          background: #ed2638;
-          opacity: 0.85;
+          background: var(--admin-red);
+          opacity: 0.9;
         }
-        .accent-green .metric-line {
+
+        .dashboard .accent-green .metric-line {
           background: #36bd80;
         }
-        .accent-blue .metric-line {
+
+        .dashboard .accent-blue .metric-line {
           background: #478ce8;
         }
-        .accent-white .metric-line {
+
+        .dashboard .accent-white .metric-line {
           background: #b9bbc4;
         }
-        .section {
-          margin-top: 27px;
+
+        .dashboard .section {
+          margin-top: 29px;
         }
-        .section-title {
+
+        .dashboard .section-title {
           display: flex;
           align-items: flex-end;
           justify-content: space-between;
           gap: 18px;
-          margin-bottom: 15px;
+          margin-bottom: 16px;
         }
-        .section-title h2 {
-          margin: 6px 0 5px;
-          font-size: 21px;
+
+        .dashboard .section-title h2 {
+          margin: 7px 0 5px;
+          font-size: 22px;
           letter-spacing: -0.5px;
         }
-        .section-title p {
+
+        .dashboard .section-title p {
           margin: 0;
           color: #8f9098;
           font-size: 12px;
           line-height: 1.7;
         }
-        .text-link {
+
+        .dashboard .text-link {
           flex-shrink: 0;
           color: #ff7b86;
           font-size: 12px;
           font-weight: 750;
           text-decoration: none;
         }
-        .text-link span {
+
+        .dashboard .text-link:hover {
+          color: #fff;
+        }
+
+        .dashboard .text-link span {
           margin-left: 4px;
         }
-        .section-grid {
+
+        .dashboard .section-grid {
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 13px;
+          gap: 14px;
         }
-        .section-card {
+
+        .dashboard .section-card {
           display: flex;
           min-width: 0;
           flex-direction: column;
-          padding: 18px;
-          border: 1px solid #2b2d33;
+          padding: 19px;
+          border: 1px solid var(--admin-border);
           border-radius: 14px;
           background: #121318;
           color: inherit;
           text-decoration: none;
           transition:
             border-color 0.2s,
-            transform 0.2s;
+            transform 0.2s,
+            background 0.2s;
         }
-        .section-card:hover {
-          border-color: #8d303a;
-          transform: translateY(-2px);
+
+        .dashboard .section-card:hover {
+          border-color: #94313d;
+          background: #17171d;
+          transform: translateY(-3px);
         }
-        .section-card-top {
+
+        .dashboard .section-card-top {
           display: flex;
           align-items: center;
           justify-content: space-between;
+          gap: 8px;
         }
-        .section-icon {
+
+        .dashboard .section-icon {
           display: grid;
-          width: 39px;
-          height: 39px;
+          width: 41px;
+          height: 41px;
           place-items: center;
-          border: 1px solid #383941;
+          border: 1px solid #3c343b;
           border-radius: 11px;
-          background: #202127;
+          background: #21191e;
+          color: #ff7882;
           font-size: 18px;
         }
-        .mini-status {
+
+        .dashboard .mini-status {
           color: #8e9098;
           font-size: 9px;
           font-weight: 800;
           letter-spacing: 1px;
           text-transform: uppercase;
         }
-        .section-card h3 {
-          margin: 17px 0 7px;
-          font-size: 16px;
+
+        .dashboard .section-card h3 {
+          margin: 18px 0 7px;
+          font-size: 17px;
         }
-        .section-card p {
-          min-height: 38px;
+
+        .dashboard .section-card p {
+          min-height: 55px;
           margin: 0;
           color: #92939a;
           font-size: 11px;
-          line-height: 1.7;
+          line-height: 1.75;
         }
-        .section-stats {
+
+        .dashboard .section-stats {
           display: flex;
           flex-wrap: wrap;
           gap: 6px;
           margin-top: 15px;
         }
-        .section-stats span {
+
+        .dashboard .section-stats span {
           padding: 6px 8px;
           border: 1px solid #34363c;
           border-radius: 6px;
@@ -1059,56 +1279,77 @@ export default function AdminDashboardPage() {
           color: #c5c6cc;
           font-size: 10px;
         }
-        .section-card-bottom {
+
+        .dashboard .section-card-bottom {
           display: flex;
           align-items: center;
           justify-content: space-between;
           margin-top: 18px;
-          padding-top: 12px;
+          padding-top: 13px;
           border-top: 1px solid #2c2e34;
           color: #ff7b86;
           font-size: 11px;
           font-weight: 750;
         }
-        .two-column {
+
+        .dashboard .section-arrow {
+          font-size: 15px;
+          transition: transform 0.2s;
+        }
+
+        .dashboard .section-card:hover .section-arrow {
+          transform: translate(2px, -2px);
+        }
+
+        .dashboard .two-column {
           display: grid;
           grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.85fr);
           gap: 15px;
         }
-        .panel {
+
+        .dashboard .panel {
           min-width: 0;
-          padding: 21px;
-          border: 1px solid #2b2d33;
+          padding: 22px;
+          border: 1px solid var(--admin-border);
           border-radius: 15px;
-          background: #111216;
+          background: var(--admin-panel);
         }
-        .panel-head {
+
+        .dashboard .panel-head {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          margin-bottom: 18px;
+          margin-bottom: 19px;
         }
-        .panel-head h3 {
+
+        .dashboard .panel-head h3 {
           margin: 0;
           font-size: 16px;
         }
-        .panel-head a {
+
+        .dashboard .panel-head a {
           color: #ff7b86;
           font-size: 11px;
           font-weight: 750;
           text-decoration: none;
         }
-        .activity-chart {
+
+        .dashboard .panel-head a:hover {
+          color: #fff;
+        }
+
+        .dashboard .activity-chart {
           display: flex;
-          height: 170px;
+          height: 175px;
           align-items: flex-end;
           justify-content: space-around;
           gap: 12px;
           padding: 10px 5px 0;
           border-bottom: 1px solid #34363c;
         }
-        .activity-day {
+
+        .dashboard .activity-day {
           display: flex;
           height: 100%;
           flex: 1;
@@ -1117,53 +1358,68 @@ export default function AdminDashboardPage() {
           justify-content: flex-end;
           gap: 8px;
         }
-        .activity-count {
+
+        .dashboard .activity-count {
           color: #bcbec5;
           font-size: 10px;
         }
-        .activity-bar {
+
+        .dashboard .activity-bar {
           width: min(34px, 70%);
           min-height: 4px;
           border-radius: 6px 6px 0 0;
           background: linear-gradient(180deg, #fa5262, #a91c2b);
+          transition: height 0.3s ease;
         }
-        .activity-label {
+
+        .dashboard .activity-label {
           color: #85868e;
           font-size: 10px;
         }
-        .attention-list {
+
+        .dashboard .attention-list {
           display: flex;
           flex-direction: column;
           gap: 9px;
         }
-        .attention-item {
+
+        .dashboard .attention-item {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          padding: 11px;
+          padding: 12px;
           border: 1px solid #2e3036;
           border-radius: 9px;
           background: #17181d;
-          text-decoration: none;
           color: inherit;
+          text-decoration: none;
+          transition: border-color 0.2s;
         }
-        .attention-main {
+
+        .dashboard .attention-item:hover {
+          border-color: #8e343e;
+        }
+
+        .dashboard .attention-main {
           min-width: 0;
         }
-        .attention-number {
+
+        .dashboard .attention-number {
           font-size: 12px;
           font-weight: 800;
         }
-        .attention-customer {
+
+        .dashboard .attention-customer {
           margin-top: 5px;
+          overflow: hidden;
           color: #92939a;
           font-size: 10px;
-          overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
         }
-        .status {
+
+        .dashboard .status {
           flex-shrink: 0;
           padding: 5px 8px;
           border: 1px solid #3c3e45;
@@ -1173,172 +1429,264 @@ export default function AdminDashboardPage() {
           font-weight: 800;
           text-transform: uppercase;
         }
-        .status.green {
+
+        .dashboard .status.green {
           border-color: #245c42;
           background: #10251b;
           color: #8ce0b2;
         }
-        .status.blue {
+
+        .dashboard .status.blue {
           border-color: #284d78;
           background: #111d2c;
           color: #8bbcff;
         }
-        .status.red {
+
+        .dashboard .status.red {
           border-color: #71313a;
           background: #291317;
           color: #ff9ca6;
         }
-        .status.neutral {
+
+        .dashboard .status.neutral {
           background: #1c1d22;
         }
-        .table-wrap {
+
+        .dashboard .table-wrap {
           overflow-x: auto;
+          border: 1px solid #292b31;
+          border-radius: 9px;
         }
-        table {
+
+        .dashboard table {
           width: 100%;
           border-collapse: collapse;
           text-align: left;
           white-space: nowrap;
         }
-        th {
-          padding: 11px 10px;
+
+        .dashboard th {
+          padding: 13px 12px;
           border-bottom: 1px solid #34363c;
+          background: #17181d;
           color: #85868e;
           font-size: 9px;
           letter-spacing: 1px;
           text-transform: uppercase;
         }
-        td {
-          padding: 14px 10px;
+
+        .dashboard td {
+          padding: 14px 12px;
           border-bottom: 1px solid #27292f;
           color: #d5d6dc;
           font-size: 11px;
         }
-        tbody tr:last-child td {
+
+        .dashboard tbody tr {
+          transition: background 0.15s;
+        }
+
+        .dashboard tbody tr:hover {
+          background: #191a20;
+        }
+
+        .dashboard tbody tr:last-child td {
           border-bottom: 0;
         }
-        .order-id {
+
+        .dashboard .order-id {
           color: #fff;
           font-weight: 800;
         }
-        .customer {
+
+        .dashboard .customer {
           color: #aaaab2;
         }
-        .amount {
+
+        .dashboard .amount {
           font-weight: 800;
         }
-        .empty {
+
+        .dashboard .empty {
           padding: 27px 12px;
           color: #8f9098;
           font-size: 12px;
           line-height: 1.7;
           text-align: center;
         }
-        .resource-message {
+
+        .dashboard .resource-message {
+          display: flex;
+          align-items: center;
+          gap: 9px;
           margin-top: 12px;
           color: #92939a;
           font-size: 11px;
           line-height: 1.6;
         }
-        .resource-error {
+
+        .dashboard .resource-error {
           color: #ff9ca6;
         }
-        .signout-error {
+
+        .dashboard .small-loader {
+          display: inline-block;
+          width: 12px;
+          height: 12px;
+          flex-shrink: 0;
+          border: 2px solid #41434b;
+          border-top-color: var(--admin-red);
+          border-radius: 50%;
+          animation: dashboard-spin 0.7s linear infinite;
+        }
+
+        .dashboard .signout-error {
           margin: -12px 0 18px;
           color: #ff9ca6;
           font-size: 12px;
           line-height: 1.6;
         }
-        .footnote {
-          margin-top: 12px;
+
+        .dashboard .footnote {
+          margin-top: 13px;
           color: #777982;
           font-size: 10px;
           line-height: 1.7;
         }
-        .footer {
+
+        .dashboard .footer {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 15px;
-          margin-top: 30px;
-          padding-top: 18px;
+          margin-top: 31px;
+          padding-top: 19px;
           border-top: 1px solid #27292f;
           color: #777982;
           font-size: 10px;
         }
-        .footer a {
+
+        .dashboard .footer a {
           color: #c4c5cb;
           text-decoration: none;
         }
+
+        .dashboard .footer a:hover {
+          color: #ff7b86;
+        }
+
+        @keyframes dashboard-spin {
+          to {
+            transform: rotate(360deg);
+          }
+        }
+
         @media (max-width: 1100px) {
-          .metrics,
-          .section-grid {
+          .dashboard .metrics,
+          .dashboard .section-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
           }
         }
+
         @media (max-width: 800px) {
-          .two-column {
+          .dashboard .two-column {
             grid-template-columns: 1fr;
           }
         }
+
         @media (max-width: 600px) {
           .dashboard {
             padding: 17px 12px;
           }
-          .topbar,
-          .welcome,
-          .section-title,
-          .footer {
+
+          .dashboard .topbar,
+          .dashboard .welcome,
+          .dashboard .section-title,
+          .dashboard .footer {
             align-items: flex-start;
             flex-direction: column;
           }
-          .top-actions {
+
+          .dashboard .top-actions {
             width: 100%;
           }
-          .top-actions .button {
+
+          .dashboard .top-actions .button {
             flex: 1;
           }
-          .welcome {
-            padding: 22px 18px;
+
+          .dashboard .welcome {
+            padding: 23px 19px;
           }
-          .welcome-meta {
+
+          .dashboard .welcome-meta {
             text-align: left;
           }
-          .metrics {
+
+          .dashboard .metrics {
             gap: 9px;
           }
-          .metric-card {
+
+          .dashboard .metric-card {
             padding: 14px;
           }
-          .metric-value {
+
+          .dashboard .metric-value {
             font-size: 24px;
           }
-          .section-grid {
+
+          .dashboard .section-grid {
             gap: 9px;
           }
-          .section-card {
-            padding: 13px;
+
+          .dashboard .section-card {
+            padding: 14px;
           }
-          .section-card p {
-            min-height: 55px;
+
+          .dashboard .section-card p {
+            min-height: 65px;
           }
-          .panel {
+
+          .dashboard .panel {
             padding: 15px;
           }
-          .text-link {
+
+          .dashboard .text-link {
             margin-top: 3px;
           }
-          .activity-chart {
+
+          .dashboard .activity-chart {
             gap: 5px;
           }
+
+          .dashboard .footer {
+            line-height: 1.8;
+          }
         }
+
         @media (max-width: 370px) {
-          .metrics,
-          .section-grid {
+          .dashboard .metrics,
+          .dashboard .section-grid {
             grid-template-columns: 1fr;
           }
-          .section-card p {
+
+          .dashboard .section-card p {
             min-height: 0;
+          }
+
+          .dashboard .top-actions {
+            flex-direction: column;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .dashboard *,
+          .dashboard *::before,
+          .dashboard *::after {
+            scroll-behavior: auto !important;
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
           }
         }
       `}</style>
@@ -1349,13 +1697,17 @@ export default function AdminDashboardPage() {
             <div className="brand">
               PALMYRA<span>.</span>
             </div>
-            <div className="brand-caption">Administrator control center</div>
+
+            <div className="brand-caption">
+              Administrator control center
+            </div>
           </div>
 
           <div className="top-actions">
             <Link className="button" href="/">
               View website ↗
             </Link>
+
             <button
               className="button"
               onClick={() => void loadOverview(true)}
@@ -1363,6 +1715,7 @@ export default function AdminDashboardPage() {
             >
               {refreshing ? "Refreshing..." : "↻ Refresh"}
             </button>
+
             <button
               className="button button-primary"
               onClick={() => void handleSignOut()}
@@ -1381,20 +1734,30 @@ export default function AdminDashboardPage() {
 
         <section className="welcome">
           <div className="welcome-copy">
-            <div className="eyebrow">Palmyra / Admin overview</div>
+            <div className="eyebrow">
+              PALMYRA / ADMIN OVERVIEW
+            </div>
+
             <h1>Welcome to your command center.</h1>
+
             <p>
-              Monitor orders, manage your product catalogue, control your
-              video library and access your business analytics from one place.
+              Monitor orders, manage your product catalogue, control
+              your video library and access your business analytics
+              from one place.
             </p>
           </div>
+
           <div className="welcome-meta">
             <div>
-              <span className="live-dot" /> Administrator session active
+              <span className="live-dot" />
+              Administrator session active
             </div>
+
             <div>
               Last updated:{" "}
-              {loadedAt ? formatDate(loadedAt.toISOString()) : "Loading..."}
+              {loadedAt
+                ? formatDate(loadedAt.toISOString())
+                : "Loading..."}
             </div>
           </div>
         </section>
@@ -1411,15 +1774,19 @@ export default function AdminDashboardPage() {
             icon="▤"
             accent="white"
           />
+
           <MetricCard
             label="TODAY'S ORDERS"
             value={
-              orderState === "ready" ? String(metrics.todayOrders) : "—"
+              orderState === "ready"
+                ? String(metrics.todayOrders)
+                : "—"
             }
             detail="Orders created today"
             icon="↗"
             accent="blue"
           />
+
           <MetricCard
             label="TODAY'S PAID REVENUE"
             value={
@@ -1431,10 +1798,13 @@ export default function AdminDashboardPage() {
             icon="₹"
             accent="green"
           />
+
           <MetricCard
             label="AWAITING FULFILMENT"
             value={
-              orderState === "ready" ? String(metrics.awaiting) : "—"
+              orderState === "ready"
+                ? String(metrics.awaiting)
+                : "—"
             }
             detail="Pending or processing orders loaded"
             icon="◷"
@@ -1455,7 +1825,11 @@ export default function AdminDashboardPage() {
               title="Orders"
               description="Review customer orders, payment status, delivery information and fulfilment."
               href="/admin/orders"
-              status={orderState === "ready" ? "Live data" : "Data unavailable"}
+              status={
+                orderState === "ready"
+                  ? "Live data"
+                  : "Data unavailable"
+              }
               stats={[
                 `${orderState === "ready" ? orders.length : "—"} loaded`,
                 `${orderState === "ready" ? metrics.unpaid : "—"} unpaid`,
@@ -1469,7 +1843,9 @@ export default function AdminDashboardPage() {
               description="Add and edit products, manage prices, offers, images and stock availability."
               href="/admin/products"
               status={
-                productState === "ready" ? "Live data" : "Data unavailable"
+                productState === "ready"
+                  ? "Live data"
+                  : "Data unavailable"
               }
               stats={[
                 `${productState === "ready" ? productMetrics.total : "—"} total`,
@@ -1484,7 +1860,9 @@ export default function AdminDashboardPage() {
               description="Manage YouTube videos, categories, featured content and visibility."
               href="/admin/videos"
               status={
-                videoState === "ready" ? "Live data" : "Data unavailable"
+                videoState === "ready"
+                  ? "Live data"
+                  : "Data unavailable"
               }
               stats={[
                 `${videoState === "ready" ? videoMetrics.total : "—"} total`,
@@ -1507,20 +1885,40 @@ export default function AdminDashboardPage() {
             />
           </div>
 
-          <ResourceMessage state={orderState} error={orderError} />
-          <ResourceMessage state={productState} error={productError} />
-          <ResourceMessage state={videoState} error={videoError} />
+          <ResourceMessage
+            state={orderState}
+            error={orderError}
+          />
+
+          <ResourceMessage
+            state={productState}
+            error={productError}
+          />
+
+          <ResourceMessage
+            state={videoState}
+            error={videoError}
+          />
         </section>
 
         <section className="section two-column">
           <div className="panel">
             <div className="panel-head">
               <h3>Order activity</h3>
-              <Link href="/admin/orders">View all orders →</Link>
+              <Link href="/admin/orders">
+                View all orders →
+              </Link>
             </div>
 
             {orderState !== "ready" ? (
-              <ResourceMessage state={orderState} error={orderError} />
+              <ResourceMessage
+                state={orderState}
+                error={orderError}
+              />
+            ) : weeklyActivity.length === 0 ? (
+              <div className="empty">
+                Preparing order activity...
+              </div>
             ) : (
               <>
                 <div className="activity-chart">
@@ -1529,7 +1927,10 @@ export default function AdminDashboardPage() {
                       className="activity-day"
                       key={`${day.label}-${index}`}
                     >
-                      <span className="activity-count">{day.count}</span>
+                      <span className="activity-count">
+                        {day.count}
+                      </span>
+
                       <div
                         className="activity-bar"
                         style={{
@@ -1540,13 +1941,17 @@ export default function AdminDashboardPage() {
                           opacity: day.count === 0 ? 0.3 : 1,
                         }}
                       />
-                      <span className="activity-label">{day.label}</span>
+
+                      <span className="activity-label">
+                        {day.label}
+                      </span>
                     </div>
                   ))}
                 </div>
+
                 <div className="footnote">
-                  Orders created over the last seven days, based on the latest
-                  orders returned by your API.
+                  Orders created over the last seven days,
+                  based on the latest orders returned by your API.
                 </div>
               </>
             )}
@@ -1555,11 +1960,16 @@ export default function AdminDashboardPage() {
           <div className="panel">
             <div className="panel-head">
               <h3>Needs attention</h3>
-              <Link href="/admin/orders">Manage orders →</Link>
+              <Link href="/admin/orders">
+                Manage orders →
+              </Link>
             </div>
 
             {orderState !== "ready" ? (
-              <ResourceMessage state={orderState} error={orderError} />
+              <ResourceMessage
+                state={orderState}
+                error={orderError}
+              />
             ) : attentionOrders.length === 0 ? (
               <div className="empty">
                 No unpaid or pending orders found in the loaded order list.
@@ -1576,11 +1986,15 @@ export default function AdminDashboardPage() {
                       <div className="attention-number">
                         {getOrderNumber(order)}
                       </div>
+
                       <div className="attention-customer">
                         {getCustomerName(order)}
                       </div>
                     </div>
-                    <span className={`status ${getStatusClass(order.status)}`}>
+
+                    <span
+                      className={`status ${getStatusClass(order.status)}`}
+                    >
                       {order.status || "Pending"}
                     </span>
                   </Link>
@@ -1593,13 +2007,20 @@ export default function AdminDashboardPage() {
         <section className="section panel">
           <div className="panel-head">
             <h3>Recent orders</h3>
-            <Link href="/admin/orders">Open order management →</Link>
+            <Link href="/admin/orders">
+              Open order management →
+            </Link>
           </div>
 
           {orderState !== "ready" ? (
-            <ResourceMessage state={orderState} error={orderError} />
+            <ResourceMessage
+              state={orderState}
+              error={orderError}
+            />
           ) : recentOrders.length === 0 ? (
-            <div className="empty">No orders are available yet.</div>
+            <div className="empty">
+              No orders are available yet.
+            </div>
           ) : (
             <div className="table-wrap">
               <table>
@@ -1613,12 +2034,20 @@ export default function AdminDashboardPage() {
                     <th>Total</th>
                   </tr>
                 </thead>
+
                 <tbody>
                   {recentOrders.map((order) => (
                     <tr key={order.id}>
-                      <td className="order-id">{getOrderNumber(order)}</td>
-                      <td className="customer">{getCustomerName(order)}</td>
+                      <td className="order-id">
+                        {getOrderNumber(order)}
+                      </td>
+
+                      <td className="customer">
+                        {getCustomerName(order)}
+                      </td>
+
                       <td>{formatDate(order.created_at)}</td>
+
                       <td>
                         <span
                           className={`status ${getStatusClass(
@@ -1628,14 +2057,20 @@ export default function AdminDashboardPage() {
                           {order.payment_status || "Unpaid"}
                         </span>
                       </td>
+
                       <td>
                         <span
-                          className={`status ${getStatusClass(order.status)}`}
+                          className={`status ${getStatusClass(
+                            order.status,
+                          )}`}
                         >
                           {order.status || "Pending"}
                         </span>
                       </td>
-                      <td className="amount">{money(getTotal(order))}</td>
+
+                      <td className="amount">
+                        {money(getTotal(order))}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -1644,16 +2079,21 @@ export default function AdminDashboardPage() {
           )}
 
           <div className="footnote">
-            Revenue and recent activity are calculated from the orders loaded
-            by the Admin API. The order list is limited to the latest 500
-            records; the total order count uses the API pagination total when
-            available.
+            Revenue and recent activity are calculated from the orders
+            loaded by the Admin API. The order list is limited to the
+            latest 500 records; the total order count uses the API
+            pagination total when available.
           </div>
         </section>
 
         <footer className="footer">
-          <span>PALMYRA ADMIN CENTER · PRIVATE WORKSPACE</span>
-          <Link href="/">Return to Palmyra website ↗</Link>
+          <span>
+            PALMYRA ADMIN CENTER · PRIVATE WORKSPACE
+          </span>
+
+          <Link href="/">
+            Return to Palmyra website ↗
+          </Link>
         </footer>
       </div>
     </main>
