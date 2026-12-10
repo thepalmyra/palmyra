@@ -1,21 +1,17 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-const publishableKey =
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
+const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
 const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
 const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
 
 const STORAGE_BUCKET = "products";
-
-// Requests pass through the Next.js API route.
-// Keep uploads below typical serverless request-body limits.
 const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 const MAX_FILES = 30;
 
@@ -79,26 +75,15 @@ function serverError(error: unknown) {
     error instanceof Error ? error.message : "Unknown error"
   );
 
-  return responseError(
-    "The products request could not be completed.",
-    500
-  );
+  return responseError("The products request could not be completed.", 500);
 }
 
 function validPrice(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isSafeInteger(value) &&
-    value > 0
-  );
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 function validStock(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isSafeInteger(value) &&
-    value >= 0
-  );
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function validText(value: unknown, maxLength: number): value is string {
@@ -114,9 +99,7 @@ function validDescription(value: unknown): value is string {
 }
 
 function validImage(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > 4000) {
-    return false;
-  }
+  if (typeof value !== "string" || value.length > 4000) return false;
 
   try {
     const url = new URL(value);
@@ -144,40 +127,22 @@ function validStringArray(value: unknown): value is string[] {
 }
 
 function validColorImages(value: unknown): value is Record<string, string> {
-  if (
-    !value ||
-    typeof value !== "object" ||
-    Array.isArray(value)
-  ) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
 
-  const entries = Object.entries(value);
-
-  return (
-    entries.length <= 100 &&
-    entries.every(
-      ([color, image]) =>
-        color.trim().length > 0 &&
-        color.length <= 100 &&
-        validImage(image)
-    )
+  return Object.entries(value).every(
+    ([color, image]) =>
+      color.trim().length > 0 &&
+      color.length <= 100 &&
+      validImage(image)
   );
 }
 
 function validatePrices(price: unknown, mrp: unknown) {
-  if (!validPrice(price)) {
-    return "Selling price must be a positive whole number.";
-  }
-
-  if (!validPrice(mrp)) {
-    return "MRP must be a positive whole number.";
-  }
-
-  if (price > mrp) {
-    return "Selling price cannot be greater than MRP.";
-  }
-
+  if (!validPrice(price)) return "Selling price must be a positive whole number.";
+  if (!validPrice(mrp)) return "MRP must be a positive whole number.";
+  if (price > mrp) return "Selling price cannot be greater than MRP.";
   return null;
 }
 
@@ -212,7 +177,7 @@ function extensionForType(type: string) {
   return extensions[type] ?? "jpg";
 }
 
-// GET: Retrieve all products, including inactive products.
+// GET: Retrieve all products.
 export async function GET(request: NextRequest) {
   try {
     const supabase = await authorize(request);
@@ -262,12 +227,9 @@ export async function POST(request: NextRequest) {
       }
 
       if (files.length > MAX_FILES) {
-        return responseError(
-          `You can upload up to ${MAX_FILES} images at a time.`
-        );
+        return responseError(`You can upload up to ${MAX_FILES} images at a time.`);
       }
 
-      // Validate all files before uploading any of them.
       const validFiles: File[] = [];
 
       for (const entry of files) {
@@ -276,62 +238,43 @@ export async function POST(request: NextRequest) {
         }
 
         if (!allowedImageType(entry.type)) {
-          return responseError(
-            "Only JPG, PNG, WebP, GIF and AVIF images are supported."
-          );
+          return responseError("Only JPG, PNG, WebP, GIF and AVIF images are supported.");
         }
 
         if (entry.size <= 0 || entry.size > MAX_IMAGE_SIZE) {
-          return responseError(
-            "Each image must be no larger than 4 MB."
-          );
+          return responseError("Each image must be no larger than 4 MB.");
         }
 
         validFiles.push(entry);
       }
 
-      const uploadedPaths: string[] = [];
       const uploadedUrls: string[] = [];
 
-      try {
-        for (const file of validFiles) {
-          const extension = extensionForType(file.type);
-          const filePath = `${Date.now()}-${randomUUID()}.${extension}`;
+      // Hash file contents so identical images use the same Storage path.
+      for (const file of validFiles) {
+        const bytes = Buffer.from(await file.arrayBuffer());
+        const hash = createHash("sha256").update(bytes).digest("hex");
+        const extension = extensionForType(file.type);
+        const filePath = `library/${hash}.${extension}`;
 
-          const { error: uploadError } = await supabase.storage
-            .from(STORAGE_BUCKET)
-            .upload(filePath, file, {
-              contentType: file.type,
-              upsert: false,
-            });
+        const { error: uploadError } = await supabase.storage
+          .from(STORAGE_BUCKET)
+          .upload(filePath, bytes, {
+            contentType: file.type,
+            upsert: true,
+          });
 
-          if (uploadError) throw uploadError;
+        if (uploadError) throw uploadError;
 
-          uploadedPaths.push(filePath);
+        const { data: publicData } = supabase.storage
+          .from(STORAGE_BUCKET)
+          .getPublicUrl(filePath);
 
-          const { data: publicData } = supabase.storage
-            .from(STORAGE_BUCKET)
-            .getPublicUrl(filePath);
-
-          uploadedUrls.push(publicData.publicUrl);
-        }
-      } catch (uploadError) {
-        // Remove files uploaded earlier in this same request.
-        if (uploadedPaths.length > 0) {
-          const { error: cleanupError } = await supabase.storage
-            .from(STORAGE_BUCKET)
-            .remove(uploadedPaths);
-
-          if (cleanupError) {
-            console.error("Image upload cleanup error:", cleanupError);
-          }
-        }
-
-        throw uploadError;
+        uploadedUrls.push(publicData.publicUrl);
       }
 
       return NextResponse.json({
-        message: "Images uploaded successfully.",
+        message: "Images uploaded or reused successfully.",
         images: uploadedUrls,
       });
     }
@@ -343,14 +286,8 @@ export async function POST(request: NextRequest) {
       return responseError("Invalid JSON request body.");
     }
 
-    const name =
-      typeof body.name === "string" ? body.name.trim() : "";
-
-    const category =
-      typeof body.category === "string" ? body.category.trim() : "";
-
-    const price = body.price;
-    const originalPrice = body.original_price;
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const category = typeof body.category === "string" ? body.category.trim() : "";
 
     if (!validText(name, 200)) {
       return responseError("Enter a valid product name.");
@@ -360,59 +297,28 @@ export async function POST(request: NextRequest) {
       return responseError("Enter a valid product category.");
     }
 
-    const priceError = validatePrices(price, originalPrice);
+    const priceError = validatePrices(body.price, body.original_price);
+    if (priceError) return responseError(priceError);
 
-    if (priceError) {
-      return responseError(priceError);
-    }
-
-    const description =
-      body.description === undefined ? "" : body.description;
-
+    const description = body.description === undefined ? "" : body.description;
     const image = body.image;
     const images = body.images === undefined ? [] : body.images;
     const sizes = body.sizes === undefined ? [] : body.sizes;
     const colors = body.colors === undefined ? [] : body.colors;
-    const colorImages =
-      body.color_images === undefined ? {} : body.color_images;
+    const colorImages = body.color_images === undefined ? {} : body.color_images;
 
     const stock = body.stock === undefined ? 0 : body.stock;
-    const isOnSale =
-      body.is_on_sale === undefined ? false : body.is_on_sale;
-    const isOutOfStock =
-      body.is_out_of_stock === undefined ? false : body.is_out_of_stock;
-    const isActive =
-      body.is_active === undefined ? true : body.is_active;
+    const isOnSale = body.is_on_sale === undefined ? false : body.is_on_sale;
+    const isOutOfStock = body.is_out_of_stock === undefined ? false : body.is_out_of_stock;
+    const isActive = body.is_active === undefined ? true : body.is_active;
 
-    if (!validDescription(description)) {
-      return responseError("Invalid product description.");
-    }
-
-    if (!validImage(image)) {
-      return responseError("A valid main product image URL is required.");
-    }
-
-    if (!validStringArray(images)) {
-      return responseError(
-        "Product gallery must be an array of non-empty text values."
-      );
-    }
-
-    if (!validStringArray(sizes)) {
-      return responseError("Product sizes must be a list of text values.");
-    }
-
-    if (!validStringArray(colors)) {
-      return responseError("Product colours must be a list of text values.");
-    }
-
-    if (!validColorImages(colorImages)) {
-      return responseError("Invalid colour-specific images.");
-    }
-
-    if (!validStock(stock)) {
-      return responseError("Stock must be a non-negative whole number.");
-    }
+    if (!validDescription(description)) return responseError("Invalid product description.");
+    if (!validImage(image)) return responseError("A valid main product image URL is required.");
+    if (!validStringArray(images)) return responseError("Invalid product gallery.");
+    if (!validStringArray(sizes)) return responseError("Invalid product sizes.");
+    if (!validStringArray(colors)) return responseError("Invalid product colours.");
+    if (!validColorImages(colorImages)) return responseError("Invalid colour-specific images.");
+    if (!validStock(stock)) return responseError("Stock must be a non-negative whole number.");
 
     if (
       !validBoolean(isOnSale) ||
@@ -422,21 +328,20 @@ export async function POST(request: NextRequest) {
       return responseError("Invalid product status value.");
     }
 
-    const baseId = slugify(name) || "product";
-    const id = `${baseId}-${randomUUID().slice(0, 8)}`;
+    const uniqueImages = Array.from(new Set([image, ...images]));
 
     const newProduct = {
-      id,
+      id: `${slugify(name) || "product"}-${randomUUID().slice(0, 8)}`,
       name,
       category,
       description,
       image,
-      images: images.length > 0 ? images : [image],
+      images: uniqueImages,
       sizes,
       colors,
       color_images: colorImages,
-      price,
-      original_price: originalPrice,
+      price: body.price,
+      original_price: body.original_price,
       stock,
       is_on_sale: isOnSale,
       is_out_of_stock: isOutOfStock,
@@ -452,10 +357,7 @@ export async function POST(request: NextRequest) {
     if (error) throw error;
 
     return NextResponse.json(
-      {
-        message: "Product created successfully.",
-        product: data,
-      },
+      { message: "Product created successfully.", product: data },
       { status: 201 }
     );
   } catch (error) {
@@ -463,7 +365,7 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// PATCH: Update an existing product without changing its ID.
+// PATCH: Update a product.
 export async function PATCH(request: NextRequest) {
   try {
     const supabase = await authorize(request);
@@ -474,15 +376,10 @@ export async function PATCH(request: NextRequest) {
 
     const body = await readBody(request);
 
-    if (!body) {
-      return responseError("Invalid JSON request body.");
-    }
+    if (!body) return responseError("Invalid JSON request body.");
 
     const id = typeof body.id === "string" ? body.id.trim() : "";
-
-    if (!id) {
-      return responseError("A product ID is required.");
-    }
+    if (!id) return responseError("A product ID is required.");
 
     const { data: existing, error: existingError } = await supabase
       .from("products")
@@ -491,24 +388,17 @@ export async function PATCH(request: NextRequest) {
       .maybeSingle();
 
     if (existingError) throw existingError;
-
-    if (!existing) {
-      return responseError("Product not found.", 404);
-    }
+    if (!existing) return responseError("Product not found.", 404);
 
     const updates: JsonObject = {};
 
-    const textFields = [
+    for (const [field, maxLength, label] of [
       ["name", 200, "Product name"],
       ["category", 100, "Product category"],
-    ] as const;
-
-    for (const [field, maxLength, label] of textFields) {
+    ] as const) {
       if (Object.prototype.hasOwnProperty.call(body, field)) {
         if (!validText(body[field], maxLength)) {
-          return responseError(
-            `Enter a valid ${label.toLowerCase()}.`
-          );
+          return responseError(`Enter a valid ${label.toLowerCase()}.`);
         }
 
         updates[field] = (body[field] as string).trim();
@@ -519,7 +409,6 @@ export async function PATCH(request: NextRequest) {
       if (!validDescription(body.description)) {
         return responseError("Invalid product description.");
       }
-
       updates.description = body.description;
     }
 
@@ -527,44 +416,32 @@ export async function PATCH(request: NextRequest) {
       if (!validImage(body.image)) {
         return responseError("Invalid main product image URL.");
       }
-
       updates.image = body.image;
     }
 
-    const jsonFields = [
+    for (const [field, validator, label] of [
       ["images", validStringArray, "Product gallery"],
       ["sizes", validStringArray, "Product sizes"],
       ["colors", validStringArray, "Product colours"],
       ["color_images", validColorImages, "Colour-specific images"],
-    ] as const;
-
-    for (const [field, validator, label] of jsonFields) {
+    ] as const) {
       if (Object.prototype.hasOwnProperty.call(body, field)) {
         if (!validator(body[field])) {
           return responseError(`Invalid ${label.toLowerCase()}.`);
         }
-
         updates[field] = body[field];
       }
     }
 
     const hasPrice = Object.prototype.hasOwnProperty.call(body, "price");
-    const hasMrp = Object.prototype.hasOwnProperty.call(
-      body,
-      "original_price"
-    );
+    const hasMrp = Object.prototype.hasOwnProperty.call(body, "original_price");
 
     if (hasPrice || hasMrp) {
       const nextPrice = hasPrice ? body.price : Number(existing.price);
-      const nextMrp = hasMrp
-        ? body.original_price
-        : Number(existing.original_price);
+      const nextMrp = hasMrp ? body.original_price : Number(existing.original_price);
 
       const priceError = validatePrices(nextPrice, nextMrp);
-
-      if (priceError) {
-        return responseError(priceError);
-      }
+      if (priceError) return responseError(priceError);
 
       updates.price = nextPrice;
       updates.original_price = nextMrp;
@@ -574,22 +451,14 @@ export async function PATCH(request: NextRequest) {
       if (!validStock(body.stock)) {
         return responseError("Stock must be a non-negative whole number.");
       }
-
       updates.stock = body.stock;
     }
 
-    const booleanFields = [
-      "is_on_sale",
-      "is_out_of_stock",
-      "is_active",
-    ] as const;
-
-    for (const field of booleanFields) {
+    for (const field of ["is_on_sale", "is_out_of_stock", "is_active"] as const) {
       if (Object.prototype.hasOwnProperty.call(body, field)) {
         if (!validBoolean(body[field])) {
           return responseError(`Invalid ${field} value.`);
         }
-
         updates[field] = body[field];
       }
     }
@@ -608,10 +477,7 @@ export async function PATCH(request: NextRequest) {
       .maybeSingle();
 
     if (error) throw error;
-
-    if (!data) {
-      return responseError("Product not found.", 404);
-    }
+    if (!data) return responseError("Product not found.", 404);
 
     return NextResponse.json({
       message: "Product updated successfully.",
@@ -622,7 +488,7 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
-// DELETE: Soft archive. Never permanently deletes a product.
+// DELETE: Soft archive only.
 export async function DELETE(request: NextRequest) {
   try {
     const supabase = await authorize(request);
@@ -632,16 +498,10 @@ export async function DELETE(request: NextRequest) {
     }
 
     const body = await readBody(request);
-
-    if (!body) {
-      return responseError("Invalid JSON request body.");
-    }
+    if (!body) return responseError("Invalid JSON request body.");
 
     const id = typeof body.id === "string" ? body.id.trim() : "";
-
-    if (!id) {
-      return responseError("A product ID is required.");
-    }
+    if (!id) return responseError("A product ID is required.");
 
     const { data, error } = await supabase
       .from("products")
@@ -654,10 +514,7 @@ export async function DELETE(request: NextRequest) {
       .maybeSingle();
 
     if (error) throw error;
-
-    if (!data) {
-      return responseError("Product not found.", 404);
-    }
+    if (!data) return responseError("Product not found.", 404);
 
     return NextResponse.json({
       message: "Product archived successfully.",
