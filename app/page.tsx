@@ -440,22 +440,13 @@ export default function HomePage() {
             </p>
 
             <div className="mt-8 flex flex-col gap-3 sm:mt-9 sm:flex-row">
-              {featuredVideo ? (
-                <Link
-                  href={`/watch/${featuredVideo.id}`}
-                  className="inline-flex min-h-12 items-center justify-center gap-3 rounded-md bg-red-600 px-7 py-3 text-sm font-bold uppercase tracking-wider transition hover:bg-red-500"
-                >
-                  <PlayIcon />
-                  Watch featured
-                </Link>
-              ) : (
-                <Link
-                  href="/watch"
-                  className="inline-flex min-h-12 items-center justify-center rounded-md bg-red-600 px-7 py-3 text-sm font-bold uppercase tracking-wider transition hover:bg-red-500"
-                >
-                  Explore videos
-                </Link>
-              )}
+              <Link
+                href="/watch"
+                className="inline-flex min-h-12 items-center justify-center gap-3 rounded-md bg-red-600 px-7 py-3 text-sm font-bold uppercase tracking-wider transition hover:bg-red-500"
+              >
+                Explore Palmyra
+                <ArrowIcon />
+              </Link>
 
               <Link
                 href="/store"
