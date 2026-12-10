@@ -1,7 +1,13 @@
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
@@ -192,6 +198,18 @@ export default function AdminVideosPage() {
     return () => subscription.unsubscribe();
   }, [loadVideos, supabase]);
 
+  useEffect(() => {
+    if (!previewVideo) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPreviewVideo(null);
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [previewVideo]);
+
   const categories = useMemo(() => {
     return Array.from(
       new Set([
@@ -201,12 +219,15 @@ export default function AdminVideosPage() {
     ).sort((a, b) => a.localeCompare(b));
   }, [videos]);
 
-  const stats = useMemo(() => ({
-    total: videos.length,
-    visible: videos.filter((video) => !video.is_hidden).length,
-    hidden: videos.filter((video) => video.is_hidden).length,
-    featured: videos.filter((video) => video.featured).length,
-  }), [videos]);
+  const stats = useMemo(
+    () => ({
+      total: videos.length,
+      visible: videos.filter((video) => !video.is_hidden).length,
+      hidden: videos.filter((video) => video.is_hidden).length,
+      featured: videos.filter((video) => video.featured).length,
+    }),
+    [videos],
+  );
 
   const visibleVideos = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -250,7 +271,7 @@ export default function AdminVideosPage() {
     setEditingId(null);
   };
 
-  const addVideo = async (event: React.FormEvent<HTMLFormElement>) => {
+  const addVideo = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSaving(true);
     setError("");
@@ -291,9 +312,8 @@ export default function AdminVideosPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const saveEdit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const saveEdit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-
     if (!editingId) return;
 
     setSaving(true);
@@ -457,7 +477,7 @@ export default function AdminVideosPage() {
             PALMYRA<span>.</span>
           </Link>
 
-          <div className="caption">STORE ADMINISTRATION</div>
+          <div className="caption">PALMYRA CONTENT MANAGEMENT</div>
 
           {checking ? (
             <>
@@ -469,30 +489,39 @@ export default function AdminVideosPage() {
             <>
               <h1>Sign-in required</h1>
               <p>Sign in with your administrator account to manage videos.</p>
-              <Link href="/login?next=/admin/videos" className="button primary">
-                Go to sign in →
+              <Link
+                href="/login?next=/admin/videos"
+                className="auth-button"
+              >
+                Go to sign in <span>→</span>
               </Link>
             </>
           ) : forbidden ? (
             <>
               <h1>Administrator access only</h1>
               <p>Your account is not authorized to manage videos.</p>
-              <Link href="/login?next=/admin/videos" className="button primary">
-                Return to sign in →
+              <Link
+                href="/login?next=/admin/videos"
+                className="auth-button"
+              >
+                Return to sign in <span>→</span>
               </Link>
             </>
           ) : (
             <>
               <h1>Unable to load videos</h1>
               <p>{error || "Something went wrong."}</p>
-              <button className="button primary" onClick={() => void loadVideos()}>
-                Try again
+              <button
+                className="auth-button"
+                onClick={() => void loadVideos()}
+              >
+                Try again <span>↻</span>
               </button>
             </>
           )}
 
           <Link href="/admin" className="back-link">
-            ← Back to orders dashboard
+            ← Back to Admin Dashboard
           </Link>
         </div>
 
@@ -502,70 +531,75 @@ export default function AdminVideosPage() {
             display: grid;
             place-items: center;
             padding: 24px;
-            background: #090909;
-            color: #fff;
-            font-family: Arial, sans-serif;
+            background: #0b0b0c;
+            color: #f5f1e8;
+            font-family: Arial, Helvetica, sans-serif;
           }
           .auth-card {
             width: 100%;
-            max-width: 430px;
-            padding: 38px;
-            border: 1px solid #343434;
-            border-radius: 20px;
-            background: #141414;
-            text-align: center;
+            max-width: 440px;
+            padding: 42px;
             box-sizing: border-box;
+            border: 1px solid #39342a;
+            border-radius: 20px;
+            background: #151515;
+            text-align: center;
+            box-shadow: 0 24px 80px rgba(0,0,0,.35);
           }
           .brand {
-            color: #fff;
-            font-size: 30px;
+            color: #f5f1e8;
+            font-size: 31px;
             font-weight: 900;
-            letter-spacing: 3px;
+            letter-spacing: 4px;
             text-decoration: none;
           }
-          .brand span { color: #e11d2e; }
+          .brand span { color: #d6b36a; }
           .caption {
-            margin: 10px 0 30px;
-            color: #888;
+            margin: 12px 0 32px;
+            color: #a18d65;
             font-size: 10px;
-            letter-spacing: 2px;
+            font-weight: 800;
+            letter-spacing: 2.5px;
           }
           h1 { font-size: 25px; }
-          p { color: #aaa; font-size: 14px; line-height: 1.7; }
-          .button {
+          p { color: #aaa49a; font-size: 14px; line-height: 1.8; }
+          .auth-button {
             display: inline-flex;
+            align-items: center;
             justify-content: center;
-            margin-top: 18px;
-            padding: 13px 20px;
-            border: 1px solid #444;
+            gap: 12px;
+            margin-top: 20px;
+            padding: 14px 22px;
+            border: 1px solid #d6b36a;
             border-radius: 9px;
-            background: #202020;
-            color: #fff;
-            font-weight: 700;
+            background: #d6b36a;
+            color: #15120c;
+            font-size: 13px;
+            font-weight: 800;
             text-decoration: none;
             cursor: pointer;
           }
-          .primary {
-            border-color: #e11d2e;
-            background: #e11d2e;
-          }
           .back-link {
             display: block;
-            margin-top: 28px;
-            color: #aaa;
+            margin-top: 30px;
+            color: #aaa49a;
             font-size: 13px;
             text-decoration: none;
           }
+          .back-link:hover { color: #d6b36a; }
           .loader {
-            width: 30px;
-            height: 30px;
+            width: 32px;
+            height: 32px;
             margin: 0 auto 20px;
-            border: 3px solid #333;
-            border-top-color: #e11d2e;
+            border: 3px solid #39342a;
+            border-top-color: #d6b36a;
             border-radius: 50%;
             animation: spin .8s linear infinite;
           }
           @keyframes spin { to { transform: rotate(360deg); } }
+          @media (max-width: 480px) {
+            .auth-card { padding: 30px 22px; }
+          }
         `}</style>
       </main>
     );
@@ -578,147 +612,227 @@ export default function AdminVideosPage() {
           min-height: 100vh;
           padding: 30px;
           box-sizing: border-box;
-          background: #090909;
-          color: #f5f5f5;
+          background: #0b0b0c;
+          color: #f5f1e8;
           font-family: Arial, Helvetica, sans-serif;
         }
-        .container { max-width: 1450px; margin: 0 auto; }
+        .container {
+          width: 100%;
+          max-width: 1500px;
+          margin: 0 auto;
+        }
         .topbar {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 18px;
-          margin-bottom: 28px;
+          gap: 20px;
+          margin-bottom: 25px;
         }
         .brand {
-          font-size: 26px;
+          color: #f5f1e8;
+          font-size: 27px;
           font-weight: 900;
-          letter-spacing: 2px;
+          letter-spacing: 3px;
         }
-        .brand span { color: #e11d2e; }
+        .brand span { color: #d6b36a; }
         .subtitle {
           margin-top: 7px;
-          color: #929292;
-          font-size: 13px;
+          color: #928b7d;
+          font-size: 12px;
+          letter-spacing: .4px;
         }
-        .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+        .actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+        }
         .button, .nav-link {
           display: inline-flex;
           min-height: 42px;
           align-items: center;
           justify-content: center;
-          padding: 10px 15px;
-          border: 1px solid #383838;
+          gap: 8px;
+          padding: 10px 16px;
+          box-sizing: border-box;
+          border: 1px solid #39362f;
           border-radius: 9px;
           background: #191919;
-          color: #fff;
+          color: #e9e4d9;
           font-size: 12px;
           font-weight: 700;
           text-decoration: none;
           cursor: pointer;
-          box-sizing: border-box;
+          transition: border-color .2s, background .2s, color .2s;
+        }
+        .button:hover, .nav-link:hover {
+          border-color: #b99a5d;
+          color: #e5c987;
         }
         .primary {
-          border-color: #e11d2e;
-          background: #e11d2e;
+          border-color: #d6b36a;
+          background: #d6b36a;
+          color: #17130b;
+        }
+        .primary:hover {
+          border-color: #e9cd91;
+          background: #e9cd91;
+          color: #17130b;
         }
         button:disabled { opacity: .5; cursor: not-allowed; }
         .navigation {
           display: flex;
           flex-wrap: wrap;
-          gap: 9px;
-          margin-bottom: 28px;
-          padding: 12px;
-          border: 1px solid #292929;
+          gap: 8px;
+          margin-bottom: 30px;
+          padding: 10px;
+          border: 1px solid #302d27;
           border-radius: 13px;
-          background: #111;
+          background: #121212;
         }
         .active {
-          border-color: #87313a;
-          background: #291114;
-          color: #ffb5bc;
+          border-color: #8c7446;
+          background: #282217;
+          color: #e5c987;
         }
         .heading {
           display: flex;
           align-items: flex-end;
           justify-content: space-between;
           gap: 20px;
-          margin-bottom: 23px;
+          margin: 30px 0 22px;
         }
         .eyebrow {
-          margin-bottom: 9px;
-          color: #e11d2e;
+          margin-bottom: 10px;
+          color: #d6b36a;
           font-size: 10px;
           font-weight: 800;
-          letter-spacing: 2px;
+          letter-spacing: 2.5px;
           text-transform: uppercase;
         }
         .heading h1 {
           margin: 0;
-          font-size: clamp(29px, 4vw, 42px);
-          letter-spacing: -1.5px;
+          color: #f5f1e8;
+          font-size: clamp(30px, 4vw, 44px);
+          font-weight: 800;
+          letter-spacing: -1.7px;
         }
         .heading p {
-          max-width: 650px;
-          color: #999;
+          max-width: 690px;
+          margin: 12px 0 0;
+          color: #a49d91;
           font-size: 13px;
-          line-height: 1.7;
+          line-height: 1.8;
+        }
+        .heading-side {
+          flex-shrink: 0;
+          padding: 11px 14px;
+          border: 1px solid #39342a;
+          border-radius: 9px;
+          background: #171612;
+          color: #d6b36a;
+          font-size: 11px;
+          font-weight: 800;
+          letter-spacing: 1px;
         }
         .stats {
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 13px;
-          margin: 22px 0;
+          gap: 14px;
+          margin: 24px 0;
         }
         .stat {
           position: relative;
           overflow: hidden;
-          padding: 20px;
-          border: 1px solid #2d2d2d;
+          min-width: 0;
+          padding: 21px;
+          border: 1px solid #34312b;
           border-radius: 14px;
-          background: linear-gradient(145deg, #191919, #101010);
+          background: linear-gradient(145deg, #1c1b18, #121212 75%);
+        }
+        .stat-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
         }
         .stat-label {
-          color: #999;
-          font-size: 11px;
-          font-weight: 700;
-          letter-spacing: .5px;
+          color: #a69f92;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 1.3px;
+        }
+        .stat-icon {
+          display: grid;
+          width: 32px;
+          height: 32px;
+          place-items: center;
+          border: 1px solid #51452f;
+          border-radius: 9px;
+          background: #272116;
+          color: #d6b36a;
+          font-size: 15px;
         }
         .stat-number {
-          margin-top: 12px;
-          font-size: 32px;
+          margin-top: 13px;
+          color: #f5f1e8;
+          font-size: 34px;
           font-weight: 800;
-          letter-spacing: -1px;
+          letter-spacing: -1.5px;
         }
         .stat-line {
           position: absolute;
           right: 0;
           bottom: 0;
           left: 0;
-          height: 3px;
-          background: #e11d2e;
+          height: 2px;
+          background: #b99a5d;
           opacity: .8;
         }
         .panel {
-          margin-top: 20px;
-          padding: 23px;
-          border: 1px solid #2b2b2b;
+          margin-top: 19px;
+          padding: 24px;
+          border: 1px solid #34312b;
           border-radius: 15px;
-          background: #111;
+          background: #131313;
+          box-shadow: 0 10px 35px rgba(0,0,0,.12);
         }
         .panel-head {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 15px;
-          margin-bottom: 18px;
+          margin-bottom: 20px;
+        }
+        .panel-title-wrap {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+        .panel-icon {
+          display: grid;
+          width: 38px;
+          height: 38px;
+          flex-shrink: 0;
+          place-items: center;
+          border: 1px solid #4b402c;
+          border-radius: 10px;
+          background: #211c13;
+          color: #d6b36a;
+          font-size: 16px;
         }
         .panel h2 {
           margin: 0;
-          font-size: 18px;
+          color: #f1ede4;
+          font-size: 17px;
+          font-weight: 800;
+        }
+        .panel-subtitle {
+          margin-top: 5px;
+          color: #898378;
+          font-size: 11px;
         }
         .muted {
-          color: #929292;
+          color: #999286;
           font-size: 12px;
           line-height: 1.7;
         }
@@ -731,19 +845,19 @@ export default function AdminVideosPage() {
           overflow-wrap: anywhere;
         }
         .notice {
-          border: 1px solid #285c3c;
-          background: #102117;
-          color: #a9edc0;
+          border: 1px solid #465a3d;
+          background: #172016;
+          color: #c4dfad;
         }
         .error {
-          border: 1px solid #71313a;
-          background: #241114;
-          color: #ffb8bf;
+          border: 1px solid #70413b;
+          background: #251513;
+          color: #f0b7aa;
         }
         .form-grid {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 15px;
+          gap: 16px;
         }
         .field {
           display: flex;
@@ -753,64 +867,70 @@ export default function AdminVideosPage() {
         }
         .full { grid-column: 1 / -1; }
         label {
-          color: #bdbdbd;
+          color: #c9c1b3;
           font-size: 11px;
           font-weight: 700;
         }
         input, textarea, select {
           width: 100%;
-          min-height: 44px;
-          padding: 11px 12px;
+          min-height: 45px;
+          padding: 12px 13px;
           box-sizing: border-box;
-          border: 1px solid #363636;
+          border: 1px solid #3b3933;
           border-radius: 9px;
           outline: none;
-          background: #181818;
-          color: #fff;
+          background: #1a1a19;
+          color: #f5f1e8;
           font: inherit;
           font-size: 13px;
+          transition: border-color .2s, box-shadow .2s;
         }
-        textarea { min-height: 95px; resize: vertical; }
+        input::placeholder, textarea::placeholder { color: #706c64; }
         input:focus, textarea:focus, select:focus {
-          border-color: #a43a44;
+          border-color: #b99a5d;
+          box-shadow: 0 0 0 3px rgba(214,179,106,.09);
         }
+        textarea { min-height: 100px; resize: vertical; }
+        select option { background: #1a1a19; color: #f5f1e8; }
         .check-row {
           display: flex;
           align-items: center;
           gap: 10px;
-          color: #ddd;
-          font-size: 13px;
+          color: #ded7ca;
+          font-size: 12px;
         }
         .check-row input {
           width: 17px;
           min-height: 17px;
-          accent-color: #e11d2e;
+          margin: 0;
+          accent-color: #d6b36a;
         }
         .form-actions {
           display: flex;
           flex-wrap: wrap;
           gap: 10px;
-          margin-top: 19px;
+          margin-top: 20px;
+          padding-top: 17px;
+          border-top: 1px solid #302e29;
         }
         .toolbar {
           display: grid;
           grid-template-columns: minmax(180px, 1fr) 180px 190px;
           gap: 11px;
-          margin-bottom: 15px;
+          margin-bottom: 16px;
         }
-        .toolbar input { min-width: 0; }
-        .toolbar select { width: 100%; }
+        .toolbar input, .toolbar select { min-width: 0; }
         .bulkbar {
           display: flex;
           flex-wrap: wrap;
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          margin: 13px 0;
-          padding: 12px;
-          border: 1px solid #343434;
+          margin: 14px 0;
+          padding: 13px;
+          border: 1px solid #34312b;
           border-radius: 10px;
-          background: #191919;
+          background: #191816;
         }
         .bulk-actions {
           display: flex;
@@ -818,47 +938,60 @@ export default function AdminVideosPage() {
           gap: 8px;
         }
         .small-button {
-          min-height: 34px;
-          padding: 8px 11px;
-          border: 1px solid #414141;
+          min-height: 35px;
+          padding: 8px 12px;
+          border: 1px solid #49453c;
           border-radius: 8px;
-          background: #222;
-          color: #eee;
+          background: #22211e;
+          color: #e6dfd2;
           font-size: 11px;
           font-weight: 700;
           cursor: pointer;
+          transition: .2s ease;
         }
-        .small-button:hover, .button:hover, .nav-link:hover {
-          border-color: #a43a44;
+        .small-button:hover {
+          border-color: #b99a5d;
+          color: #e5c987;
         }
+        .small-button:disabled { opacity: .45; cursor: not-allowed; }
         .danger {
-          border-color: #71313a;
-          color: #ff9ca5;
+          border-color: #68413b;
+          color: #e9a99e;
+        }
+        .danger:hover {
+          border-color: #bd6e61;
+          color: #ffc2b8;
         }
         .video-list {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 15px;
-          margin-top: 17px;
+          gap: 16px;
+          margin-top: 18px;
         }
         .video-card {
           min-width: 0;
           overflow: hidden;
-          border: 1px solid #303030;
+          border: 1px solid #38352e;
           border-radius: 13px;
-          background: #171717;
+          background: #191918;
+          transition: border-color .2s, transform .2s, box-shadow .2s;
+        }
+        .video-card:hover {
+          border-color: #75613e;
+          transform: translateY(-2px);
+          box-shadow: 0 12px 28px rgba(0,0,0,.22);
         }
         .thumb-wrap {
           position: relative;
           overflow: hidden;
-          background: #222;
+          background: #242321;
         }
         .thumbnail {
           display: block;
           width: 100%;
           aspect-ratio: 16 / 9;
           object-fit: cover;
-          transition: transform .25s ease;
+          transition: transform .3s ease;
         }
         .video-card:hover .thumbnail { transform: scale(1.025); }
         .preview-button {
@@ -867,83 +1000,126 @@ export default function AdminVideosPage() {
           display: grid;
           place-items: center;
           border: 0;
-          background: rgba(0,0,0,.12);
+          background: rgba(0,0,0,.16);
           color: #fff;
-          font-size: 34px;
+          font-size: 38px;
           cursor: pointer;
-          text-shadow: 0 2px 10px #000;
+          text-shadow: 0 2px 12px #000;
+        }
+        .play-circle {
+          display: grid;
+          width: 58px;
+          height: 58px;
+          place-items: center;
+          border: 1px solid rgba(255,255,255,.65);
+          border-radius: 50%;
+          background: rgba(15,15,15,.72);
+          transition: transform .2s, background .2s;
+        }
+        .preview-button:hover .play-circle {
+          transform: scale(1.08);
+          background: rgba(214,179,106,.92);
+          color: #15120c;
         }
         .select-check {
           position: absolute;
           top: 12px;
           left: 12px;
           display: grid;
-          width: 28px;
-          height: 28px;
+          width: 30px;
+          height: 30px;
           place-items: center;
-          border: 1px solid #777;
-          border-radius: 7px;
-          background: rgba(0,0,0,.8);
+          border: 1px solid #8b826f;
+          border-radius: 8px;
+          background: rgba(0,0,0,.78);
         }
         .select-check input {
           width: 16px;
           min-height: 16px;
-          accent-color: #e11d2e;
+          margin: 0;
+          accent-color: #d6b36a;
         }
-        .video-content { padding: 15px; }
+        .video-content { padding: 16px; }
         .video-title {
           margin: 0;
-          color: #fff;
+          color: #f4efe5;
           font-size: 15px;
+          font-weight: 800;
           line-height: 1.5;
           overflow-wrap: anywhere;
         }
         .video-meta {
-          margin-top: 6px;
-          color: #999;
+          margin-top: 7px;
+          color: #a49c8e;
           font-size: 11px;
-          line-height: 1.6;
+          line-height: 1.7;
           overflow-wrap: anywhere;
         }
         .badges {
           display: flex;
           flex-wrap: wrap;
           gap: 7px;
-          margin-top: 12px;
+          margin-top: 13px;
         }
         .badge {
+          display: inline-flex;
+          align-items: center;
           padding: 5px 9px;
-          border: 1px solid #414141;
+          border: 1px solid #49453c;
           border-radius: 20px;
-          color: #ccc;
+          background: #211f1b;
+          color: #c9c1b3;
           font-size: 10px;
           font-weight: 700;
         }
-        .badge-red {
-          border-color: #71313a;
-          background: #281215;
-          color: #ff9ca5;
+        .badge-gold {
+          border-color: #6f5b35;
+          background: #2b2417;
+          color: #e4c783;
         }
         .badge-green {
-          border-color: #285c3c;
-          background: #102117;
-          color: #a9edc0;
+          border-color: #3f5a3c;
+          background: #182218;
+          color: #b5d5a7;
+        }
+        .badge-red {
+          border-color: #68413b;
+          background: #281916;
+          color: #e9a99e;
         }
         .video-actions {
           display: flex;
           flex-wrap: wrap;
           gap: 7px;
-          margin-top: 14px;
-          padding-top: 13px;
-          border-top: 1px solid #303030;
+          margin-top: 15px;
+          padding-top: 14px;
+          border-top: 1px solid #34312b;
         }
         .empty {
           grid-column: 1 / -1;
-          padding: 38px 15px;
-          color: #999;
+          padding: 42px 15px;
+          border: 1px dashed #49443a;
+          border-radius: 12px;
+          color: #a49c8e;
           text-align: center;
-          line-height: 1.7;
+          line-height: 1.8;
         }
+        .empty-icon {
+          margin-bottom: 10px;
+          color: #d6b36a;
+          font-size: 26px;
+        }
+        .footer-note {
+          margin-top: 20px;
+          padding: 14px 16px;
+          border: 1px solid #34312b;
+          border-radius: 10px;
+          background: #141311;
+          color: #918a7e;
+          font-size: 11px;
+          line-height: 1.8;
+        }
+        .footer-note strong { color: #d6b36a; }
         .modal-backdrop {
           position: fixed;
           z-index: 100;
@@ -951,38 +1127,42 @@ export default function AdminVideosPage() {
           display: grid;
           place-items: center;
           padding: 20px;
-          background: rgba(0,0,0,.85);
+          background: rgba(0,0,0,.88);
+          backdrop-filter: blur(5px);
         }
         .modal {
           width: 100%;
-          max-width: 850px;
+          max-width: 900px;
           overflow: hidden;
-          border: 1px solid #444;
+          border: 1px solid #5a4b32;
           border-radius: 15px;
-          background: #151515;
+          background: #151514;
+          box-shadow: 0 25px 90px rgba(0,0,0,.6);
         }
         .modal-head {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          padding: 14px 17px;
+          padding: 15px 18px;
+          border-bottom: 1px solid #39352d;
         }
         .modal-title {
           overflow: hidden;
-          color: #fff;
+          color: #f5f1e8;
           font-size: 14px;
-          font-weight: 700;
+          font-weight: 800;
           text-overflow: ellipsis;
           white-space: nowrap;
         }
         .close-button {
-          width: 34px;
-          height: 34px;
-          border: 1px solid #444;
+          width: 35px;
+          height: 35px;
+          flex-shrink: 0;
+          border: 1px solid #514b40;
           border-radius: 8px;
-          background: #222;
-          color: #fff;
+          background: #22211e;
+          color: #e5c987;
           cursor: pointer;
         }
         .player {
@@ -992,7 +1172,7 @@ export default function AdminVideosPage() {
           border: 0;
           background: #000;
         }
-        @media (max-width: 850px) {
+        @media (max-width: 900px) {
           .video-list { grid-template-columns: 1fr; }
           .toolbar { grid-template-columns: 1fr 1fr; }
           .toolbar input { grid-column: 1 / -1; }
@@ -1009,18 +1189,30 @@ export default function AdminVideosPage() {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
           }
-          .nav-link { text-align: center; }
+          .nav-link { padding: 10px 7px; text-align: center; }
+          .heading-side { align-self: flex-start; }
           .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
           .stat { padding: 15px; }
-          .stat-number { font-size: 27px; }
+          .stat-number { font-size: 28px; }
           .panel { padding: 15px; }
           .form-grid { grid-template-columns: 1fr; }
           .full { grid-column: auto; }
           .toolbar { grid-template-columns: 1fr; }
           .toolbar input { grid-column: auto; }
-          .bulkbar { align-items: flex-start; flex-direction: column; }
+          .bulkbar {
+            align-items: flex-start;
+            flex-direction: column;
+          }
           .bulk-actions { width: 100%; }
           .bulk-actions button { flex: 1; }
+          .video-actions button { flex: 1 1 auto; }
+          .modal-backdrop { padding: 10px; }
+        }
+        @media (max-width: 380px) {
+          .stats { gap: 8px; }
+          .stat-label { font-size: 9px; }
+          .stat-number { font-size: 25px; }
+          .panel-head { align-items: flex-start; }
         }
       `}</style>
 
@@ -1028,11 +1220,15 @@ export default function AdminVideosPage() {
         <header className="topbar">
           <div>
             <div className="brand">PALMYRA<span>.</span></div>
-            <div className="subtitle">Store administration / Video studio</div>
+            <div className="subtitle">
+              ADMINISTRATION / CONTENT MANAGEMENT
+            </div>
           </div>
 
           <div className="actions">
-            <Link href="/" className="button">View website ↗</Link>
+            <Link href="/" className="button">
+              View website ↗
+            </Link>
             <button
               className="button primary"
               onClick={() => void loadVideos()}
@@ -1043,48 +1239,90 @@ export default function AdminVideosPage() {
           </div>
         </header>
 
-        <nav className="navigation">
-          <Link href="/admin" className="nav-link">Orders</Link>
-          <Link href="/admin/analytics" className="nav-link">Analytics</Link>
-          <Link href="/admin/products" className="nav-link">Products</Link>
+        <nav className="navigation" aria-label="Admin navigation">
+          <Link href="/admin" className="nav-link">
+            Orders
+          </Link>
+
+          <Link href="/admin/analytics" className="nav-link">
+            Analytics
+          </Link>
+
+          <Link href="/admin/products" className="nav-link">
+            Products
+          </Link>
+
           <Link href="/admin/videos" className="nav-link active">
-            Video studio
+            YouTube Video Manager
+          </Link>
+
+          <Link href="/admin/local-videos" className="nav-link">
+            Local Video Manager
           </Link>
         </nav>
 
         <section className="heading">
           <div>
-            <div className="eyebrow">Content management</div>
-            <h1>Video Studio</h1>
+            <div className="eyebrow">Palmyra Media / Content Studio</div>
+            <h1>YouTube Video Manager</h1>
             <p>
-              Manage your Palmyra YouTube library, organize categories,
-              control visibility and choose featured videos.
-              Local videos and permanent banners remain managed in VS Code.
+              Manage your YouTube content library. Add videos, organize
+              categories, update information, control visibility and select
+              featured content. Your separately uploaded local videos are
+              managed in the Local Video Manager.
             </p>
+          </div>
+
+          <div className="heading-side">
+            YOUTUBE LIBRARY
           </div>
         </section>
 
-        {error && <div className="error" role="alert">{error}</div>}
-        {notice && <div className="notice" role="status">{notice}</div>}
+        {error && (
+          <div className="error" role="alert">
+            {error}
+          </div>
+        )}
+
+        {notice && (
+          <div className="notice" role="status">
+            {notice}
+          </div>
+        )}
 
         <section className="stats">
           <div className="stat">
-            <div className="stat-label">TOTAL VIDEOS</div>
+            <div className="stat-top">
+              <div className="stat-label">TOTAL VIDEOS</div>
+              <div className="stat-icon">▤</div>
+            </div>
             <div className="stat-number">{stats.total}</div>
             <div className="stat-line" />
           </div>
+
           <div className="stat">
-            <div className="stat-label">VISIBLE</div>
+            <div className="stat-top">
+              <div className="stat-label">VISIBLE VIDEOS</div>
+              <div className="stat-icon">◉</div>
+            </div>
             <div className="stat-number">{stats.visible}</div>
             <div className="stat-line" />
           </div>
+
           <div className="stat">
-            <div className="stat-label">FEATURED</div>
+            <div className="stat-top">
+              <div className="stat-label">FEATURED VIDEOS</div>
+              <div className="stat-icon">✦</div>
+            </div>
             <div className="stat-number">{stats.featured}</div>
             <div className="stat-line" />
           </div>
+
           <div className="stat">
-            <div className="stat-label">HIDDEN</div>
+            <div className="stat-top">
+              <div className="stat-label">HIDDEN VIDEOS</div>
+              <div className="stat-icon">◌</div>
+            </div>
             <div className="stat-number">{stats.hidden}</div>
             <div className="stat-line" />
           </div>
@@ -1092,14 +1330,31 @@ export default function AdminVideosPage() {
 
         <section className="panel">
           <div className="panel-head">
-            <h2>{editingId ? "Edit video details" : "Add a YouTube video"}</h2>
-            {editingId && <span className="badge badge-red">Editing</span>}
+            <div className="panel-title-wrap">
+              <div className="panel-icon">＋</div>
+              <div>
+                <h2>
+                  {editingId ? "Edit YouTube video" : "Add a YouTube video"}
+                </h2>
+                <div className="panel-subtitle">
+                  {editingId
+                    ? "Update the selected video's information."
+                    : "Add a new video to your Palmyra content library."}
+                </div>
+              </div>
+            </div>
+
+            {editingId && (
+              <span className="badge badge-gold">EDITING</span>
+            )}
           </div>
 
           <form onSubmit={editingId ? saveEdit : addVideo}>
             <div className="form-grid">
               <div className="field full">
-                <label htmlFor="youtubeUrl">YouTube video URL or ID</label>
+                <label htmlFor="youtubeUrl">
+                  YouTube video URL or ID
+                </label>
                 <input
                   id="youtubeUrl"
                   value={form.youtubeUrl}
@@ -1112,7 +1367,7 @@ export default function AdminVideosPage() {
                 />
                 {editingId && (
                   <span className="muted">
-                    The video ID cannot be changed when editing.
+                    The YouTube video ID cannot be changed while editing.
                   </span>
                 )}
               </div>
@@ -1163,7 +1418,7 @@ export default function AdminVideosPage() {
                   ))}
                 </datalist>
                 <span className="muted">
-                  Choose an existing category or type a new category name.
+                  Select an existing category or enter a category name.
                 </span>
               </div>
 
@@ -1175,7 +1430,7 @@ export default function AdminVideosPage() {
                   onChange={(event) =>
                     updateForm("description", event.target.value)
                   }
-                  placeholder="Enter a short description"
+                  placeholder="Write a short description for this video..."
                   maxLength={500}
                 />
               </div>
@@ -1203,7 +1458,7 @@ export default function AdminVideosPage() {
                 {saving
                   ? "Saving..."
                   : editingId
-                    ? "Save changes"
+                    ? "Save video changes"
                     : "＋ Add YouTube video"}
               </button>
 
@@ -1223,14 +1478,25 @@ export default function AdminVideosPage() {
 
         <section className="panel">
           <div className="panel-head">
-            <h2>Video library</h2>
-            <span className="badge">{videos.length} videos</span>
+            <div className="panel-title-wrap">
+              <div className="panel-icon">▤</div>
+              <div>
+                <h2>YouTube Content Library</h2>
+                <div className="panel-subtitle">
+                  Search, filter, preview and manage your video entries.
+                </div>
+              </div>
+            </div>
+
+            <span className="badge badge-gold">
+              {videos.length} VIDEOS
+            </span>
           </div>
 
           <div className="toolbar">
             <input
               type="search"
-              placeholder="Search title, creator or video ID..."
+              placeholder="⌕  Search title, creator or video ID..."
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               aria-label="Search videos"
@@ -1278,7 +1544,7 @@ export default function AdminVideosPage() {
                 }
                 onChange={selectAllVisible}
               />
-              Select all visible results
+              Select all filtered videos
             </label>
 
             <div className="bulk-actions">
@@ -1290,6 +1556,7 @@ export default function AdminVideosPage() {
               >
                 {bulkLoading ? "Updating..." : "Hide selected"}
               </button>
+
               <button
                 className="small-button"
                 type="button"
@@ -1305,10 +1572,16 @@ export default function AdminVideosPage() {
 
           <div className="video-list">
             {loading ? (
-              <div className="empty">Loading video library...</div>
+              <div className="empty">
+                <div className="empty-icon">◌</div>
+                Loading YouTube library...
+              </div>
             ) : visibleVideos.length === 0 ? (
               <div className="empty">
-                No videos found. Add a YouTube video using the form above.
+                <div className="empty-icon">▤</div>
+                No videos found.
+                <br />
+                Add a YouTube video using the form above or change your filters.
               </div>
             ) : (
               visibleVideos.map((video) => (
@@ -1316,7 +1589,9 @@ export default function AdminVideosPage() {
                   <div className="thumb-wrap">
                     <img
                       className="thumbnail"
-                      src={`https://img.youtube.com/vi/${video.youtube_id}/hqdefault.jpg`}
+                      src={`https://img.youtube.com/vi/${encodeURIComponent(
+                        video.youtube_id,
+                      )}/hqdefault.jpg`}
                       alt={`${video.title} thumbnail`}
                       loading="lazy"
                     />
@@ -1327,7 +1602,7 @@ export default function AdminVideosPage() {
                       onClick={() => setPreviewVideo(video)}
                       aria-label={`Preview ${video.title}`}
                     >
-                      ▶
+                      <span className="play-circle">▶</span>
                     </button>
 
                     <label className="select-check">
@@ -1344,7 +1619,8 @@ export default function AdminVideosPage() {
                     <h3 className="video-title">{video.title}</h3>
 
                     <div className="video-meta">
-                      {video.name || "Creator not specified"} · {video.category}
+                      {video.name || "Creator not specified"} ·{" "}
+                      {video.category}
                     </div>
 
                     {video.description && (
@@ -1359,9 +1635,13 @@ export default function AdminVideosPage() {
 
                     <div className="badges">
                       <span className="badge">{video.category}</span>
+
                       {video.featured && (
-                        <span className="badge badge-red">Featured</span>
+                        <span className="badge badge-gold">
+                          ✦ Featured
+                        </span>
                       )}
+
                       {video.is_hidden ? (
                         <span className="badge badge-red">Hidden</span>
                       ) : (
@@ -1375,7 +1655,7 @@ export default function AdminVideosPage() {
                         type="button"
                         onClick={() => setPreviewVideo(video)}
                       >
-                        Preview
+                        ▶ Preview
                       </button>
 
                       <button
@@ -1391,7 +1671,7 @@ export default function AdminVideosPage() {
                         type="button"
                         onClick={() => void toggleFeatured(video)}
                       >
-                        {video.featured ? "Unfeature" : "Make featured"}
+                        {video.featured ? "Remove featured" : "✦ Feature"}
                       </button>
 
                       <button
@@ -1417,10 +1697,11 @@ export default function AdminVideosPage() {
           </div>
         </section>
 
-        <div className="muted" style={{ marginTop: 20 }}>
-          Note: This page manages Admin YouTube library entries only.
-          Local videos, thumbnails and permanent banners remain managed
-          through lib/videos.ts and your project files.
+        <div className="footer-note">
+          <strong>VIDEO LIBRARY SEPARATION:</strong> This page manages
+          YouTube video entries only. Use the Local Video Manager for videos
+          uploaded to Supabase Storage. Your three permanent Home hero/banner
+          videos remain separate and are not managed or changed by this page.
         </div>
       </div>
 
@@ -1434,11 +1715,12 @@ export default function AdminVideosPage() {
             className="modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Video preview"
+            aria-label="YouTube video preview"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="modal-head">
               <div className="modal-title">{previewVideo.title}</div>
+
               <button
                 className="close-button"
                 type="button"
@@ -1451,7 +1733,9 @@ export default function AdminVideosPage() {
 
             <iframe
               className="player"
-              src={`https://www.youtube-nocookie.com/embed/${previewVideo.youtube_id}?autoplay=1&rel=0`}
+              src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(
+                previewVideo.youtube_id,
+              )}?autoplay=1&rel=0`}
               title={previewVideo.title}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
