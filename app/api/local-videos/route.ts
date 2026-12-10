@@ -5,30 +5,23 @@ import { NextRequest, NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+type SupabaseClient = any;
+
 const VIDEO_BUCKET = "palmyra-local-videos";
 const THUMBNAIL_BUCKET = "palmyra-local-thumbnails";
 
-type SupabaseClient = any;
-
-function errorResponse(message: string) {
-  return NextResponse.json(
-    { error: message },
-    { status: 500 }
-  );
-}
-
 export async function GET(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const secretKey = process.env.SUPABASE_SECRET_KEY;
 
-  if (!url || !key) {
-    return errorResponse(
-      "Supabase public configuration is missing."
+  if (!url || !secretKey) {
+    return NextResponse.json(
+      { error: "Supabase server configuration is missing." },
+      { status: 500 }
     );
   }
 
-  const supabase: SupabaseClient = createClient(url, key, {
+  const supabase: SupabaseClient = createClient(url, secretKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
@@ -52,7 +45,10 @@ export async function GET(request: NextRequest) {
       );
 
   if (categoryError) {
-    return errorResponse(categoryError.message);
+    return NextResponse.json(
+      { error: categoryError.message },
+      { status: 500 }
+    );
   }
 
   const { data: videoRows, error: videoError } =
@@ -65,13 +61,17 @@ export async function GET(request: NextRequest) {
       .order("created_at", { ascending: false });
 
   if (videoError) {
-    return errorResponse(videoError.message);
+    return NextResponse.json(
+      { error: videoError.message },
+      { status: 500 }
+    );
   }
 
   const categories = (categoryRows || [])
     .filter((category: any) => {
       if (page === "home") return category.home_enabled;
       if (page === "watch") return category.watch_enabled;
+
       return category.home_enabled || category.watch_enabled;
     })
     .sort((a: any, b: any) => {
@@ -92,9 +92,7 @@ export async function GET(request: NextRequest) {
 
   const videos = (videoRows || [])
     .filter((video: any) => {
-      if (!allowedCategories.has(video.category)) {
-        return false;
-      }
+      if (!allowedCategories.has(video.category)) return false;
 
       if (page === "home") return video.show_on_home;
       if (page === "watch") return video.show_on_watch;
@@ -120,15 +118,11 @@ export async function GET(request: NextRequest) {
       featured: false,
       show_on_home: video.show_on_home,
       show_on_watch: video.show_on_watch,
-      is_hidden: video.is_hidden,
       created_at: video.created_at,
     }));
 
   return NextResponse.json(
-    {
-      videos,
-      categories,
-    },
+    { videos, categories },
     {
       headers: {
         "Cache-Control": "no-store, max-age=0",
