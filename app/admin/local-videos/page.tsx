@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -425,19 +424,22 @@ export default function AdminLocalVideosPage() {
   }
 
   const inputClass =
-    "w-full rounded-xl border border-white/10 bg-[#202024] px-4 py-3 text-sm text-white outline-none focus:border-[#d6b36a]";
+    "w-full rounded-xl border border-white/10 bg-[#202024] px-4 py-3 text-sm text-white outline-none focus:border-[#ef3038]";
 
   const labelClass =
     "mb-2 block text-xs font-semibold uppercase tracking-wider text-gray-400";
 
   const buttonClass =
-    "rounded-xl bg-[#d6b36a] px-5 py-3 text-sm font-bold text-black transition hover:bg-[#e7c782] disabled:cursor-not-allowed disabled:opacity-50";
+    "rounded-xl bg-[#ef3038] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#ff6872] disabled:cursor-not-allowed disabled:opacity-50";
 
   if (accessDenied) {
     return (
       <main className="min-h-screen bg-[#111114] p-8 text-white">
         <h1 className="text-2xl font-bold">Administrator access only</h1>
-        <Link href="/login?next=/admin/local-videos" className="mt-4 inline-block text-[#d6b36a]">
+        <Link
+          href="/login?next=/admin/local-videos"
+          className="mt-4 inline-block text-[#ef3038]"
+        >
           Sign in
         </Link>
       </main>
@@ -449,7 +451,7 @@ export default function AdminLocalVideosPage() {
       <div className="mx-auto max-w-7xl">
         <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#d6b36a]">
+            <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#ef3038]">
               PALMYRA TV / ADMIN
             </p>
             <h1 className="mt-2 text-3xl font-bold sm:text-4xl">
@@ -476,10 +478,10 @@ export default function AdminLocalVideosPage() {
           </div>
         </header>
 
-        <div className="mb-6 rounded-2xl border border-[#d6b36a]/25 bg-[#d6b36a]/5 p-4 text-sm text-gray-300">
-          <strong className="text-[#d6b36a]">Protected:</strong>{" "}
+        <div className="mb-6 rounded-2xl border border-[#ef3038]/25 bg-[#ef3038]/5 p-4 text-sm text-gray-300">
+          <strong className="text-[#ef3038]">Protected:</strong>{" "}
           Your existing three Home banner videos remain in
-          <code className="mx-1 text-[#d6b36a]">public/videos</code>
+          <code className="mx-1 text-[#ef3038]">public/videos</code>
           and are not managed by this page.
         </div>
 
@@ -537,7 +539,7 @@ export default function AdminLocalVideosPage() {
                   ))}
                 </select>
                 {categories.length === 0 && (
-                  <p className="mt-2 text-xs text-yellow-300">
+                  <p className="mt-2 text-xs text-red-300">
                     Create a category in YouTube Manager first.
                   </p>
                 )}
@@ -639,7 +641,7 @@ export default function AdminLocalVideosPage() {
                   onChange={(e) =>
                     setForm({ ...form, show_on_home: e.target.checked })
                   }
-                  className="accent-[#d6b36a]"
+                  className="accent-[#ef3038]"
                 />
                 Show on Home
               </label>
@@ -651,7 +653,7 @@ export default function AdminLocalVideosPage() {
                   onChange={(e) =>
                     setForm({ ...form, show_on_watch: e.target.checked })
                   }
-                  className="accent-[#d6b36a]"
+                  className="accent-[#ef3038]"
                 />
                 Show on Watch
               </label>
@@ -718,7 +720,7 @@ export default function AdminLocalVideosPage() {
                   <div className="space-y-3 p-4">
                     <div>
                       <h3 className="font-bold">{video.title}</h3>
-                      <p className="mt-1 text-xs text-[#d6b36a]">
+                      <p className="mt-1 text-xs text-[#ef3038]">
                         {video.category}
                       </p>
                       <p className="mt-2 line-clamp-2 text-sm text-gray-400">
@@ -877,7 +879,7 @@ export default function AdminLocalVideosPage() {
                           show_on_home: e.target.checked,
                         })
                       }
-                      className="accent-[#d6b36a]"
+                      className="accent-[#ef3038]"
                     />
                     Show on Home
                   </label>
@@ -892,7 +894,7 @@ export default function AdminLocalVideosPage() {
                           show_on_watch: e.target.checked,
                         })
                       }
-                      className="accent-[#d6b36a]"
+                      className="accent-[#ef3038]"
                     />
                     Show on Watch
                   </label>
