@@ -346,13 +346,13 @@ export default function WatchPage() {
             </p>
 
             <div className="mt-8 flex flex-wrap gap-3">
-              <a
-                href="#video-library"
+              <Link
+                href="/store"
                 className="inline-flex min-h-12 items-center justify-center gap-2.5 rounded-xl bg-red-600 px-6 py-3 text-sm font-bold transition hover:bg-red-500"
               >
                 Explore Palmyra
                 <span aria-hidden="true">↓</span>
-              </a>
+              </Link>
 
               <a
                 href="#video-library"
