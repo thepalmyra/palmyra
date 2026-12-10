@@ -3,11 +3,27 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { videos, watchCategories, type VideoItem } from "@/lib/videos";
+import { videos, type VideoItem } from "@/lib/videos";
 
 const FALLBACK_THUMBNAIL = "/images/video-placeholder.jpg";
 
-function getYoutubeId(video: VideoItem): string | undefined {
+type ManagedVideo = VideoItem & {
+  thumbnailUrl?: string;
+  videoUrl?: string;
+  thumbnail?: string;
+  show_on_home?: boolean;
+  show_on_watch?: boolean;
+  created_at?: string;
+};
+
+type WatchCategory = {
+  name: string;
+  description?: string | null;
+  watch_enabled?: boolean;
+  watch_sort_order?: number;
+};
+
+function getYoutubeId(video: ManagedVideo): string | undefined {
   if (video.type === "youtube") {
     return video.youtubeId || video.id;
   }
@@ -22,14 +38,22 @@ function getYoutubeId(video: VideoItem): string | undefined {
   );
 }
 
-function getThumbnail(video: VideoItem): string {
+function getThumbnail(video: ManagedVideo): string {
+  if (video.type === "local") {
+    return (
+      video.thumbnailUrl ||
+      video.thumbnail ||
+      FALLBACK_THUMBNAIL
+    );
+  }
+
   const youtubeId = getYoutubeId(video);
 
   if (youtubeId) {
     return `https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg`;
   }
 
-  return video.thumbnail || FALLBACK_THUMBNAIL;
+  return video.thumbnailUrl || video.thumbnail || FALLBACK_THUMBNAIL;
 }
 
 function PlayIcon({ size = 20 }: { size?: number }) {
@@ -63,8 +87,9 @@ function SearchIcon() {
   );
 }
 
-function VideoCard({ video }: { video: VideoItem }) {
+function VideoCard({ video }: { video: ManagedVideo }) {
   const title = video.title || "Palmyra Original";
+  const isLocal = video.type === "local";
 
   return (
     <Link
@@ -82,11 +107,6 @@ function VideoCard({ video }: { video: VideoItem }) {
           onError={(event) => {
             const image = event.currentTarget;
 
-            if (getYoutubeId(video)) {
-              image.style.visibility = "hidden";
-              return;
-            }
-
             if (image.dataset.fallbackApplied !== "true") {
               image.dataset.fallbackApplied = "true";
               image.src = FALLBACK_THUMBNAIL;
@@ -97,9 +117,13 @@ function VideoCard({ video }: { video: VideoItem }) {
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/10" />
 
         <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full border border-white/15 bg-black/65 px-2.5 py-1.5 backdrop-blur-md">
-          <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              isLocal ? "bg-red-500" : "bg-red-500"
+            }`}
+          />
           <span className="text-[9px] font-bold uppercase tracking-[0.16em] text-white">
-            YouTube
+            {isLocal ? "Palmyra Video" : "YouTube"}
           </span>
         </div>
 
@@ -139,13 +163,14 @@ export default function WatchPage() {
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
   const [featuredIndex, setFeaturedIndex] = useState(0);
-  const [adminVideos, setAdminVideos] = useState<VideoItem[]>([]);
+  const [adminVideos, setAdminVideos] = useState<ManagedVideo[]>([]);
+  const [adminCategories, setAdminCategories] = useState<WatchCategory[]>([]);
   const [loadingVideos, setLoadingVideos] = useState(true);
   const [loadError, setLoadError] = useState("");
 
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  // Load visible YouTube videos added through Admin.
+  // Load Admin-managed YouTube and local videos for the Watch page.
   useEffect(() => {
     let cancelled = false;
 
@@ -154,23 +179,66 @@ export default function WatchPage() {
         setLoadingVideos(true);
         setLoadError("");
 
-        const response = await fetch("/api/videos", {
-          method: "GET",
-          cache: "no-store",
-        });
+        const [youtubeResponse, localResponse] = await Promise.all([
+          fetch("/api/videos?page=watch", {
+            method: "GET",
+            cache: "no-store",
+          }),
+          fetch("/api/local-videos?page=watch", {
+            method: "GET",
+            cache: "no-store",
+          }),
+        ]);
 
-        const result = await response.json();
+        const [youtubeResult, localResult] = await Promise.all([
+          youtubeResponse.json(),
+          localResponse.json(),
+        ]);
 
-        if (!response.ok) {
-          throw new Error(result.error || "Unable to load videos.");
+        if (!youtubeResponse.ok) {
+          throw new Error(
+            youtubeResult.error || "Unable to load YouTube videos."
+          );
         }
 
-        if (!Array.isArray(result.videos)) {
+        if (!localResponse.ok) {
+          throw new Error(
+            localResult.error || "Unable to load local videos."
+          );
+        }
+
+        if (
+          !Array.isArray(youtubeResult.videos) ||
+          !Array.isArray(localResult.videos)
+        ) {
           throw new Error("Invalid video response from server.");
         }
 
         if (!cancelled) {
-          setAdminVideos(result.videos);
+          const combinedVideos: ManagedVideo[] = [
+            ...youtubeResult.videos,
+            ...localResult.videos,
+          ];
+
+          setAdminVideos(combinedVideos);
+
+          const categories: WatchCategory[] = Array.isArray(
+            youtubeResult.categories
+          )
+            ? youtubeResult.categories
+            : Array.isArray(localResult.categories)
+              ? localResult.categories
+              : [];
+
+          setAdminCategories(
+            categories
+              .filter((category) => category.watch_enabled !== false)
+              .sort(
+                (a, b) =>
+                  (a.watch_sort_order ?? 0) -
+                  (b.watch_sort_order ?? 0)
+              )
+          );
         }
       } catch (error) {
         console.error("Watch page video loading error:", error);
@@ -196,7 +264,7 @@ export default function WatchPage() {
     };
   }, []);
 
-  // Only local Palmyra intro videos are used for the autoplaying banner.
+  // Only the original local Palmyra intro videos power the hero banner.
   const featuredVideos = useMemo(
     () =>
       videos.filter(
@@ -210,44 +278,43 @@ export default function WatchPage() {
       ? featuredVideos[featuredIndex % featuredVideos.length]
       : undefined;
 
-  // Admin YouTube videos are loaded from Supabase.
+  // Both YouTube and uploaded local Admin videos appear in the library.
   const libraryVideos = useMemo(
     () =>
-      adminVideos.filter(
-        (video) =>
-          video.type === "youtube" && Boolean(video.category?.trim())
-      ),
+      adminVideos.filter((video) => Boolean(video.category?.trim())),
     [adminVideos]
   );
 
-  // Category order is controlled by watchCategories in lib/videos.ts.
+  // Category names and ordering come from Admin.
   const categories = useMemo(() => {
-    const allCategories = Array.from(
+    const availableCategories = new Set(
+      libraryVideos
+        .map((video) => video.category?.trim().toLowerCase())
+        .filter((category): category is string => Boolean(category))
+    );
+
+    const orderedCategories = adminCategories
+      .filter((category) =>
+        availableCategories.has(category.name.trim().toLowerCase())
+      )
+      .map((category) => category.name.trim());
+
+    // Fallback for videos whose category is not in the category response.
+    const extraCategories = Array.from(
       new Set(
         libraryVideos
           .map((video) => video.category?.trim())
           .filter((category): category is string => Boolean(category))
       )
+    ).filter(
+      (category) =>
+        !orderedCategories.some(
+          (ordered) => ordered.toLowerCase() === category.toLowerCase()
+        )
     );
 
-    const categoryOrder = watchCategories.map((item) =>
-      item.category.trim().toLowerCase()
-    );
-
-    return allCategories.sort((a, b) => {
-      const aIndex = categoryOrder.indexOf(a.toLowerCase());
-      const bIndex = categoryOrder.indexOf(b.toLowerCase());
-
-      if (aIndex !== -1 && bIndex === -1) return -1;
-      if (aIndex === -1 && bIndex !== -1) return 1;
-
-      if (aIndex === -1 && bIndex === -1) {
-        return a.localeCompare(b);
-      }
-
-      return aIndex - bIndex;
-    });
-  }, [libraryVideos]);
+    return [...orderedCategories, ...extraCategories];
+  }, [libraryVideos, adminCategories]);
 
   const filteredVideos = useMemo(() => {
     const query = search.trim().toLowerCase();
