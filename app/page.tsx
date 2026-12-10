@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { homeCategories, videos, type VideoItem } from "@/lib/videos";
+import { videos, type VideoItem } from "@/lib/videos";
 import { createClient } from "@/lib/supabase/client";
 
 type HomepageProduct = {
@@ -15,9 +15,22 @@ type HomepageProduct = {
   image: string;
 };
 
+type ManagedVideo = VideoItem & {
+  thumbnailUrl?: string;
+  videoUrl?: string;
+  show_on_home?: boolean;
+  show_on_watch?: boolean;
+};
+
+type HomeCategory = {
+  name: string;
+  description?: string | null;
+  home_sort_order: number;
+};
+
 const FALLBACK_THUMBNAIL = "/images/video-placeholder.jpg";
 
-function getYoutubeId(video: VideoItem): string | undefined {
+function getYoutubeId(video: ManagedVideo): string | undefined {
   if (video.type === "youtube") {
     return video.youtubeId || video.id;
   }
@@ -32,14 +45,14 @@ function getYoutubeId(video: VideoItem): string | undefined {
   );
 }
 
-function thumbnail(video: VideoItem): string {
+function thumbnail(video: ManagedVideo): string {
   const youtubeId = getYoutubeId(video);
 
   if (youtubeId) {
     return `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg`;
   }
 
-  return video.thumbnail || FALLBACK_THUMBNAIL;
+  return video.thumbnailUrl || video.thumbnail || FALLBACK_THUMBNAIL;
 }
 
 function productImage(name: string): string {
@@ -100,7 +113,7 @@ function ArrowIcon({
   );
 }
 
-function VideoCard({ video }: { video: VideoItem }) {
+function VideoCard({ video }: { video: ManagedVideo }) {
   const title = video.title || "Palmyra Original";
   const youtubeId = getYoutubeId(video);
 
@@ -153,7 +166,7 @@ function VideoCard({ video }: { video: VideoItem }) {
         </div>
 
         <span className="absolute right-3 top-3 rounded-full border border-white/20 bg-black/60 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-white backdrop-blur">
-          YouTube
+          {video.type === "youtube" ? "YouTube" : "Palmyra Video"}
         </span>
       </div>
 
@@ -179,7 +192,7 @@ function VideoCollection({
   name: string;
   subtitle: string;
   category: string;
-  videoLibrary: VideoItem[];
+  videoLibrary: ManagedVideo[];
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -187,7 +200,6 @@ function VideoCollection({
 
   const collectionVideos = videoLibrary.filter(
     (video) =>
-      video.type === "youtube" &&
       video.category?.trim().toLowerCase() === category.trim().toLowerCase()
   );
 
@@ -285,7 +297,7 @@ function VideoCollection({
           aria-label={`${name} videos`}
         >
           {collectionVideos.map((video) => (
-            <VideoCard key={video.id} video={video} />
+            <VideoCard key={`${video.type}-${video.id}`} video={video} />
           ))}
         </div>
 
@@ -299,19 +311,12 @@ function VideoCollection({
 
 export default function HomePage() {
   const [products, setProducts] = useState<HomepageProduct[]>([]);
-  const [adminVideos, setAdminVideos] = useState<VideoItem[]>([]);
+  const [adminVideos, setAdminVideos] = useState<ManagedVideo[]>([]);
+  const [managedCategories, setManagedCategories] = useState<HomeCategory[]>([]);
   const [featuredIndex, setFeaturedIndex] = useState(0);
 
-  // Keep the local videos and add visible Admin YouTube videos.
-  const videoLibrary: VideoItem[] = [
-    ...videos,
-    ...adminVideos.filter(
-      (adminVideo) =>
-        !videos.some((localVideo) => localVideo.id === adminVideo.id)
-    ),
-  ];
-
-  // The hero continues to use only local featured videos.
+  // Keep the three original local banner videos separate.
+  // Admin-uploaded videos never enter this hero list.
   const featuredVideos = videos.filter(
     (video) => video.type === "local" && video.featured === true
   );
@@ -345,39 +350,65 @@ export default function HomePage() {
     };
   }, []);
 
-  // Load visible YouTube videos managed through the Admin dashboard.
+  // Load Home-enabled YouTube videos, local videos and category settings.
   useEffect(() => {
     let cancelled = false;
 
-    async function loadAdminVideos() {
+    async function loadHomeVideos() {
       try {
-        const response = await fetch("/api/videos", {
-          cache: "no-store",
-        });
+        const [youtubeResponse, localResponse] = await Promise.all([
+          fetch("/api/videos?page=home", { cache: "no-store" }),
+          fetch("/api/local-videos?page=home", { cache: "no-store" }),
+        ]);
 
-        if (!response.ok) {
-          throw new Error("Could not load Admin videos.");
+        if (!youtubeResponse.ok || !localResponse.ok) {
+          throw new Error("Could not load Home videos.");
         }
 
-        const result: { videos?: VideoItem[] } = await response.json();
+        const [youtubeResult, localResult] = await Promise.all([
+          youtubeResponse.json(),
+          localResponse.json(),
+        ]);
 
-        if (!cancelled && Array.isArray(result.videos)) {
-          setAdminVideos(
-            result.videos.filter(
-              (video) =>
-                video &&
-                typeof video.id === "string" &&
-                video.type === "youtube" &&
-                typeof video.category === "string"
+        if (cancelled) return;
+
+        const youtubeVideos = Array.isArray(youtubeResult.videos)
+          ? (youtubeResult.videos as ManagedVideo[])
+          : [];
+
+        const localVideos = Array.isArray(localResult.videos)
+          ? (localResult.videos as ManagedVideo[])
+          : [];
+
+        const combinedVideos = [
+          ...youtubeVideos,
+          ...localVideos,
+        ];
+
+        setAdminVideos(combinedVideos);
+
+        const categories = Array.isArray(youtubeResult.categories)
+          ? youtubeResult.categories
+          : [];
+
+        setManagedCategories(
+          categories
+            .filter(
+              (category: any) =>
+                typeof category.name === "string" &&
+                category.home_enabled !== false
             )
-          );
-        }
+            .sort(
+              (a: HomeCategory, b: HomeCategory) =>
+                a.home_sort_order - b.home_sort_order
+            )
+        );
       } catch (error) {
-        console.error("Home page Admin video loading error:", error);
+        console.error("Home page video loading error:", error);
       }
     }
 
-    void loadAdminVideos();
+    void loadHomeVideos();
 
     return () => {
       cancelled = true;
@@ -394,7 +425,7 @@ export default function HomePage() {
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#080808] text-white">
-      {/* HERO */}
+      {/* HERO — EXISTING THREE LOCAL BANNER VIDEOS ONLY */}
       <section className="relative isolate min-h-[600px] overflow-hidden bg-black sm:min-h-[680px] lg:min-h-[740px]">
         {featuredVideo && (
           <video
@@ -646,14 +677,17 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* VIDEO COLLECTIONS — SELECTED IN lib/videos.ts */}
-      {homeCategories.map((item) => (
+      {/* ADMIN-MANAGED HOME VIDEO COLLECTIONS */}
+      {managedCategories.map((category) => (
         <VideoCollection
-          key={item.category}
-          name={item.category}
-          subtitle={item.subtitle}
-          category={item.category}
-          videoLibrary={videoLibrary}
+          key={category.name}
+          name={category.name}
+          subtitle={
+            category.description ||
+            "Discover the latest videos from Palmyra."
+          }
+          category={category.name}
+          videoLibrary={adminVideos}
         />
       ))}
 
