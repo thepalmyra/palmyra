@@ -532,7 +532,7 @@ export default function AdminVideosPage() {
             place-items: center;
             padding: 24px;
             background: #0b0b0c;
-            color: #f5f1e8;
+            color: #f5f5f5;
             font-family: Arial, Helvetica, sans-serif;
           }
           .auth-card {
@@ -540,29 +540,29 @@ export default function AdminVideosPage() {
             max-width: 440px;
             padding: 42px;
             box-sizing: border-box;
-            border: 1px solid #39342a;
+            border: 1px solid #38383c;
             border-radius: 20px;
-            background: #151515;
+            background: #151516;
             text-align: center;
             box-shadow: 0 24px 80px rgba(0,0,0,.35);
           }
           .brand {
-            color: #f5f1e8;
+            color: #f5f5f5;
             font-size: 31px;
             font-weight: 900;
             letter-spacing: 4px;
             text-decoration: none;
           }
-          .brand span { color: #d6b36a; }
+          .brand span { color: #ef3038; }
           .caption {
             margin: 12px 0 32px;
-            color: #a18d65;
+            color: #ef555b;
             font-size: 10px;
             font-weight: 800;
             letter-spacing: 2.5px;
           }
           h1 { font-size: 25px; }
-          p { color: #aaa49a; font-size: 14px; line-height: 1.8; }
+          p { color: #a5a5aa; font-size: 14px; line-height: 1.8; }
           .auth-button {
             display: inline-flex;
             align-items: center;
@@ -570,29 +570,33 @@ export default function AdminVideosPage() {
             gap: 12px;
             margin-top: 20px;
             padding: 14px 22px;
-            border: 1px solid #d6b36a;
+            border: 1px solid #ef3038;
             border-radius: 9px;
-            background: #d6b36a;
-            color: #15120c;
+            background: #ef3038;
+            color: #fff;
             font-size: 13px;
             font-weight: 800;
             text-decoration: none;
             cursor: pointer;
           }
+          .auth-button:hover {
+            border-color: #ff454d;
+            background: #ff454d;
+          }
           .back-link {
             display: block;
             margin-top: 30px;
-            color: #aaa49a;
+            color: #a5a5aa;
             font-size: 13px;
             text-decoration: none;
           }
-          .back-link:hover { color: #d6b36a; }
+          .back-link:hover { color: #ff454d; }
           .loader {
             width: 32px;
             height: 32px;
             margin: 0 auto 20px;
-            border: 3px solid #39342a;
-            border-top-color: #d6b36a;
+            border: 3px solid #38383c;
+            border-top-color: #ef3038;
             border-radius: 50%;
             animation: spin .8s linear infinite;
           }
@@ -613,7 +617,7 @@ export default function AdminVideosPage() {
           padding: 30px;
           box-sizing: border-box;
           background: #0b0b0c;
-          color: #f5f1e8;
+          color: #f5f5f5;
           font-family: Arial, Helvetica, sans-serif;
         }
         .container {
@@ -629,15 +633,15 @@ export default function AdminVideosPage() {
           margin-bottom: 25px;
         }
         .brand {
-          color: #f5f1e8;
+          color: #f5f5f5;
           font-size: 27px;
           font-weight: 900;
           letter-spacing: 3px;
         }
-        .brand span { color: #d6b36a; }
+        .brand span { color: #ef3038; }
         .subtitle {
           margin-top: 7px;
-          color: #928b7d;
+          color: #929298;
           font-size: 12px;
           letter-spacing: .4px;
         }
@@ -654,10 +658,10 @@ export default function AdminVideosPage() {
           gap: 8px;
           padding: 10px 16px;
           box-sizing: border-box;
-          border: 1px solid #39362f;
+          border: 1px solid #39393e;
           border-radius: 9px;
-          background: #191919;
-          color: #e9e4d9;
+          background: #19191b;
+          color: #e9e9ec;
           font-size: 12px;
           font-weight: 700;
           text-decoration: none;
@@ -665,18 +669,18 @@ export default function AdminVideosPage() {
           transition: border-color .2s, background .2s, color .2s;
         }
         .button:hover, .nav-link:hover {
-          border-color: #b99a5d;
-          color: #e5c987;
+          border-color: #ef3038;
+          color: #ff555c;
         }
         .primary {
-          border-color: #d6b36a;
-          background: #d6b36a;
-          color: #17130b;
+          border-color: #ef3038;
+          background: #ef3038;
+          color: #fff;
         }
         .primary:hover {
-          border-color: #e9cd91;
-          background: #e9cd91;
-          color: #17130b;
+          border-color: #ff454d;
+          background: #ff454d;
+          color: #fff;
         }
         button:disabled { opacity: .5; cursor: not-allowed; }
         .navigation {
@@ -685,14 +689,14 @@ export default function AdminVideosPage() {
           gap: 8px;
           margin-bottom: 30px;
           padding: 10px;
-          border: 1px solid #302d27;
+          border: 1px solid #303035;
           border-radius: 13px;
-          background: #121212;
+          background: #121214;
         }
         .active {
-          border-color: #8c7446;
-          background: #282217;
-          color: #e5c987;
+          border-color: #ef3038;
+          background: rgba(239,48,56,.13);
+          color: #ff555c;
         }
         .heading {
           display: flex;
@@ -703,7 +707,7 @@ export default function AdminVideosPage() {
         }
         .eyebrow {
           margin-bottom: 10px;
-          color: #d6b36a;
+          color: #ef454d;
           font-size: 10px;
           font-weight: 800;
           letter-spacing: 2.5px;
@@ -711,7 +715,7 @@ export default function AdminVideosPage() {
         }
         .heading h1 {
           margin: 0;
-          color: #f5f1e8;
+          color: #f5f5f5;
           font-size: clamp(30px, 4vw, 44px);
           font-weight: 800;
           letter-spacing: -1.7px;
@@ -719,17 +723,17 @@ export default function AdminVideosPage() {
         .heading p {
           max-width: 690px;
           margin: 12px 0 0;
-          color: #a49d91;
+          color: #a4a4aa;
           font-size: 13px;
           line-height: 1.8;
         }
         .heading-side {
           flex-shrink: 0;
           padding: 11px 14px;
-          border: 1px solid #39342a;
+          border: 1px solid #503237;
           border-radius: 9px;
-          background: #171612;
-          color: #d6b36a;
+          background: #1d1416;
+          color: #ff555c;
           font-size: 11px;
           font-weight: 800;
           letter-spacing: 1px;
@@ -745,9 +749,9 @@ export default function AdminVideosPage() {
           overflow: hidden;
           min-width: 0;
           padding: 21px;
-          border: 1px solid #34312b;
+          border: 1px solid #343439;
           border-radius: 14px;
-          background: linear-gradient(145deg, #1c1b18, #121212 75%);
+          background: linear-gradient(145deg, #1c1c1f, #121214 75%);
         }
         .stat-top {
           display: flex;
@@ -756,7 +760,7 @@ export default function AdminVideosPage() {
           gap: 10px;
         }
         .stat-label {
-          color: #a69f92;
+          color: #a6a6ad;
           font-size: 10px;
           font-weight: 800;
           letter-spacing: 1.3px;
@@ -766,15 +770,15 @@ export default function AdminVideosPage() {
           width: 32px;
           height: 32px;
           place-items: center;
-          border: 1px solid #51452f;
+          border: 1px solid #59363a;
           border-radius: 9px;
-          background: #272116;
-          color: #d6b36a;
+          background: #291719;
+          color: #ff555c;
           font-size: 15px;
         }
         .stat-number {
           margin-top: 13px;
-          color: #f5f1e8;
+          color: #f5f5f5;
           font-size: 34px;
           font-weight: 800;
           letter-spacing: -1.5px;
@@ -785,15 +789,15 @@ export default function AdminVideosPage() {
           bottom: 0;
           left: 0;
           height: 2px;
-          background: #b99a5d;
-          opacity: .8;
+          background: #ef3038;
+          opacity: .85;
         }
         .panel {
           margin-top: 19px;
           padding: 24px;
-          border: 1px solid #34312b;
+          border: 1px solid #343439;
           border-radius: 15px;
-          background: #131313;
+          background: #131315;
           box-shadow: 0 10px 35px rgba(0,0,0,.12);
         }
         .panel-head {
@@ -814,25 +818,25 @@ export default function AdminVideosPage() {
           height: 38px;
           flex-shrink: 0;
           place-items: center;
-          border: 1px solid #4b402c;
+          border: 1px solid #59363a;
           border-radius: 10px;
-          background: #211c13;
-          color: #d6b36a;
+          background: #241517;
+          color: #ff555c;
           font-size: 16px;
         }
         .panel h2 {
           margin: 0;
-          color: #f1ede4;
+          color: #f1f1f3;
           font-size: 17px;
           font-weight: 800;
         }
         .panel-subtitle {
           margin-top: 5px;
-          color: #898378;
+          color: #898990;
           font-size: 11px;
         }
         .muted {
-          color: #999286;
+          color: #9999a0;
           font-size: 12px;
           line-height: 1.7;
         }
@@ -845,14 +849,14 @@ export default function AdminVideosPage() {
           overflow-wrap: anywhere;
         }
         .notice {
-          border: 1px solid #465a3d;
-          background: #172016;
-          color: #c4dfad;
+          border: 1px solid #3f6548;
+          background: #142019;
+          color: #b8dfc1;
         }
         .error {
-          border: 1px solid #70413b;
-          background: #251513;
-          color: #f0b7aa;
+          border: 1px solid #704044;
+          background: #251416;
+          color: #f0b7bb;
         }
         .form-grid {
           display: grid;
@@ -867,7 +871,7 @@ export default function AdminVideosPage() {
         }
         .full { grid-column: 1 / -1; }
         label {
-          color: #c9c1b3;
+          color: #c9c9cf;
           font-size: 11px;
           font-weight: 700;
         }
@@ -876,34 +880,34 @@ export default function AdminVideosPage() {
           min-height: 45px;
           padding: 12px 13px;
           box-sizing: border-box;
-          border: 1px solid #3b3933;
+          border: 1px solid #3b3b41;
           border-radius: 9px;
           outline: none;
-          background: #1a1a19;
-          color: #f5f1e8;
+          background: #1a1a1d;
+          color: #f5f5f5;
           font: inherit;
           font-size: 13px;
           transition: border-color .2s, box-shadow .2s;
         }
-        input::placeholder, textarea::placeholder { color: #706c64; }
+        input::placeholder, textarea::placeholder { color: #707078; }
         input:focus, textarea:focus, select:focus {
-          border-color: #b99a5d;
-          box-shadow: 0 0 0 3px rgba(214,179,106,.09);
+          border-color: #ef3038;
+          box-shadow: 0 0 0 3px rgba(239,48,56,.12);
         }
         textarea { min-height: 100px; resize: vertical; }
-        select option { background: #1a1a19; color: #f5f1e8; }
+        select option { background: #1a1a1d; color: #f5f5f5; }
         .check-row {
           display: flex;
           align-items: center;
           gap: 10px;
-          color: #ded7ca;
+          color: #dedee3;
           font-size: 12px;
         }
         .check-row input {
           width: 17px;
           min-height: 17px;
           margin: 0;
-          accent-color: #d6b36a;
+          accent-color: #ef3038;
         }
         .form-actions {
           display: flex;
@@ -911,7 +915,7 @@ export default function AdminVideosPage() {
           gap: 10px;
           margin-top: 20px;
           padding-top: 17px;
-          border-top: 1px solid #302e29;
+          border-top: 1px solid #303035;
         }
         .toolbar {
           display: grid;
@@ -928,9 +932,9 @@ export default function AdminVideosPage() {
           gap: 12px;
           margin: 14px 0;
           padding: 13px;
-          border: 1px solid #34312b;
+          border: 1px solid #343439;
           border-radius: 10px;
-          background: #191816;
+          background: #19191c;
         }
         .bulk-actions {
           display: flex;
@@ -940,27 +944,27 @@ export default function AdminVideosPage() {
         .small-button {
           min-height: 35px;
           padding: 8px 12px;
-          border: 1px solid #49453c;
+          border: 1px solid #49494f;
           border-radius: 8px;
-          background: #22211e;
-          color: #e6dfd2;
+          background: #222226;
+          color: #e6e6eb;
           font-size: 11px;
           font-weight: 700;
           cursor: pointer;
           transition: .2s ease;
         }
         .small-button:hover {
-          border-color: #b99a5d;
-          color: #e5c987;
+          border-color: #ef3038;
+          color: #ff555c;
         }
         .small-button:disabled { opacity: .45; cursor: not-allowed; }
         .danger {
-          border-color: #68413b;
-          color: #e9a99e;
+          border-color: #684044;
+          color: #e9a9ae;
         }
         .danger:hover {
-          border-color: #bd6e61;
-          color: #ffc2b8;
+          border-color: #ef3038;
+          color: #ffb5ba;
         }
         .video-list {
           display: grid;
@@ -971,20 +975,20 @@ export default function AdminVideosPage() {
         .video-card {
           min-width: 0;
           overflow: hidden;
-          border: 1px solid #38352e;
+          border: 1px solid #38383e;
           border-radius: 13px;
-          background: #191918;
+          background: #19191b;
           transition: border-color .2s, transform .2s, box-shadow .2s;
         }
         .video-card:hover {
-          border-color: #75613e;
+          border-color: #a33a40;
           transform: translateY(-2px);
           box-shadow: 0 12px 28px rgba(0,0,0,.22);
         }
         .thumb-wrap {
           position: relative;
           overflow: hidden;
-          background: #242321;
+          background: #242427;
         }
         .thumbnail {
           display: block;
@@ -1018,8 +1022,8 @@ export default function AdminVideosPage() {
         }
         .preview-button:hover .play-circle {
           transform: scale(1.08);
-          background: rgba(214,179,106,.92);
-          color: #15120c;
+          background: rgba(239,48,56,.94);
+          color: #fff;
         }
         .select-check {
           position: absolute;
@@ -1029,7 +1033,7 @@ export default function AdminVideosPage() {
           width: 30px;
           height: 30px;
           place-items: center;
-          border: 1px solid #8b826f;
+          border: 1px solid #77777f;
           border-radius: 8px;
           background: rgba(0,0,0,.78);
         }
@@ -1037,12 +1041,12 @@ export default function AdminVideosPage() {
           width: 16px;
           min-height: 16px;
           margin: 0;
-          accent-color: #d6b36a;
+          accent-color: #ef3038;
         }
         .video-content { padding: 16px; }
         .video-title {
           margin: 0;
-          color: #f4efe5;
+          color: #f4f4f6;
           font-size: 15px;
           font-weight: 800;
           line-height: 1.5;
@@ -1050,7 +1054,7 @@ export default function AdminVideosPage() {
         }
         .video-meta {
           margin-top: 7px;
-          color: #a49c8e;
+          color: #a4a4ab;
           font-size: 11px;
           line-height: 1.7;
           overflow-wrap: anywhere;
@@ -1065,17 +1069,17 @@ export default function AdminVideosPage() {
           display: inline-flex;
           align-items: center;
           padding: 5px 9px;
-          border: 1px solid #49453c;
+          border: 1px solid #49494f;
           border-radius: 20px;
-          background: #211f1b;
-          color: #c9c1b3;
+          background: #212125;
+          color: #c9c9cf;
           font-size: 10px;
           font-weight: 700;
         }
         .badge-gold {
-          border-color: #6f5b35;
-          background: #2b2417;
-          color: #e4c783;
+          border-color: #78383d;
+          background: #2b1719;
+          color: #ff6269;
         }
         .badge-green {
           border-color: #3f5a3c;
@@ -1084,8 +1088,8 @@ export default function AdminVideosPage() {
         }
         .badge-red {
           border-color: #68413b;
-          background: #281916;
-          color: #e9a99e;
+          background: #281619;
+          color: #f0a5aa;
         }
         .video-actions {
           display: flex;
@@ -1093,33 +1097,33 @@ export default function AdminVideosPage() {
           gap: 7px;
           margin-top: 15px;
           padding-top: 14px;
-          border-top: 1px solid #34312b;
+          border-top: 1px solid #343439;
         }
         .empty {
           grid-column: 1 / -1;
           padding: 42px 15px;
-          border: 1px dashed #49443a;
+          border: 1px dashed #49494f;
           border-radius: 12px;
-          color: #a49c8e;
+          color: #a4a4ab;
           text-align: center;
           line-height: 1.8;
         }
         .empty-icon {
           margin-bottom: 10px;
-          color: #d6b36a;
+          color: #ef454d;
           font-size: 26px;
         }
         .footer-note {
           margin-top: 20px;
           padding: 14px 16px;
-          border: 1px solid #34312b;
+          border: 1px solid #343439;
           border-radius: 10px;
-          background: #141311;
-          color: #918a7e;
+          background: #141416;
+          color: #919198;
           font-size: 11px;
           line-height: 1.8;
         }
-        .footer-note strong { color: #d6b36a; }
+        .footer-note strong { color: #ff555c; }
         .modal-backdrop {
           position: fixed;
           z-index: 100;
@@ -1134,9 +1138,9 @@ export default function AdminVideosPage() {
           width: 100%;
           max-width: 900px;
           overflow: hidden;
-          border: 1px solid #5a4b32;
+          border: 1px solid #66363a;
           border-radius: 15px;
-          background: #151514;
+          background: #151517;
           box-shadow: 0 25px 90px rgba(0,0,0,.6);
         }
         .modal-head {
@@ -1145,11 +1149,11 @@ export default function AdminVideosPage() {
           justify-content: space-between;
           gap: 12px;
           padding: 15px 18px;
-          border-bottom: 1px solid #39352d;
+          border-bottom: 1px solid #39393e;
         }
         .modal-title {
           overflow: hidden;
-          color: #f5f1e8;
+          color: #f5f5f5;
           font-size: 14px;
           font-weight: 800;
           text-overflow: ellipsis;
@@ -1159,10 +1163,10 @@ export default function AdminVideosPage() {
           width: 35px;
           height: 35px;
           flex-shrink: 0;
-          border: 1px solid #514b40;
+          border: 1px solid #51464a;
           border-radius: 8px;
-          background: #22211e;
-          color: #e5c987;
+          background: #222226;
+          color: #ff555c;
           cursor: pointer;
         }
         .player {
