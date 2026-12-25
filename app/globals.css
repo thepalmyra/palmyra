@@ -1,6 +1,10 @@
 
 @import "tailwindcss";
 
+/* =========================================
+   PALMYRA GLOBAL THEME
+========================================= */
+
 :root {
   color-scheme: dark;
   --background: #080808;
@@ -57,7 +61,7 @@ button {
   font: inherit;
 }
 
-/* Links */
+/* Global links */
 a {
   color: inherit;
   text-decoration: none;
@@ -101,7 +105,93 @@ a {
   object-fit: cover;
 }
 
-/* Reduced-motion accessibility */
+/* =========================================
+   PALMYRA ADMIN NAVIGATION
+   YouTube Video Manager
+   Business Analytics
+========================================= */
+
+nav.navigation {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 9px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  padding: 9px !important;
+  border: 1px solid #303034 !important;
+  border-radius: 14px !important;
+  background: #111113 !important;
+  overflow: visible !important;
+}
+
+nav.navigation > a.nav-link {
+  display: inline-flex !important;
+  flex: 0 1 auto !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-height: 42px !important;
+  min-width: 0 !important;
+  padding: 10px 16px !important;
+  border: 1px solid #39393e !important;
+  border-radius: 9px !important;
+  background: #19191b !important;
+  color: #e9e9ec !important;
+  font-family: Arial, Helvetica, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  line-height: 1.4 !important;
+  text-align: center !important;
+  text-decoration: none !important;
+  white-space: nowrap !important;
+  cursor: pointer !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    color 0.2s ease !important;
+}
+
+nav.navigation > a.nav-link:hover {
+  border-color: #ef3038 !important;
+  background: #241416 !important;
+  color: #ff555c !important;
+}
+
+nav.navigation > a.nav-link.active {
+  border-color: #ef3038 !important;
+  background: rgba(239, 48, 56, 0.15) !important;
+  color: #ff555c !important;
+}
+
+/* Admin navigation on smaller screens */
+@media (max-width: 650px) {
+  nav.navigation {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  nav.navigation > a.nav-link {
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 10px 7px !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+}
+
+@media (max-width: 360px) {
+  nav.navigation {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* =========================================
+   REDUCED-MOTION ACCESSIBILITY
+========================================= */
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
