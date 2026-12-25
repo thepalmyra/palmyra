@@ -430,16 +430,13 @@ export default function AdminLocalVideosPage() {
     "mb-2 block text-xs font-semibold uppercase tracking-wider text-gray-400";
 
   const buttonClass =
-    "rounded-xl bg-[#ef3038] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#ff6872] disabled:cursor-not-allowed disabled:opacity-50";
+    "rounded-xl bg-[#ef3038] px-5 py-3 text-sm font-bold text-black transition hover:bg-[#ff6872] disabled:cursor-not-allowed disabled:opacity-50";
 
   if (accessDenied) {
     return (
       <main className="min-h-screen bg-[#111114] p-8 text-white">
         <h1 className="text-2xl font-bold">Administrator access only</h1>
-        <Link
-          href="/login?next=/admin/local-videos"
-          className="mt-4 inline-block text-[#ef3038]"
-        >
+        <Link href="/login?next=/admin/local-videos" className="mt-4 inline-block text-[#ef3038]">
           Sign in
         </Link>
       </main>
