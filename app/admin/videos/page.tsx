@@ -119,7 +119,7 @@ export default function VideoStudioPage() {
     try {
       const [youtubeResult, localResult] = await Promise.all([
         apiRequest("/api/admin/videos", "GET"),
-        apiRequest("/api/admin/local-videos", "GET"),
+        apiRequest("/api/admin/videos/local", "GET"),
       ]);
 
       setVideos(
@@ -481,7 +481,7 @@ export default function VideoStudioPage() {
             </Link>
 
             <Link
-              href="/admin/local-videos"
+              href="/admin/videos/local"
               className="group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#222229] to-[#17171b] p-6 transition hover:-translate-y-1 hover:border-red-500/50 sm:p-8"
             >
               <div className="absolute -right-8 -top-10 h-40 w-40 rounded-full bg-red-600/10 blur-3xl transition group-hover:bg-red-600/20" />
