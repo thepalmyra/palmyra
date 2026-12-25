@@ -174,7 +174,7 @@ export default function AdminLocalVideosPage() {
 
       try {
         const [videoResult, categoryResult] = await Promise.all([
-          apiRequest("/api/admin/local-videos"),
+          apiRequest("/api/admin/videos/local"),
           apiRequest("/api/admin/videos"),
         ]);
 
@@ -395,7 +395,7 @@ export default function AdminLocalVideosPage() {
 
     try {
       const signed = (await apiRequest(
-        "/api/admin/local-videos",
+        "/api/admin/videos/local",
         "POST",
         {
           action: "create-upload",
@@ -452,7 +452,7 @@ export default function AdminLocalVideosPage() {
         stage: "Saving video information...",
       }));
 
-      await apiRequest("/api/admin/local-videos", "POST", {
+      await apiRequest("/api/admin/videos/local", "POST", {
         action: "save-video",
         title: form.title.trim(),
         description: form.description.trim(),
@@ -544,7 +544,7 @@ export default function AdminLocalVideosPage() {
     try {
       if (replacementThumbnail) {
         const signed = await apiRequest(
-          "/api/admin/local-videos/thumbnail",
+          "/api/admin/videos/local/thumbnail",
           "POST",
           {
             id: editing.id,
@@ -560,7 +560,7 @@ export default function AdminLocalVideosPage() {
         );
 
         await apiRequest(
-          "/api/admin/local-videos/thumbnail",
+          "/api/admin/videos/local/thumbnail",
           "PATCH",
           {
             id: editing.id,
@@ -569,7 +569,7 @@ export default function AdminLocalVideosPage() {
         );
       }
 
-      await apiRequest("/api/admin/local-videos", "PATCH", {
+      await apiRequest("/api/admin/videos/local", "PATCH", {
         id: editing.id,
         title: editForm.title.trim(),
         description: editForm.description.trim(),
@@ -607,7 +607,7 @@ export default function AdminLocalVideosPage() {
     setNotice(null);
 
     try {
-      await apiRequest("/api/admin/local-videos", "PATCH", {
+      await apiRequest("/api/admin/videos/local", "PATCH", {
         id: video.id,
         is_hidden: !video.is_hidden,
       });
@@ -649,7 +649,7 @@ export default function AdminLocalVideosPage() {
     setNotice(null);
 
     try {
-      await apiRequest("/api/admin/local-videos", "DELETE", {
+      await apiRequest("/api/admin/videos/local", "DELETE", {
         id: video.id,
       });
 
