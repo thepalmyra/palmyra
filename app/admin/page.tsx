@@ -317,7 +317,7 @@ export default function AdminDashboardPage() {
             headers,
             cache: "no-store",
           }),
-          fetch("/api/admin/local-videos", {
+          fetch("/api/admin/videos/local", {
             headers,
             cache: "no-store",
           }),
