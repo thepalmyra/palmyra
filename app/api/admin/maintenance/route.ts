@@ -5,12 +5,6 @@ import { NextRequest, NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-const publishableKey =
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
-const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
-const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-
 const SECTION_KEYS = [
   "home",
   "store",
@@ -37,103 +31,168 @@ const DEFAULT_SECTIONS: SectionSettings = {
   checkout: false,
 };
 
-function responseError(message: string, status = 400) {
-  return NextResponse.json({ error: message }, { status });
+function jsonError(message: string, status = 400) {
+  return NextResponse.json(
+    { success: false, error: message },
+    { status },
+  );
+}
+
+function getEnvironment() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const publishableKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
+  const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+
+  if (!url || !publishableKey || !secretKey || !adminEmail) {
+    throw new Error("Required Supabase or Admin environment variables are missing.");
+  }
+
+  return { url, publishableKey, secretKey, adminEmail };
 }
 
 async function getAdminClient(request: NextRequest) {
-  if (!supabaseUrl || !publishableKey || !secretKey || !adminEmail) {
-    throw new Error("Maintenance API environment configuration is incomplete.");
+  const authorization = request.headers.get("authorization");
+
+  if (!authorization?.startsWith("Bearer ")) {
+    return {
+      error: jsonError("Authentication required.", 401),
+      supabase: null,
+      adminEmail: null,
+    };
   }
 
-  const authorization = request.headers.get("authorization") || "";
-  const token = authorization.startsWith("Bearer ")
-    ? authorization.slice(7).trim()
-    : "";
+  const token = authorization.slice(7).trim();
 
   if (!token) {
-    return { error: "Authentication required.", status: 401 as const };
+    return {
+      error: jsonError("Authentication token is missing.", 401),
+      supabase: null,
+      adminEmail: null,
+    };
   }
 
-  const authClient = createClient(supabaseUrl, publishableKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
+  let env: ReturnType<typeof getEnvironment>;
+
+  try {
+    env = getEnvironment();
+  } catch (error) {
+    return {
+      error: jsonError(
+        error instanceof Error ? error.message : "Server configuration error.",
+        500,
+      ),
+      supabase: null,
+      adminEmail: null,
+    };
+  }
+
+  const authClient = createClient(
+    env.url,
+    env.publishableKey,
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
     },
-  });
+  );
 
   const {
     data: { user },
-    error,
+    error: authError,
   } = await authClient.auth.getUser(token);
 
-  if (error || !user) {
-    return { error: "Your session is invalid. Please sign in again.", status: 401 as const };
+  if (authError || !user) {
+    return {
+      error: jsonError("Your session is invalid or expired.", 401),
+      supabase: null,
+      adminEmail: null,
+    };
   }
 
-  if ((user.email || "").trim().toLowerCase() !== adminEmail) {
-    return { error: "Administrator access only.", status: 403 as const };
+  const userEmail = user.email?.trim().toLowerCase();
+
+  if (!userEmail || userEmail !== env.adminEmail) {
+    return {
+      error: jsonError("Administrator access only.", 403),
+      supabase: null,
+      adminEmail: null,
+    };
   }
 
-  const serviceClient = createClient(supabaseUrl, secretKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
+  const supabase = createClient(
+    env.url,
+    env.secretKey,
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
     },
-  });
+  );
 
-  return { client: serviceClient, email: user.email || adminEmail };
+  return {
+    error: null,
+    supabase,
+    adminEmail: userEmail,
+  };
 }
 
-function cleanSections(value: unknown): SectionSettings | null {
+function isValidSections(value: unknown): value is SectionSettings {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
+    return false;
   }
 
-  const input = value as Record<string, unknown>;
-  const result = { ...DEFAULT_SECTIONS };
+  const sections = value as Record<string, unknown>;
 
-  for (const key of SECTION_KEYS) {
-    if (typeof input[key] !== "boolean") {
-      return null;
-    }
+  return SECTION_KEYS.every(
+    (key) => typeof sections[key] === "boolean",
+  );
+}
 
-    result[key] = input[key] as boolean;
-  }
-
-  return result;
+function isValidDate(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.trim().length > 0 &&
+    !Number.isNaN(new Date(value).getTime())
+  );
 }
 
 export async function GET(request: NextRequest) {
   try {
     const auth = await getAdminClient(request);
 
-    if ("error" in auth) {
-      return responseError(auth.error, auth.status);
+    if (auth.error || !auth.supabase) {
+      return auth.error;
     }
 
-    const { data, error } = await auth.client
+    const { data, error } = await auth.supabase
       .from("website_maintenance")
       .select("*")
       .eq("id", 1)
       .maybeSingle();
 
     if (error) {
-      return responseError(error.message, 500);
+      return jsonError(error.message, 500);
     }
 
     if (!data) {
-      return responseError(
-        "Maintenance settings row was not found. Check that website_maintenance contains id 1.",
-        404,
-      );
+      return jsonError("Maintenance settings were not found.", 404);
     }
 
-    return NextResponse.json({ ok: true, settings: data });
+    return NextResponse.json({
+      success: true,
+      settings: data,
+    });
   } catch (error) {
-    return responseError(
-      error instanceof Error ? error.message : "Unable to load maintenance settings.",
+    return jsonError(
+      error instanceof Error
+        ? error.message
+        : "Unable to load maintenance settings.",
       500,
     );
   }
@@ -143,97 +202,174 @@ export async function PATCH(request: NextRequest) {
   try {
     const auth = await getAdminClient(request);
 
-    if ("error" in auth) {
-      return responseError(auth.error, auth.status);
+    if (auth.error || !auth.supabase || !auth.adminEmail) {
+      return auth.error;
     }
 
-    const body = await request.json().catch(() => null);
+    let body: Record<string, unknown>;
+
+    try {
+      body = await request.json();
+    } catch {
+      return jsonError("Invalid request body.");
+    }
 
     if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return responseError("A valid settings object is required.");
+      return jsonError("Invalid maintenance settings.");
     }
 
-    const update: Record<string, unknown> = {
-      updated_at: new Date().toISOString(),
-      updated_by: auth.email,
-    };
+    const { data: existing, error: readError } = await auth.supabase
+      .from("website_maintenance")
+      .select("*")
+      .eq("id", 1)
+      .maybeSingle();
+
+    if (readError) {
+      return jsonError(readError.message, 500);
+    }
+
+    if (!existing) {
+      return jsonError("Maintenance settings were not found.", 404);
+    }
+
+    const updates: Record<string, unknown> = {};
 
     if ("full_maintenance_enabled" in body) {
       if (typeof body.full_maintenance_enabled !== "boolean") {
-        return responseError("Invalid full maintenance setting.");
+        return jsonError("Invalid full maintenance setting.");
       }
 
-      update.full_maintenance_enabled = body.full_maintenance_enabled;
+      updates.full_maintenance_enabled =
+        body.full_maintenance_enabled;
     }
 
     if ("maintenance_title" in body) {
       if (
         typeof body.maintenance_title !== "string" ||
-        body.maintenance_title.trim().length < 1 ||
-        body.maintenance_title.trim().length > 120
+        body.maintenance_title.length > 120
       ) {
-        return responseError("The maintenance heading must be 1–120 characters.");
+        return jsonError("Maintenance title must be 120 characters or fewer.");
       }
 
-      update.maintenance_title = body.maintenance_title.trim();
+      updates.maintenance_title = body.maintenance_title.trim();
     }
 
     if ("maintenance_message" in body) {
       if (
         typeof body.maintenance_message !== "string" ||
-        body.maintenance_message.trim().length < 1 ||
-        body.maintenance_message.trim().length > 1000
+        body.maintenance_message.length > 1000
       ) {
-        return responseError("The maintenance message must be 1–1000 characters.");
+        return jsonError("Maintenance message must be 1000 characters or fewer.");
       }
 
-      update.maintenance_message = body.maintenance_message.trim();
+      updates.maintenance_message = body.maintenance_message.trim();
     }
 
     if ("section_settings" in body) {
-      const sections = cleanSections(body.section_settings);
-
-      if (!sections) {
-        return responseError("Section settings must contain valid true/false values.");
+      if (!isValidSections(body.section_settings)) {
+        return jsonError("Invalid section settings.");
       }
 
-      update.section_settings = sections;
+      updates.section_settings = body.section_settings;
     }
 
     if ("schedule_enabled" in body) {
       if (typeof body.schedule_enabled !== "boolean") {
-        return responseError("Invalid schedule setting.");
+        return jsonError("Invalid schedule setting.");
       }
 
-      update.schedule_enabled = body.schedule_enabled;
+      updates.schedule_enabled = body.schedule_enabled;
     }
 
-    
-    if ("scheduled_start" in body || "scheduled_end" in body) {
-      const start = body.scheduled_start;
-      const end = body.scheduled_end;
-      const scheduleIsBeingDisabled = body.schedule_enabled === false;
+    if ("scheduled_start" in body) {
+      if (
+        body.scheduled_start !== null &&
+        !isValidDate(body.scheduled_start)
+      ) {
+        return jsonError("Invalid scheduled start date.");
+      }
 
-      if (start === null && end === null && scheduleIsBeingDisabled) {
-        update.scheduled_start = null;
-        update.scheduled_end = null;
-      } else {
-        if (typeof start !== "string" || typeof end !== "string") {
-          return responseError("Choose both schedule dates.");
-        }
+      updates.scheduled_start =
+        body.scheduled_start === null
+          ? null
+          : new Date(body.scheduled_start as string).toISOString();
+    }
 
-        const startTime = new Date(start).getTime();
-        const endTime = new Date(end).getTime();
+    if ("scheduled_end" in body) {
+      if (
+        body.scheduled_end !== null &&
+        !isValidDate(body.scheduled_end)
+      ) {
+        return jsonError("Invalid scheduled end date.");
+      }
 
-        if (
-          !Number.isFinite(startTime) ||
-          !Number.isFinite(endTime) ||
-          startTime >= endTime
-        ) {
-          return responseError("Choose a valid schedule start and end time.");
-        }
+      updates.scheduled_end =
+        body.scheduled_end === null
+          ? null
+          : new Date(body.scheduled_end as string).toISOString();
+    }
 
-        update.scheduled_start = start;
-        update.scheduled_end = end;
+    const nextScheduleEnabled =
+      typeof updates.schedule_enabled === "boolean"
+        ? updates.schedule_enabled
+        : Boolean(existing.schedule_enabled);
+
+    const nextStart =
+      "scheduled_start" in updates
+        ? updates.scheduled_start
+        : existing.scheduled_start;
+
+    const nextEnd =
+      "scheduled_end" in updates
+        ? updates.scheduled_end
+        : existing.scheduled_end;
+
+    if (nextScheduleEnabled) {
+      if (
+        typeof nextStart !== "string" ||
+        typeof nextEnd !== "string" ||
+        !isValidDate(nextStart) ||
+        !isValidDate(nextEnd)
+      ) {
+        return jsonError(
+          "Both scheduled start and end dates are required.",
+        );
+      }
+
+      if (new Date(nextStart).getTime() >= new Date(nextEnd).getTime()) {
+        return jsonError("Scheduled end must be later than scheduled start.");
       }
     }
+
+    if (Object.keys(updates).length === 0) {
+      return jsonError("No settings were provided.");
+    }
+
+    updates.updated_at = new Date().toISOString();
+    updates.updated_by = auth.adminEmail;
+
+    const { data, error } = await auth.supabase
+      .from("website_maintenance")
+      .update(updates)
+      .eq("id", 1)
+      .select("*")
+      .single();
+
+    if (error) {
+      return jsonError(error.message, 500);
+    }
+
+    return NextResponse.json({
+      success: true,
+      settings: data,
+      message: "Maintenance settings saved successfully.",
+    });
+  } catch (error) {
+    return jsonError(
+      error instanceof Error
+        ? error.message
+        : "Unable to save maintenance settings.",
+      500,
+    );
+  }
+}
