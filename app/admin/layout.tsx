@@ -12,6 +12,11 @@ const navigation = [
   { label: "Products", href: "/admin/products", icon: "products" },
   { label: "Video Cards", href: "/admin/videos", icon: "videos" },
   { label: "Business Analytics", href: "/admin/analytics", icon: "analytics" },
+  {
+    label: "Website Maintenance",
+    href: "/admin/maintenance",
+    icon: "maintenance",
+  },
 ];
 
 function isNavigationActive(pathname: string, href: string) {
@@ -65,6 +70,14 @@ function NavIcon({ name }: { name: string }) {
         <svg {...common}>
           <rect x="3" y="5" width="18" height="14" rx="2" />
           <path d="m10 9 5 3-5 3V9Z" />
+        </svg>
+      );
+
+    case "maintenance":
+      return (
+        <svg {...common}>
+          <path d="M12 3 4 6v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6l-8-3Z" />
+          <path d="M12 8v5M12 16h.01" />
         </svg>
       );
 
