@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -235,7 +234,6 @@ function ResourceMessage({
 export default function AdminDashboardPage() {
   const router = useRouter();
 
-  // Keep one stable Supabase client for this page.
   const supabase = useMemo(() => createClient(), []);
 
   const [access, setAccess] = useState<AccessState>("checking");
@@ -1720,6 +1718,7 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
+          {/* Corrected: one grid containing exactly seven cards. */}
           <div className="management-grid">
             <SectionCard
               number="01"
@@ -1792,6 +1791,20 @@ export default function AdminDashboardPage() {
 
             <SectionCard
               number="06"
+              icon="⚙"
+              title="Web Maintenance"
+              description="Control full website maintenance, selected-section availability, vacation mode, scheduling and recovery."
+              href="/admin/maintenance"
+              accent="red"
+              details={[
+                "Full maintenance",
+                "Section controls",
+                "Emergency recovery",
+              ]}
+            />
+
+            <SectionCard
+              number="07"
               icon="↗"
               title="View Website"
               description="Visit the live Palmyra website and check the customer-facing experience."
