@@ -17,19 +17,7 @@ const SECTION_KEYS = [
 ] as const;
 
 type SectionKey = (typeof SECTION_KEYS)[number];
-
 type SectionSettings = Record<SectionKey, boolean>;
-
-const DEFAULT_SECTIONS: SectionSettings = {
-  home: false,
-  store: false,
-  watch: false,
-  web: false,
-  games: false,
-  accounts: false,
-  registration: false,
-  checkout: false,
-};
 
 function jsonError(message: string, status = 400) {
   return NextResponse.json(
@@ -46,7 +34,9 @@ function getEnvironment() {
   const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
 
   if (!url || !publishableKey || !secretKey || !adminEmail) {
-    throw new Error("Required Supabase or Admin environment variables are missing.");
+    throw new Error(
+      "Required Supabase or Admin environment variables are missing.",
+    );
   }
 
   return { url, publishableKey, secretKey, adminEmail };
@@ -80,7 +70,9 @@ async function getAdminClient(request: NextRequest) {
   } catch (error) {
     return {
       error: jsonError(
-        error instanceof Error ? error.message : "Server configuration error.",
+        error instanceof Error
+          ? error.message
+          : "Server configuration error.",
         500,
       ),
       supabase: null,
@@ -167,7 +159,10 @@ export async function GET(request: NextRequest) {
     const auth = await getAdminClient(request);
 
     if (auth.error || !auth.supabase) {
-      return auth.error;
+      return (
+        auth.error ??
+        jsonError("Administrator authentication failed.", 500)
+      );
     }
 
     const { data, error } = await auth.supabase
@@ -203,7 +198,10 @@ export async function PATCH(request: NextRequest) {
     const auth = await getAdminClient(request);
 
     if (auth.error || !auth.supabase || !auth.adminEmail) {
-      return auth.error;
+      return (
+        auth.error ??
+        jsonError("Administrator authentication failed.", 500)
+      );
     }
 
     let body: Record<string, unknown>;
@@ -248,7 +246,9 @@ export async function PATCH(request: NextRequest) {
         typeof body.maintenance_title !== "string" ||
         body.maintenance_title.length > 120
       ) {
-        return jsonError("Maintenance title must be 120 characters or fewer.");
+        return jsonError(
+          "Maintenance title must be 120 characters or fewer.",
+        );
       }
 
       updates.maintenance_title = body.maintenance_title.trim();
@@ -259,7 +259,9 @@ export async function PATCH(request: NextRequest) {
         typeof body.maintenance_message !== "string" ||
         body.maintenance_message.length > 1000
       ) {
-        return jsonError("Maintenance message must be 1000 characters or fewer.");
+        return jsonError(
+          "Maintenance message must be 1000 characters or fewer.",
+        );
       }
 
       updates.maintenance_message = body.maintenance_message.trim();
@@ -336,8 +338,13 @@ export async function PATCH(request: NextRequest) {
         );
       }
 
-      if (new Date(nextStart).getTime() >= new Date(nextEnd).getTime()) {
-        return jsonError("Scheduled end must be later than scheduled start.");
+      if (
+        new Date(nextStart).getTime() >=
+        new Date(nextEnd).getTime()
+      ) {
+        return jsonError(
+          "Scheduled end must be later than scheduled start.",
+        );
       }
     }
 
