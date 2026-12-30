@@ -1,5 +1,4 @@
 
-import { videos, type VideoItem } from "@/lib/videos";
 import { createClient } from "@supabase/supabase-js";
 import { notFound } from "next/navigation";
 import VideoPlayerExperience, {
@@ -12,6 +11,13 @@ export const dynamic = "force-dynamic";
 type PageProps = {
   params: Promise<{ id: string }>;
 };
+
+// These three permanent banner videos must never have individual playback pages.
+const RESERVED_BANNER_IDS = new Set([
+  "palmyraintro1",
+  "palmyraintro2",
+  "palmyraintro3",
+]);
 
 function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -40,7 +46,9 @@ function unavailable() {
         <p className="text-xs font-bold uppercase tracking-[0.35em] text-red-500">
           PALMYRA
         </p>
-        <h1 className="mt-4 text-2xl font-bold">Video unavailable</h1>
+        <h1 className="mt-4 text-2xl font-bold">
+          Video unavailable
+        </h1>
         <p className="mt-2 text-sm text-white/50">
           Please try again later.
         </p>
@@ -52,34 +60,9 @@ function unavailable() {
 export default async function VideoPage({ params }: PageProps) {
   const { id } = await params;
 
-  // 1. Original VS Code-managed Palmyra banner videos.
-  // These remain separate from Admin-managed videos.
-  const localVideo = videos.find(
-    (item) => item.id === id && item.type === "local"
-  );
-
-  if (localVideo) {
-    const supabase = getSupabase();
-
-    if (!supabase) return unavailable();
-
-    const { data } = supabase.storage
-      .from("original-home-watch-banners")
-      .getPublicUrl(`${localVideo.id}.mp4`);
-
-    const description =
-      (localVideo as VideoItem & { description?: string }).description || "";
-
-    return (
-      <VideoPlayerExperience
-        title={localVideo.title || "Palmyra Video"}
-        description={description}
-        videoType="local"
-        videoUrl={data.publicUrl}
-        videoId={id}
-        relatedVideos={[]}
-      />
-    );
+  // 1. Permanently exclude the original three banner videos.
+  if (RESERVED_BANNER_IDS.has(id)) {
+    notFound();
   }
 
   // 2. Supabase server configuration.
