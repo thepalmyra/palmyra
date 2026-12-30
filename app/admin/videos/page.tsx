@@ -118,7 +118,7 @@ export default function VideoStudioPage() {
 
     try {
       const [youtubeResult, localResult] = await Promise.all([
-        apiRequest("/api/admin/videos", "GET"),
+        apiRequest("/api/admin/videos/youtube", "GET"),
         apiRequest("/api/admin/videos/local", "GET"),
       ]);
 
