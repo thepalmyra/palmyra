@@ -317,7 +317,7 @@ export default function AdminLocalVideosPage() {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
 
-      xhr.open("POST", upload.signedUrl);
+      xhr.open("PUT", upload.signedUrl);
       xhr.setRequestHeader("Content-Type", file.type);
       xhr.setRequestHeader("x-upsert", "false");
 
