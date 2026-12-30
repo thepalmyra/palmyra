@@ -6,6 +6,23 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { videos, type VideoItem } from "@/lib/videos";
 
 const FALLBACK_THUMBNAIL = "/images/video-placeholder.jpg";
+const BANNER_VIDEO_BUCKET = "original-home-watch-banners";
+
+function getBannerVideoUrl(videoId: string): string {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(
+    /\/+$/,
+    ""
+  );
+
+  if (!supabaseUrl) {
+    console.error("NEXT_PUBLIC_SUPABASE_URL is not configured.");
+    return "";
+  }
+
+  return `${supabaseUrl}/storage/v1/object/public/${BANNER_VIDEO_BUCKET}/${encodeURIComponent(
+    videoId
+  )}.mp4`;
+}
 
 type ManagedVideo = VideoItem & {
   thumbnailUrl?: string;
@@ -264,7 +281,7 @@ export default function WatchPage() {
     };
   }, []);
 
-  // Only the original local Palmyra intro videos power the hero banner.
+  // Only the three original Palmyra banner videos power the hero.
   const featuredVideos = useMemo(
     () =>
       videos.filter(
@@ -277,6 +294,11 @@ export default function WatchPage() {
     featuredVideos.length > 0
       ? featuredVideos[featuredIndex % featuredVideos.length]
       : undefined;
+
+  // Permanent banner videos are loaded directly from Supabase Storage.
+  const featuredVideoUrl = featuredVideo
+    ? getBannerVideoUrl(featuredVideo.id)
+    : "";
 
   // Both YouTube and uploaded local Admin videos appear in the library.
   const libraryVideos = useMemo(
@@ -365,7 +387,7 @@ export default function WatchPage() {
     <main className="min-h-screen overflow-hidden bg-[#080808] text-white">
       {/* CINEMATIC HERO */}
       <section className="relative isolate min-h-[600px] overflow-hidden bg-[#090909] sm:min-h-[690px] lg:min-h-[760px]">
-        {featuredVideo && (
+        {featuredVideo && featuredVideoUrl && (
           <video
             key={featuredVideo.id}
             autoPlay
@@ -377,13 +399,15 @@ export default function WatchPage() {
                 current >= featuredVideos.length - 1 ? 0 : current + 1
               );
             }}
+            onError={() => {
+              console.error(
+                `Could not load Palmyra Watch banner video: ${featuredVideo.id}`
+              );
+            }}
             aria-label="Featured Palmyra video"
             className="absolute inset-0 h-full w-full object-cover"
           >
-            <source
-              src={`/videos/${featuredVideo.id}.mp4`}
-              type="video/mp4"
-            />
+            <source src={featuredVideoUrl} type="video/mp4" />
           </video>
         )}
 
