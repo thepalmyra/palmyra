@@ -156,7 +156,7 @@ export default function AdminYoutubeVideosPage() {
     ) => {
       const token = await getToken();
 
-      const response = await fetch("/api/admin/videos", {
+      const response = await fetch("/api/admin/videos/youtube", {
         method,
         headers: {
           Authorization: `Bearer ${token}`,
@@ -698,7 +698,7 @@ export default function AdminYoutubeVideosPage() {
             <Link href="/admin/videos" className={buttonClass}>
               Video Studio
             </Link>
-            <Link href="/admin/local-videos" className={buttonClass}>
+            <Link href="/admin/videos/local" className={buttonClass}>
               Local Video Manager
             </Link>
             <button
