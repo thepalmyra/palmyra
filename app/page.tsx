@@ -30,6 +30,24 @@ type HomeCategory = {
 
 const FALLBACK_THUMBNAIL = "/images/video-placeholder.jpg";
 
+const BANNER_VIDEO_BUCKET = "original-home-watch-banners";
+
+function getBannerVideoUrl(videoId: string): string {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(
+    /\/+$/,
+    ""
+  );
+
+  if (!supabaseUrl) {
+    console.error("NEXT_PUBLIC_SUPABASE_URL is not configured.");
+    return "";
+  }
+
+  return `${supabaseUrl}/storage/v1/object/public/${BANNER_VIDEO_BUCKET}/${encodeURIComponent(
+    videoId
+  )}.mp4`;
+}
+
 function getYoutubeId(video: ManagedVideo): string | undefined {
   if (video.type === "youtube") {
     return video.youtubeId || video.id;
@@ -315,8 +333,9 @@ export default function HomePage() {
   const [managedCategories, setManagedCategories] = useState<HomeCategory[]>([]);
   const [featuredIndex, setFeaturedIndex] = useState(0);
 
-  // Keep the three original local banner videos separate.
-  // Admin-uploaded videos never enter this hero list.
+  // Three permanent banner videos only.
+  // These videos are stored in Supabase Storage.
+  // They are never managed through Admin Video Studio.
   const featuredVideos = videos.filter(
     (video) => video.type === "local" && video.featured === true
   );
@@ -325,6 +344,10 @@ export default function HomePage() {
     featuredVideos.length > 0
       ? featuredVideos[featuredIndex % featuredVideos.length]
       : undefined;
+
+  const featuredVideoUrl = featuredVideo
+    ? getBannerVideoUrl(featuredVideo.id)
+    : "";
 
   // Load products.
   useEffect(() => {
@@ -425,9 +448,9 @@ export default function HomePage() {
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#080808] text-white">
-      {/* HERO — EXISTING THREE LOCAL BANNER VIDEOS ONLY */}
+      {/* HERO — THREE PERMANENT SUPABASE BANNER VIDEOS ONLY */}
       <section className="relative isolate min-h-[600px] overflow-hidden bg-black sm:min-h-[680px] lg:min-h-[740px]">
-        {featuredVideo && (
+        {featuredVideo && featuredVideoUrl && (
           <video
             key={featuredVideo.id}
             className="absolute inset-0 h-full w-full object-cover"
@@ -436,12 +459,14 @@ export default function HomePage() {
             playsInline
             preload="auto"
             onEnded={playNextFeaturedVideo}
-            aria-label="Featured Palmyra local video"
+            onError={() => {
+              console.error(
+                `Could not load Palmyra banner video: ${featuredVideo.id}`
+              );
+            }}
+            aria-label="Featured Palmyra banner video"
           >
-            <source
-              src={`/videos/${featuredVideo.id}.mp4`}
-              type="video/mp4"
-            />
+            <source src={featuredVideoUrl} type="video/mp4" />
           </video>
         )}
 
