@@ -1,7 +1,10 @@
 
-import { videos } from "@/lib/videos";
+import { videos, type VideoItem } from "@/lib/videos";
 import { createClient } from "@supabase/supabase-js";
 import { notFound } from "next/navigation";
+import VideoPlayerExperience, {
+  type RelatedVideo,
+} from "./VideoPlayerExperience";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,69 +19,89 @@ function isUuid(value: string) {
   );
 }
 
-export default async function VideoPage({ params }: PageProps) {
-  const { id } = await params;
+function getSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SECRET_KEY;
 
-  // 1. Existing VS Code-managed local banner videos.
-  const localVideo = videos.find(
-    (item) => item.id === id && item.type === "local"
-  );
+  if (!url || !key) return null;
 
-  if (localVideo) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-black p-4">
-        <div className="aspect-video w-full max-w-7xl">
-          <video
-            className="h-full w-full rounded-xl object-contain"
-            src={`/videos/${localVideo.id}.mp4`}
-            controls
-            autoPlay
-            playsInline
-          />
-        </div>
-      </main>
-    );
-  }
-
-  // 2. Supabase configuration.
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SECRET_KEY;
-
-  if (!supabaseUrl || !supabaseKey) {
-    console.error("Missing Supabase server environment variables.");
-
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-black p-4 text-white">
-        <p>Video service is temporarily unavailable. Please try again.</p>
-      </main>
-    );
-  }
-
-  const supabase = createClient(supabaseUrl, supabaseKey, {
+  return createClient(url, key, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
     },
   });
+}
 
-  // 3. Only UUID IDs should be checked against admin_local_videos.
-  // YouTube IDs such as WZJlyDGxK44 must skip this query.
+function unavailable() {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#080808] px-5 text-center text-white">
+      <div>
+        <p className="text-xs font-bold uppercase tracking-[0.35em] text-red-500">
+          PALMYRA
+        </p>
+        <h1 className="mt-4 text-2xl font-bold">Video unavailable</h1>
+        <p className="mt-2 text-sm text-white/50">
+          Please try again later.
+        </p>
+      </div>
+    </main>
+  );
+}
+
+export default async function VideoPage({ params }: PageProps) {
+  const { id } = await params;
+
+  // 1. Original VS Code-managed Palmyra banner videos.
+  // These remain separate from Admin-managed videos.
+  const localVideo = videos.find(
+    (item) => item.id === id && item.type === "local"
+  );
+
+  if (localVideo) {
+    const supabase = getSupabase();
+
+    if (!supabase) return unavailable();
+
+    const { data } = supabase.storage
+      .from("original-home-watch-banners")
+      .getPublicUrl(`${localVideo.id}.mp4`);
+
+    const description =
+      (localVideo as VideoItem & { description?: string }).description || "";
+
+    return (
+      <VideoPlayerExperience
+        title={localVideo.title || "Palmyra Video"}
+        description={description}
+        videoType="local"
+        videoUrl={data.publicUrl}
+        videoId={id}
+        relatedVideos={[]}
+      />
+    );
+  }
+
+  // 2. Supabase server configuration.
+  const supabase = getSupabase();
+
+  if (!supabase) {
+    console.error("Missing Supabase server environment variables.");
+    return unavailable();
+  }
+
+  // 3. Admin-uploaded local videos.
   if (isUuid(id)) {
     const { data: localAdminVideo, error: localError } = await supabase
       .from("admin_local_videos")
-      .select("id, title, video_path, is_hidden")
+      .select("id, title, description, video_path, is_hidden")
       .eq("id", id)
       .eq("is_hidden", false)
       .maybeSingle();
 
     if (localError) {
       console.error("Unable to load local Admin video:", localError);
-
-      return (
-        <main className="flex min-h-screen items-center justify-center bg-black p-4 text-white">
-          <p>Unable to load this video. Please try again.</p>
-        </main>
-      );
+      return unavailable();
     }
 
     if (localAdminVideo) {
@@ -86,69 +109,73 @@ export default async function VideoPage({ params }: PageProps) {
         .from("palmyra-local-videos")
         .getPublicUrl(localAdminVideo.video_path);
 
-      return (
-        <main className="flex min-h-screen items-center justify-center bg-black p-4">
-          <div className="w-full max-w-7xl">
-            <div className="aspect-video overflow-hidden rounded-xl bg-[#111]">
-              <video
-                className="h-full w-full object-contain"
-                src={videoUrlData.publicUrl}
-                controls
-                autoPlay
-                playsInline
-              />
-            </div>
+      const { data: relatedData } = await supabase
+        .from("admin_local_videos")
+        .select("id, title")
+        .eq("is_hidden", false)
+        .neq("id", id)
+        .limit(8);
 
-            <h1 className="mt-5 text-xl font-bold text-white sm:text-2xl">
-              {localAdminVideo.title || "Palmyra Video"}
-            </h1>
-          </div>
-        </main>
+      const relatedVideos: RelatedVideo[] = (relatedData || []).map(
+        (item) => ({
+          id: item.id,
+          title: item.title || "Palmyra Video",
+          href: `/watch/${item.id}`,
+        })
+      );
+
+      return (
+        <VideoPlayerExperience
+          title={localAdminVideo.title || "Palmyra Video"}
+          description={localAdminVideo.description || ""}
+          videoType="local"
+          videoUrl={videoUrlData.publicUrl}
+          videoId={id}
+          relatedVideos={relatedVideos}
+        />
       );
     }
   }
 
-  // 4. Check Admin-managed YouTube videos.
+  // 4. Admin-managed YouTube videos.
   const { data: youtubeVideo, error: youtubeError } = await supabase
     .from("admin_youtube_videos")
-    .select("youtube_id, title, is_hidden")
+    .select("youtube_id, title, description, is_hidden")
     .eq("youtube_id", id)
     .eq("is_hidden", false)
     .maybeSingle();
 
   if (youtubeError) {
     console.error("Unable to load YouTube video:", youtubeError);
-
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-black p-4 text-white">
-        <p>Unable to load this video. Please try again.</p>
-      </main>
-    );
+    return unavailable();
   }
 
   if (!youtubeVideo) {
     notFound();
   }
 
-  // 5. YouTube player.
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-black p-4">
-      <div className="w-full max-w-7xl">
-        <div className="aspect-video overflow-hidden rounded-xl bg-[#111]">
-          <iframe
-            className="h-full w-full"
-            src={`https://www.youtube-nocookie.com/embed/${youtubeVideo.youtube_id}?autoplay=1`}
-            title={youtubeVideo.title || "Palmyra video"}
-            allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-            referrerPolicy="strict-origin-when-cross-origin"
-            allowFullScreen
-          />
-        </div>
+  const { data: relatedYoutubeData } = await supabase
+    .from("admin_youtube_videos")
+    .select("youtube_id, title")
+    .eq("is_hidden", false)
+    .neq("youtube_id", id)
+    .limit(8);
 
-        <h1 className="mt-5 text-xl font-bold text-white sm:text-2xl">
-          {youtubeVideo.title || "Palmyra Video"}
-        </h1>
-      </div>
-    </main>
+  const relatedVideos: RelatedVideo[] = (relatedYoutubeData || []).map(
+    (item) => ({
+      id: item.youtube_id,
+      title: item.title || "Palmyra Video",
+      href: `/watch/${item.youtube_id}`,
+    })
+  );
+
+  return (
+    <VideoPlayerExperience
+      title={youtubeVideo.title || "Palmyra Video"}
+      description={youtubeVideo.description || ""}
+      videoType="youtube"
+      videoId={youtubeVideo.youtube_id}
+      relatedVideos={relatedVideos}
+    />
   );
 }
