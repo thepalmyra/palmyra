@@ -25,12 +25,13 @@ type ManagedVideo = VideoItem & {
 type HomeCategory = {
   name: string;
   description?: string | null;
-  home_sort_order: number;
+  home_sort_order?: number | null;
+  home_enabled?: boolean;
 };
 
 const FALLBACK_THUMBNAIL = "/images/video-placeholder.jpg";
-
 const BANNER_VIDEO_BUCKET = "original-home-watch-banners";
+const INTRO_DURATION = 2500;
 
 function getBannerVideoUrl(videoId: string): string {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(
@@ -95,8 +96,16 @@ function productImage(name: string): string {
   return "https://images.unsplash.com/photo-1523398002811-999ca8dec234?auto=format&fit=crop&w=900&q=85";
 }
 
-function formatPrice(price: number): string {
-  return `₹${price.toLocaleString("en-IN")}`;
+function formatPrice(value: number | string): string {
+  const price = Number(value);
+
+  if (!Number.isFinite(price)) {
+    return "Price unavailable";
+  }
+
+  return `₹${price.toLocaleString("en-IN", {
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 function PlayIcon({ className = "h-5 w-5" }: { className?: string }) {
@@ -233,7 +242,10 @@ function VideoCollection({
     };
 
     updateScrollButtons();
-    row.addEventListener("scroll", updateScrollButtons, { passive: true });
+
+    row.addEventListener("scroll", updateScrollButtons, {
+      passive: true,
+    });
 
     const resizeObserver = new ResizeObserver(updateScrollButtons);
     resizeObserver.observe(row);
@@ -327,15 +339,120 @@ function VideoCollection({
   );
 }
 
+function ProductCard({ product }: { product: HomepageProduct }) {
+  const price = Number(product.price);
+  const originalPrice =
+    product.original_price === null
+      ? null
+      : Number(product.original_price);
+
+  const validPrice = Number.isFinite(price) && price >= 0;
+  const hasDiscount =
+    validPrice &&
+    originalPrice !== null &&
+    Number.isFinite(originalPrice) &&
+    originalPrice > price;
+
+  const discount = hasDiscount
+    ? Math.round(((originalPrice! - price) / originalPrice!) * 100)
+    : 0;
+
+  return (
+    <Link href={`/store/${product.id}`} className="group min-w-0">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={product.image || productImage(product.name)}
+          alt={product.name}
+          loading="lazy"
+          onError={(event) => {
+            const image = event.currentTarget;
+
+            if (image.dataset.fallbackApplied !== "true") {
+              image.dataset.fallbackApplied = "true";
+              image.src = productImage(product.name);
+            }
+          }}
+          className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+        />
+
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent opacity-70" />
+
+        {hasDiscount && (
+          <span className="absolute left-2 top-2 rounded bg-red-600 px-2 py-1 text-[9px] font-bold uppercase tracking-wider sm:left-3 sm:top-3 sm:text-[10px]">
+            {discount}% off
+          </span>
+        )}
+
+        <span className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-white text-lg text-black transition group-hover:bg-red-600 group-hover:text-white sm:h-9 sm:w-9">
+          +
+        </span>
+      </div>
+
+      <div className="pt-3 sm:pt-4">
+        <p className="text-[9px] font-semibold uppercase tracking-[0.15em] text-zinc-500 sm:text-[10px] sm:tracking-[0.18em]">
+          {product.category || "Palmyra"}
+        </p>
+
+        <h3 className="mt-1.5 line-clamp-2 text-sm font-bold leading-5 text-white transition group-hover:text-red-400 sm:text-base">
+          {product.name}
+        </h3>
+
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <span className="text-sm font-bold">
+            {validPrice ? formatPrice(price) : "Price unavailable"}
+          </span>
+
+          {hasDiscount && (
+            <span className="text-xs text-zinc-500 line-through">
+              {formatPrice(originalPrice!)}
+            </span>
+          )}
+        </div>
+      </div>
+    </Link>
+  );
+}
+
 export default function HomePage() {
+  const [showIntro, setShowIntro] = useState(false);
+
   const [products, setProducts] = useState<HomepageProduct[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+
   const [adminVideos, setAdminVideos] = useState<ManagedVideo[]>([]);
   const [managedCategories, setManagedCategories] = useState<HomeCategory[]>([]);
+
   const [featuredIndex, setFeaturedIndex] = useState(0);
 
-  // Three permanent banner videos only.
-  // These videos are stored in Supabase Storage.
-  // They are never managed through Admin Video Studio.
+  // Show the opening animation once per browser session.
+  useEffect(() => {
+    const introKey = "palmyra-home-intro-shown";
+
+    try {
+      if (sessionStorage.getItem(introKey) === "true") {
+        return;
+      }
+
+      sessionStorage.setItem(introKey, "true");
+
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return;
+      }
+
+      setShowIntro(true);
+
+      const timeout = window.setTimeout(() => {
+        setShowIntro(false);
+      }, INTRO_DURATION);
+
+      return () => window.clearTimeout(timeout);
+    } catch (error) {
+      console.error("Could not initialize Palmyra intro:", error);
+    }
+  }, []);
+
+  // The three permanent banner videos remain separate from Admin videos.
   const featuredVideos = videos.filter(
     (video) => video.type === "local" && video.featured === true
   );
@@ -349,20 +466,56 @@ export default function HomePage() {
     ? getBannerVideoUrl(featuredVideo.id)
     : "";
 
-  // Load products.
+  // Load active products from Supabase.
   useEffect(() => {
     const supabase = createClient();
     let cancelled = false;
 
     async function loadProducts() {
-      const { data, error } = await supabase
-        .from("products")
-        .select("id, name, price, original_price, category, image")
-        .eq("is_active", true)
-        .order("created_at", { ascending: false });
+      setProductsLoading(true);
 
-      if (!cancelled && !error && data) {
-        setProducts(data as HomepageProduct[]);
+      try {
+        const { data, error } = await supabase
+          .from("products")
+          .select("id, name, price, original_price, category, image")
+          .eq("is_active", true)
+          .order("created_at", { ascending: false });
+
+        if (error) {
+          throw error;
+        }
+
+        if (!cancelled) {
+          const validProducts = (data || [])
+            .filter(
+              (item) =>
+                typeof item.id === "string" &&
+                typeof item.name === "string"
+            )
+            .map((item) => ({
+              id: item.id,
+              name: item.name,
+              price: Number(item.price),
+              original_price:
+                item.original_price === null
+                  ? null
+                  : Number(item.original_price),
+              category: item.category || "Palmyra",
+              image: item.image || "",
+            }));
+
+          setProducts(validProducts);
+        }
+      } catch (error) {
+        console.error("Home page product loading error:", error);
+
+        if (!cancelled) {
+          setProducts([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setProductsLoading(false);
+        }
       }
     }
 
@@ -373,15 +526,19 @@ export default function HomePage() {
     };
   }, []);
 
-  // Load Home-enabled YouTube videos, local videos and category settings.
+  // Load Admin-managed Home videos and category settings.
   useEffect(() => {
     let cancelled = false;
 
     async function loadHomeVideos() {
       try {
         const [youtubeResponse, localResponse] = await Promise.all([
-          fetch("/api/videos?page=home", { cache: "no-store" }),
-          fetch("/api/local-videos?page=home", { cache: "no-store" }),
+          fetch("/api/videos?page=home", {
+            cache: "no-store",
+          }),
+          fetch("/api/local-videos?page=home", {
+            cache: "no-store",
+          }),
         ]);
 
         if (!youtubeResponse.ok || !localResponse.ok) {
@@ -395,39 +552,47 @@ export default function HomePage() {
 
         if (cancelled) return;
 
-        const youtubeVideos = Array.isArray(youtubeResult.videos)
-          ? (youtubeResult.videos as ManagedVideo[])
+        const youtubeVideos: ManagedVideo[] = Array.isArray(
+          youtubeResult?.videos
+        )
+          ? youtubeResult.videos
           : [];
 
-        const localVideos = Array.isArray(localResult.videos)
-          ? (localResult.videos as ManagedVideo[])
+        const localVideos: ManagedVideo[] = Array.isArray(
+          localResult?.videos
+        )
+          ? localResult.videos
           : [];
 
-        const combinedVideos = [
-          ...youtubeVideos,
-          ...localVideos,
-        ];
+        setAdminVideos([...youtubeVideos, ...localVideos]);
 
-        setAdminVideos(combinedVideos);
-
-        const categories = Array.isArray(youtubeResult.categories)
+        const categories: HomeCategory[] = Array.isArray(
+          youtubeResult?.categories
+        )
           ? youtubeResult.categories
           : [];
 
-        setManagedCategories(
-          categories
-            .filter(
-              (category: any) =>
-                typeof category.name === "string" &&
-                category.home_enabled !== false
-            )
-            .sort(
-              (a: HomeCategory, b: HomeCategory) =>
-                a.home_sort_order - b.home_sort_order
-            )
-        );
+        const enabledCategories = categories
+          .filter(
+            (category) =>
+              typeof category.name === "string" &&
+              category.name.trim().length > 0 &&
+              category.home_enabled !== false
+          )
+          .sort(
+            (a, b) =>
+              Number(a.home_sort_order ?? 0) -
+              Number(b.home_sort_order ?? 0)
+          );
+
+        setManagedCategories(enabledCategories);
       } catch (error) {
         console.error("Home page video loading error:", error);
+
+        if (!cancelled) {
+          setAdminVideos([]);
+          setManagedCategories([]);
+        }
       }
     }
 
@@ -448,6 +613,28 @@ export default function HomePage() {
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#080808] text-white">
+      {/* PALMYRA OPENING ANIMATION */}
+      <div
+        aria-hidden={!showIntro}
+        className={`fixed inset-0 z-[9999] flex items-center justify-center bg-black transition-opacity duration-700 ease-in-out ${
+          showIntro
+            ? "pointer-events-auto opacity-100"
+            : "pointer-events-none opacity-0"
+        }`}
+      >
+        <div className="flex flex-col items-center justify-center px-6">
+          <div className="intro-wordmark text-center text-5xl font-black tracking-[0.2em] text-white sm:text-7xl lg:text-8xl">
+            PALMYRA
+          </div>
+
+          <div className="intro-line mt-6 h-[3px] w-0 bg-red-600" />
+
+          <p className="intro-tagline mt-5 text-[9px] font-semibold uppercase tracking-[0.38em] text-zinc-500 sm:text-[11px]">
+            Culture. Sport. Identity.
+          </p>
+        </div>
+      </div>
+
       {/* HERO — THREE PERMANENT SUPABASE BANNER VIDEOS ONLY */}
       <section className="relative isolate min-h-[600px] overflow-hidden bg-black sm:min-h-[680px] lg:min-h-[740px]">
         {featuredVideo && featuredVideoUrl && (
@@ -477,6 +664,7 @@ export default function HomePage() {
           <div className="max-w-3xl">
             <div className="mb-6 flex items-center gap-3">
               <span className="h-px w-10 bg-red-500" />
+
               <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-red-400 sm:text-xs sm:tracking-[0.3em]">
                 Culture. Sport. Identity.
               </span>
@@ -610,81 +798,26 @@ export default function HomePage() {
           </Link>
         </div>
 
-        {products.length > 0 ? (
+        {productsLoading ? (
+          <div
+            className="grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-6 sm:gap-y-9 lg:grid-cols-4"
+            aria-label="Loading products"
+            aria-busy="true"
+          >
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div key={index} className="animate-pulse">
+                <div className="aspect-[4/5] rounded-xl border border-white/10 bg-white/[0.05]" />
+                <div className="mt-4 h-3 w-1/3 rounded bg-white/10" />
+                <div className="mt-3 h-4 w-3/4 rounded bg-white/10" />
+                <div className="mt-3 h-4 w-1/4 rounded bg-white/10" />
+              </div>
+            ))}
+          </div>
+        ) : products.length > 0 ? (
           <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-6 sm:gap-y-9 lg:grid-cols-4">
-            {products.map((product) => {
-              const hasDiscount =
-                product.original_price !== null &&
-                product.original_price > product.price;
-
-              const discount = hasDiscount
-                ? Math.round(
-                    ((product.original_price! - product.price) /
-                      product.original_price!) *
-                      100
-                  )
-                : 0;
-
-              return (
-                <Link
-                  key={product.id}
-                  href={`/store/${product.id}`}
-                  className="group min-w-0"
-                >
-                  <div className="relative aspect-[4/5] overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={product.image || productImage(product.name)}
-                      alt={product.name}
-                      loading="lazy"
-                      onError={(event) => {
-                        const image = event.currentTarget;
-
-                        if (image.dataset.fallbackApplied !== "true") {
-                          image.dataset.fallbackApplied = "true";
-                          image.src = productImage(product.name);
-                        }
-                      }}
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                    />
-
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent opacity-70" />
-
-                    {hasDiscount && (
-                      <span className="absolute left-2 top-2 rounded bg-red-600 px-2 py-1 text-[9px] font-bold uppercase tracking-wider sm:left-3 sm:top-3 sm:text-[10px]">
-                        {discount}% off
-                      </span>
-                    )}
-
-                    <span className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-white text-lg text-black transition group-hover:bg-red-600 group-hover:text-white sm:h-9 sm:w-9">
-                      +
-                    </span>
-                  </div>
-
-                  <div className="pt-3 sm:pt-4">
-                    <p className="text-[9px] font-semibold uppercase tracking-[0.15em] text-zinc-500 sm:text-[10px] sm:tracking-[0.18em]">
-                      {product.category || "Palmyra"}
-                    </p>
-
-                    <h3 className="mt-1.5 line-clamp-2 text-sm font-bold leading-5 text-white transition group-hover:text-red-400 sm:text-base">
-                      {product.name}
-                    </h3>
-
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold">
-                        {formatPrice(product.price)}
-                      </span>
-
-                      {hasDiscount && (
-                        <span className="text-xs text-zinc-500 line-through">
-                          {formatPrice(product.original_price!)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </Link>
-              );
-            })}
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
           </div>
         ) : (
           <div className="rounded-xl border border-white/10 bg-white/[0.03] px-6 py-12 text-center">
@@ -694,7 +827,7 @@ export default function HomePage() {
 
             <Link
               href="/store"
-              className="mt-4 inline-flex text-sm font-semibold text-red-400 hover:text-red-300"
+              className="mt-4 inline-flex text-sm font-semibold text-red-400 transition hover:text-red-300"
             >
               Visit the store →
             </Link>
@@ -757,7 +890,7 @@ export default function HomePage() {
             <a
               href="https://www.instagram.com/palmyraofficial/"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="inline-flex min-h-12 items-center justify-center rounded-md border border-white/30 px-7 py-3 text-sm font-bold uppercase tracking-wider transition hover:bg-white hover:text-black"
             >
               Join the community ↗
@@ -801,6 +934,58 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <style jsx>{`
+        .intro-wordmark {
+          opacity: 0;
+          transform: translateY(18px);
+          animation: intro-wordmark-reveal 850ms
+            cubic-bezier(0.2, 0.75, 0.25, 1) 150ms forwards;
+        }
+
+        .intro-line {
+          animation: intro-line-reveal 850ms
+            cubic-bezier(0.65, 0, 0.35, 1) 650ms forwards;
+        }
+
+        .intro-tagline {
+          opacity: 0;
+          animation: intro-tagline-reveal 650ms ease-out 950ms forwards;
+        }
+
+        @keyframes intro-wordmark-reveal {
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @keyframes intro-line-reveal {
+          to {
+            width: min(190px, 55vw);
+          }
+        }
+
+        @keyframes intro-tagline-reveal {
+          to {
+            opacity: 1;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .intro-wordmark,
+          .intro-line,
+          .intro-tagline {
+            animation: none;
+            opacity: 1;
+            transform: none;
+          }
+
+          .intro-line {
+            width: min(190px, 55vw);
+          }
+        }
+      `}</style>
     </main>
   );
 }
