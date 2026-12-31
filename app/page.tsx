@@ -31,7 +31,6 @@ type HomeCategory = {
 
 const FALLBACK_THUMBNAIL = "/images/video-placeholder.jpg";
 const BANNER_VIDEO_BUCKET = "original-home-watch-banners";
-const INTRO_DURATION = 2500;
 
 function getBannerVideoUrl(videoId: string): string {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(
@@ -415,44 +414,16 @@ function ProductCard({ product }: { product: HomepageProduct }) {
 }
 
 export default function HomePage() {
-  const [showIntro, setShowIntro] = useState(false);
-
   const [products, setProducts] = useState<HomepageProduct[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
 
   const [adminVideos, setAdminVideos] = useState<ManagedVideo[]>([]);
-  const [managedCategories, setManagedCategories] = useState<HomeCategory[]>([]);
+  const [videosLoading, setVideosLoading] = useState(true);
 
+  const [managedCategories, setManagedCategories] = useState<HomeCategory[]>([]);
   const [featuredIndex, setFeaturedIndex] = useState(0);
 
-  // Show the opening animation once per browser session.
-  useEffect(() => {
-    const introKey = "palmyra-home-intro-shown";
-
-    try {
-      if (sessionStorage.getItem(introKey) === "true") {
-        return;
-      }
-
-      sessionStorage.setItem(introKey, "true");
-
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        return;
-      }
-
-      setShowIntro(true);
-
-      const timeout = window.setTimeout(() => {
-        setShowIntro(false);
-      }, INTRO_DURATION);
-
-      return () => window.clearTimeout(timeout);
-    } catch (error) {
-      console.error("Could not initialize Palmyra intro:", error);
-    }
-  }, []);
-
-  // The three permanent banner videos remain separate from Admin videos.
+  // Keep the three permanent banner videos separate from Admin videos.
   const featuredVideos = videos.filter(
     (video) => video.type === "local" && video.featured === true
   );
@@ -472,8 +443,6 @@ export default function HomePage() {
     let cancelled = false;
 
     async function loadProducts() {
-      setProductsLoading(true);
-
       try {
         const { data, error } = await supabase
           .from("products")
@@ -593,6 +562,10 @@ export default function HomePage() {
           setAdminVideos([]);
           setManagedCategories([]);
         }
+      } finally {
+        if (!cancelled) {
+          setVideosLoading(false);
+        }
       }
     }
 
@@ -611,25 +584,31 @@ export default function HomePage() {
     );
   }
 
+  const homeLoading = productsLoading || videosLoading;
+
   return (
     <main className="min-h-screen overflow-hidden bg-[#080808] text-white">
-      {/* PALMYRA OPENING ANIMATION */}
+      {/* REAL HOME PAGE LOADING SCREEN */}
       <div
-        aria-hidden={!showIntro}
+        role={homeLoading ? "status" : undefined}
+        aria-label={homeLoading ? "Loading Palmyra Home page" : undefined}
+        aria-hidden={!homeLoading}
         className={`fixed inset-0 z-[9999] flex items-center justify-center bg-black transition-opacity duration-700 ease-in-out ${
-          showIntro
+          homeLoading
             ? "pointer-events-auto opacity-100"
             : "pointer-events-none opacity-0"
         }`}
       >
         <div className="flex flex-col items-center justify-center px-6">
-          <div className="intro-wordmark text-center text-5xl font-black tracking-[0.2em] text-white sm:text-7xl lg:text-8xl">
+          <div className="loading-wordmark text-center text-5xl font-black tracking-[0.2em] text-white sm:text-7xl lg:text-8xl">
             PALMYRA
           </div>
 
-          <div className="intro-line mt-6 h-[3px] w-0 bg-red-600" />
+          <div className="loading-track relative mt-7 h-[3px] w-[190px] max-w-[55vw] overflow-hidden bg-white/10">
+            <div className="loading-progress absolute inset-y-0 left-0 w-2/5 bg-red-600" />
+          </div>
 
-          <p className="intro-tagline mt-5 text-[9px] font-semibold uppercase tracking-[0.38em] text-zinc-500 sm:text-[11px]">
+          <p className="mt-5 text-[9px] font-semibold uppercase tracking-[0.38em] text-zinc-500 sm:text-[11px]">
             Culture. Sport. Identity.
           </p>
         </div>
@@ -936,53 +915,53 @@ export default function HomePage() {
       </section>
 
       <style jsx>{`
-        .intro-wordmark {
-          opacity: 0;
-          transform: translateY(18px);
-          animation: intro-wordmark-reveal 850ms
-            cubic-bezier(0.2, 0.75, 0.25, 1) 150ms forwards;
+        .loading-wordmark {
+          animation: loading-wordmark-reveal 800ms
+            cubic-bezier(0.2, 0.75, 0.25, 1) both;
         }
 
-        .intro-line {
-          animation: intro-line-reveal 850ms
-            cubic-bezier(0.65, 0, 0.35, 1) 650ms forwards;
+        .loading-progress {
+          animation: loading-progress-move 1.35s
+            cubic-bezier(0.65, 0, 0.35, 1) infinite;
         }
 
-        .intro-tagline {
-          opacity: 0;
-          animation: intro-tagline-reveal 650ms ease-out 950ms forwards;
-        }
+        @keyframes loading-wordmark-reveal {
+          from {
+            opacity: 0;
+            transform: translateY(16px);
+          }
 
-        @keyframes intro-wordmark-reveal {
           to {
             opacity: 1;
             transform: translateY(0);
           }
         }
 
-        @keyframes intro-line-reveal {
-          to {
-            width: min(190px, 55vw);
+        @keyframes loading-progress-move {
+          0% {
+            transform: translateX(-110%);
           }
-        }
 
-        @keyframes intro-tagline-reveal {
-          to {
-            opacity: 1;
+          50% {
+            transform: translateX(120%);
+          }
+
+          100% {
+            transform: translateX(270%);
           }
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .intro-wordmark,
-          .intro-line,
-          .intro-tagline {
+          .loading-wordmark {
             animation: none;
             opacity: 1;
             transform: none;
           }
 
-          .intro-line {
-            width: min(190px, 55vw);
+          .loading-progress {
+            animation: none;
+            width: 100%;
+            transform: none;
           }
         }
       `}</style>
