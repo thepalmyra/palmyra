@@ -2,7 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 type Product = {
@@ -14,9 +14,7 @@ type Product = {
   description: string;
   image: string;
   images: string[];
-  sizes: string[];
   colors: string[];
-  colorImages?: Record<string, string>;
   isOnSale: boolean;
   isOutOfStock: boolean;
 };
@@ -26,19 +24,29 @@ type DatabaseProduct = {
   name: string;
   price: number | string;
   original_price: number | string | null;
-  category: string;
+  category: string | null;
   description: string | null;
   image: string | null;
   images: string[] | null;
-  sizes: string[] | null;
   colors: string[] | null;
-  color_images: Record<string, string> | null;
   is_on_sale: boolean | null;
   is_out_of_stock: boolean | null;
 };
 
+type StoreVideo = {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  thumbnail: string;
+  youtubeId: string;
+  type: string;
+};
+
 const formatPrice = (price: number) =>
-  `₹${price.toLocaleString("en-IN")}`;
+  `₹${price.toLocaleString("en-IN", {
+    maximumFractionDigits: 0,
+  })}`;
 
 function ArrowIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
@@ -71,6 +79,120 @@ function SearchIcon() {
   );
 }
 
+function PlayIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className="h-5 w-5"
+      aria-hidden="true"
+    >
+      <path d="M8 5.8c0-.8.9-1.3 1.6-.9l9 5.2a1 1 0 0 1 0 1.8l-9 5.2c-.7.4-1.6-.1-1.6-.9V5.8Z" />
+    </svg>
+  );
+}
+
+function ProductImage({
+  src,
+  alt,
+}: {
+  src: string;
+  alt: string;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    return (
+      <div className="flex aspect-[4/5] w-full items-center justify-center bg-gradient-to-br from-[#202020] to-black">
+        <div className="text-center">
+          <span className="text-3xl font-black tracking-[0.2em] text-white/20">
+            P.
+          </span>
+          <p className="mt-2 text-[9px] font-bold uppercase tracking-[0.25em] text-white/30">
+            Palmyra
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="aspect-[4/5] w-full object-cover transition duration-700 ease-out group-hover:scale-[1.045]"
+    />
+  );
+}
+
+function getDiscount(product: Product) {
+  if (
+    product.originalPrice === null ||
+    product.originalPrice <= product.price ||
+    product.originalPrice <= 0
+  ) {
+    return 0;
+  }
+
+  return Math.round(
+    ((product.originalPrice - product.price) / product.originalPrice) * 100
+  );
+}
+
+function normalizeVideo(value: any, type: string): StoreVideo | null {
+  if (!value || typeof value !== "object") return null;
+
+  const youtubeId =
+    value.youtubeId ||
+    value.youtube_id ||
+    value.youtubeID ||
+    "";
+
+  const id = String(
+    value.id || youtubeId || value.video_id || ""
+  );
+
+  const title = String(
+    value.title || value.name || "Palmyra video"
+  );
+
+  const thumbnail =
+    value.thumbnail ||
+    value.thumbnail_url ||
+    value.thumbnailUrl ||
+    (youtubeId
+      ? `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg`
+      : "");
+
+  if (!id && !thumbnail) return null;
+
+  return {
+    id: id || `${type}-${title}`,
+    title,
+    description: String(value.description || ""),
+    category: String(value.category || "Palmyra"),
+    thumbnail: String(thumbnail),
+    youtubeId: String(youtubeId),
+    type: String(value.type || type),
+  };
+}
+
+function getVideoArray(payload: any): any[] {
+  if (Array.isArray(payload)) return payload;
+
+  if (Array.isArray(payload?.videos)) return payload.videos;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.items)) return payload.items;
+
+  return [];
+}
+
 export default function StorePage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,81 +201,148 @@ export default function StorePage() {
   const [activeCategory, setActiveCategory] = useState("All");
   const [sortBy, setSortBy] = useState("featured");
   const [saleOnly, setSaleOnly] = useState(false);
+  const [availableOnly, setAvailableOnly] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
+
+  const [videos, setVideos] = useState<StoreVideo[]>([]);
+  const [videosLoading, setVideosLoading] = useState(true);
+
+  const loadProducts = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
+
+    try {
+      const supabase = createClient();
+
+      const { data, error } = await supabase
+        .from("products")
+        .select(
+          "id, name, price, original_price, category, description, image, images, colors, is_on_sale, is_out_of_stock"
+        )
+        .eq("is_active", true)
+        .order("created_at", { ascending: true });
+
+      if (error) throw error;
+
+      const mappedProducts: Product[] = (
+        (data ?? []) as DatabaseProduct[]
+      ).map((product) => ({
+        id: product.id,
+        name: product.name,
+        price: Number(product.price),
+        originalPrice:
+          product.original_price == null
+            ? null
+            : Number(product.original_price),
+        category: product.category?.trim() || "Collection",
+        description: product.description ?? "",
+        image: product.image ?? "",
+        images: Array.isArray(product.images) ? product.images : [],
+        colors: Array.isArray(product.colors) ? product.colors : [],
+        isOnSale: product.is_on_sale === true,
+        isOutOfStock: product.is_out_of_stock === true,
+      }));
+
+      setProducts(
+        mappedProducts.filter(
+          (product) =>
+            Number.isFinite(product.price) && product.price >= 0
+        )
+      );
+    } catch (error) {
+      console.error("Could not load store products:", error);
+      setLoadError(
+        "We couldn't load the collection. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadProducts();
+  }, [loadProducts, retryCount]);
 
   useEffect(() => {
     let cancelled = false;
 
-    async function loadProducts() {
-      setLoading(true);
-      setLoadError("");
+    async function loadVideos() {
+      setVideosLoading(true);
 
       try {
-        const supabase = createClient();
+        const responses = await Promise.allSettled([
+          fetch("/api/videos?page=watch", {
+            cache: "no-store",
+          }),
+          fetch("/api/local-videos?page=watch", {
+            cache: "no-store",
+          }),
+        ]);
 
-        const { data, error } = await supabase
-          .from("products")
-          .select(
-            "id, name, price, original_price, category, description, image, images, sizes, colors, color_images, is_on_sale, is_out_of_stock"
-          )
-          .eq("is_active", true)
-          .order("created_at", { ascending: true });
+        const collected: StoreVideo[] = [];
 
-        if (error) {
-          throw error;
+        for (let index = 0; index < responses.length; index++) {
+          const response = responses[index];
+
+          if (response.status !== "fulfilled" || !response.value.ok) {
+            continue;
+          }
+
+          try {
+            const payload = await response.value.json();
+            const entries = getVideoArray(payload);
+            const type = index === 0 ? "youtube" : "local";
+
+            for (const entry of entries) {
+              const video = normalizeVideo(entry, type);
+              if (video) collected.push(video);
+            }
+          } catch (error) {
+            console.error("Could not read Palmyra video response:", error);
+          }
         }
 
-        const mappedProducts: Product[] = (
-          (data ?? []) as DatabaseProduct[]
-        ).map((product) => ({
-          id: product.id,
-          name: product.name,
-          price: Number(product.price),
-          originalPrice:
-            product.original_price == null
-              ? null
-              : Number(product.original_price),
-          category: product.category ?? "Collection",
-          description: product.description ?? "",
-          image: product.image ?? "",
-          images: Array.isArray(product.images) ? product.images : [],
-          sizes: Array.isArray(product.sizes) ? product.sizes : [],
-          colors: Array.isArray(product.colors) ? product.colors : [],
-          colorImages: product.color_images ?? {},
-          isOnSale: product.is_on_sale === true,
-          isOutOfStock: product.is_out_of_stock === true,
-        }));
+        const uniqueVideos = Array.from(
+          new Map(
+            collected.map((video) => [
+              `${video.type}-${video.id}`,
+              video,
+            ])
+          ).values()
+        );
 
         if (!cancelled) {
-          setProducts(mappedProducts);
+          setVideos(uniqueVideos.slice(0, 4));
         }
       } catch (error) {
-        console.error("Could not load store products:", error);
+        console.error("Could not load Palmyra videos:", error);
 
         if (!cancelled) {
-          setLoadError(
-            "We couldn't load the collection. Please try again."
-          );
+          setVideos([]);
         }
       } finally {
         if (!cancelled) {
-          setLoading(false);
+          setVideosLoading(false);
         }
       }
     }
 
-    void loadProducts();
+    void loadVideos();
 
     return () => {
       cancelled = true;
     };
-  }, [retryCount]);
+  }, []);
 
   const categories = useMemo(
     () => [
       "All",
       ...Array.from(
-        new Set(products.map((product) => product.category).filter(Boolean))
+        new Set(
+          products
+            .map((product) => product.category)
+            .filter(Boolean)
+        )
       ),
     ],
     [products]
@@ -173,8 +362,15 @@ export default function StorePage() {
         product.description.toLowerCase().includes(query);
 
       const matchesSale = !saleOnly || product.isOnSale;
+      const matchesAvailability =
+        !availableOnly || !product.isOutOfStock;
 
-      return matchesCategory && matchesSearch && matchesSale;
+      return (
+        matchesCategory &&
+        matchesSearch &&
+        matchesSale &&
+        matchesAvailability
+      );
     });
 
     if (sortBy === "price-low") {
@@ -183,21 +379,44 @@ export default function StorePage() {
       result.sort((a, b) => b.price - a.price);
     } else if (sortBy === "name") {
       result.sort((a, b) => a.name.localeCompare(b.name));
+    } else if (sortBy === "sale") {
+      result.sort(
+        (a, b) =>
+          Number(b.isOnSale) - Number(a.isOnSale) ||
+          a.price - b.price
+      );
     }
 
     return result;
-  }, [products, search, activeCategory, sortBy, saleOnly]);
+  }, [
+    products,
+    search,
+    activeCategory,
+    sortBy,
+    saleOnly,
+    availableOnly,
+  ]);
 
   const activeFilterCount =
     (search.trim() ? 1 : 0) +
     (activeCategory !== "All" ? 1 : 0) +
-    (saleOnly ? 1 : 0);
+    (saleOnly ? 1 : 0) +
+    (availableOnly ? 1 : 0);
+
+  const saleProductCount = products.filter(
+    (product) => product.isOnSale
+  ).length;
+
+  const availableProductCount = products.filter(
+    (product) => !product.isOutOfStock
+  ).length;
 
   function resetFilters() {
     setSearch("");
     setActiveCategory("All");
     setSortBy("featured");
     setSaleOnly(false);
+    setAvailableOnly(false);
   }
 
   return (
@@ -210,12 +429,15 @@ export default function StorePage() {
         </div>
       </div>
 
-      {/* Premium editorial hero */}
+      {/* Store hero */}
       <section className="relative isolate flex min-h-[540px] items-center overflow-hidden border-b border-white/10 bg-[#080808] sm:min-h-[620px] lg:min-h-[700px]">
         <img
           src="https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=2000&q=85"
-          alt="Athlete training in a gym"
+          alt="Athlete training"
           fetchPriority="high"
+          onError={(event) => {
+            event.currentTarget.style.display = "none";
+          }}
           className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
         />
 
@@ -247,7 +469,7 @@ export default function StorePage() {
 
             <p className="mt-7 max-w-lg text-sm leading-7 text-zinc-300 sm:text-base sm:leading-8">
               Sport-inspired essentials. Everyday versatility.
-              Discover accessories and apparel made to move with
+              Discover apparel and accessories made to move with
               your lifestyle.
             </p>
 
@@ -256,15 +478,15 @@ export default function StorePage() {
                 href="#products"
                 className="group inline-flex items-center gap-3 rounded-xl bg-red-600 px-6 py-4 text-sm font-bold transition duration-300 hover:-translate-y-0.5 hover:bg-red-700"
               >
-                Discover the collection
+                Shop the collection
                 <ArrowIcon className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </a>
 
               <Link
-                href="/watch"
+                href="/cart"
                 className="inline-flex items-center justify-center rounded-xl border border-white/25 bg-black/20 px-6 py-4 text-sm font-bold backdrop-blur-sm transition hover:border-white/50 hover:bg-white/10"
               >
-                Explore Palmyra
+                View shopping cart
               </Link>
             </div>
 
@@ -277,7 +499,21 @@ export default function StorePage() {
                   <span className="text-red-500">.</span>
                 </p>
                 <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.17em] text-zinc-400 sm:text-xs">
-                  Essentials
+                  Products
+                </p>
+              </div>
+
+              <div className="h-12 w-px bg-white/15" />
+
+              <div>
+                <p className="text-2xl font-black sm:text-3xl">
+                  {loading
+                    ? "—"
+                    : availableProductCount.toString().padStart(2, "0")}
+                  <span className="text-red-500">.</span>
+                </p>
+                <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.17em] text-zinc-400 sm:text-xs">
+                  Available to shop
                 </p>
               </div>
 
@@ -300,7 +536,7 @@ export default function StorePage() {
         </div>
       </section>
 
-      {/* Collection heading */}
+      {/* Collection introduction */}
       <section
         id="products"
         className="scroll-mt-6 px-5 pb-7 pt-14 sm:px-8 sm:pt-20 md:px-12"
@@ -340,7 +576,7 @@ export default function StorePage() {
         </div>
       </section>
 
-      {/* Search, categories, sale filter and sorting */}
+      {/* Product discovery controls */}
       <section className="px-5 pb-8 sm:px-8 md:px-12">
         <div className="mx-auto max-w-7xl">
           <div className="rounded-2xl border border-white/10 bg-[#101010] p-4 sm:p-5">
@@ -353,7 +589,7 @@ export default function StorePage() {
                   type="search"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search the collection..."
+                  placeholder="Search products, categories..."
                   aria-label="Search products"
                   className="w-full rounded-xl border border-white/10 bg-black py-3.5 pl-12 pr-11 text-sm text-white outline-none transition placeholder:text-zinc-600 focus:border-red-500/70 focus:ring-2 focus:ring-red-500/10"
                 />
@@ -376,16 +612,41 @@ export default function StorePage() {
                   aria-pressed={saleOnly}
                   className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold transition ${
                     saleOnly
-                      ? "border-amber-300 bg-amber-300 text-black"
-                      : "border-white/10 bg-black text-zinc-300 hover:border-amber-300/50 hover:text-white"
+                      ? "border-red-600 bg-red-600 text-white"
+                      : "border-white/10 bg-black text-zinc-300 hover:border-red-500/50 hover:text-white"
                   }`}
                 >
                   <span
                     className={`h-2 w-2 rounded-full ${
-                      saleOnly ? "bg-black" : "bg-amber-300"
+                      saleOnly ? "bg-white" : "bg-red-500"
                     }`}
                   />
                   On Sale
+                  {!loading && (
+                    <span className="text-[10px] opacity-70">
+                      {saleProductCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAvailableOnly((current) => !current)
+                  }
+                  aria-pressed={availableOnly}
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold transition ${
+                    availableOnly
+                      ? "border-white bg-white text-black"
+                      : "border-white/10 bg-black text-zinc-300 hover:border-white/30 hover:text-white"
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      availableOnly ? "bg-black" : "bg-zinc-500"
+                    }`}
+                  />
+                  Available
                 </button>
 
                 <label
@@ -401,6 +662,7 @@ export default function StorePage() {
                   className="min-h-11 rounded-xl border border-white/10 bg-black px-3 py-3 text-xs text-white outline-none transition focus:border-red-500/70 sm:text-sm"
                 >
                   <option value="featured">Featured</option>
+                  <option value="sale">Sale products first</option>
                   <option value="price-low">Price: low to high</option>
                   <option value="price-high">Price: high to low</option>
                   <option value="name">Name: A to Z</option>
@@ -442,14 +704,15 @@ export default function StorePage() {
       </section>
 
       {/* Product grid */}
-      <section className="px-5 pb-20 pt-2 sm:px-8 md:px-12 md:pb-28">
+      <section className="px-5 pb-20 pt-2 sm:px-8 md:px-12 md:pb-24">
         <div className="mx-auto max-w-7xl">
           {loading ? (
             <div
               className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-3 xl:grid-cols-4"
               aria-label="Loading products"
+              aria-busy="true"
             >
-              {Array.from({ length: 4 }).map((_, index) => (
+              {Array.from({ length: 8 }).map((_, index) => (
                 <div
                   key={index}
                   className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#101010]"
@@ -515,7 +778,7 @@ export default function StorePage() {
                   <span className="font-semibold text-zinc-300">
                     {filteredProducts.length}
                   </span>{" "}
-                  {filteredProducts.length === 1 ? "result" : "results"}
+                  {filteredProducts.length === 1 ? "product" : "products"}
                 </p>
                 <p className="hidden text-[10px] font-semibold uppercase tracking-[0.22em] text-zinc-600 sm:block">
                   Palmyra / Essentials
@@ -524,17 +787,8 @@ export default function StorePage() {
 
               <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 lg:gap-6 xl:grid-cols-4">
                 {filteredProducts.map((product) => {
-                  const hasDiscount =
-                    product.originalPrice !== null &&
-                    product.originalPrice > product.price;
-
-                  const discountPercentage = hasDiscount
-                    ? Math.round(
-                        ((product.originalPrice! - product.price) /
-                          product.originalPrice!) *
-                          100
-                      )
-                    : 0;
+                  const discountPercentage = getDiscount(product);
+                  const hasDiscount = discountPercentage > 0;
 
                   return (
                     <article
@@ -547,22 +801,13 @@ export default function StorePage() {
                         aria-label={`View ${product.name}`}
                       >
                         <div className="relative isolate overflow-hidden bg-[#171717]">
-                          {product.image ? (
-                            <img
-                              src={product.image}
-                              alt={product.name}
-                              loading="lazy"
-                              className="aspect-[4/5] w-full object-cover transition duration-700 ease-out group-hover:scale-[1.045]"
-                            />
-                          ) : (
-                            <div className="flex aspect-[4/5] items-center justify-center bg-gradient-to-br from-zinc-900 to-black text-sm text-zinc-600">
-                              Palmyra
-                            </div>
-                          )}
+                          <ProductImage
+                            src={product.image}
+                            alt={product.name}
+                          />
 
                           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/15" />
 
-                          {/* Product status badges */}
                           <div className="absolute left-2 top-2 z-10 flex max-w-[calc(100%-1rem)] flex-col items-start gap-2 sm:left-3 sm:top-3">
                             {product.isOutOfStock && (
                               <span className="inline-flex rounded-full border border-white/20 bg-black/90 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.12em] text-white shadow-lg backdrop-blur-md sm:px-3 sm:text-[10px]">
@@ -571,13 +816,13 @@ export default function StorePage() {
                             )}
 
                             {product.isOnSale && (
-                              <span className="inline-flex rounded-full bg-amber-300 px-2.5 py-1.5 text-[9px] font-black uppercase tracking-[0.12em] text-black shadow-lg sm:px-3 sm:text-[10px]">
+                              <span className="inline-flex rounded-full bg-red-600 px-2.5 py-1.5 text-[9px] font-black uppercase tracking-[0.12em] text-white shadow-lg sm:px-3 sm:text-[10px]">
                                 On Sale
                               </span>
                             )}
 
                             {hasDiscount && (
-                              <span className="inline-flex rounded-full bg-red-600 px-2.5 py-1.5 text-[9px] font-black uppercase tracking-[0.12em] text-white shadow-lg sm:px-3 sm:text-[10px]">
+                              <span className="inline-flex rounded-full border border-white/20 bg-white px-2.5 py-1.5 text-[9px] font-black uppercase tracking-[0.12em] text-black shadow-lg sm:px-3 sm:text-[10px]">
                                 {discountPercentage}% OFF
                               </span>
                             )}
@@ -599,7 +844,7 @@ export default function StorePage() {
                             {product.category}
                           </p>
                           {product.isOnSale && (
-                            <span className="shrink-0 text-[9px] font-bold uppercase tracking-wider text-amber-300 sm:text-[10px]">
+                            <span className="shrink-0 text-[9px] font-bold uppercase tracking-wider text-red-400 sm:text-[10px]">
                               Special offer
                             </span>
                           )}
@@ -619,7 +864,7 @@ export default function StorePage() {
                         </p>
 
                         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-4">
-                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
                             <span className="text-base font-black tracking-tight text-white sm:text-xl">
                               {formatPrice(product.price)}
                             </span>
@@ -629,7 +874,6 @@ export default function StorePage() {
                                 <span className="text-[10px] text-zinc-500 line-through sm:text-xs">
                                   MRP {formatPrice(product.originalPrice!)}
                                 </span>
-
                                 <span className="text-[10px] font-bold text-red-400 sm:text-xs">
                                   Save{" "}
                                   {formatPrice(
@@ -652,7 +896,9 @@ export default function StorePage() {
                           href={`/store/${product.id}`}
                           className="mt-4 inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-red-600 px-3 py-3 text-[11px] font-bold transition duration-300 hover:bg-red-700 sm:min-h-11 sm:text-xs"
                         >
-                          View product
+                          {product.isOutOfStock
+                            ? "View product"
+                            : "Shop product"}
                           <ArrowIcon className="h-4 w-4" />
                         </Link>
                       </div>
@@ -665,14 +911,114 @@ export default function StorePage() {
         </div>
       </section>
 
+      {/* Palmyra video discovery - secondary to shopping */}
+      <section className="border-y border-white/10 bg-[#0d0d0d] px-5 py-16 sm:px-8 sm:py-20 md:px-12">
+        <div className="mx-auto max-w-7xl">
+          <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+            <div>
+              <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.32em] text-red-500 sm:text-xs">
+                Beyond the collection
+              </p>
+              <h2 className="text-4xl font-black tracking-[-0.04em] sm:text-5xl md:text-6xl">
+                WATCH <span className="text-red-500">PALMYRA.</span>
+              </h2>
+              <p className="mt-4 max-w-xl text-sm leading-7 text-zinc-400 sm:text-base">
+                Explore sports, entertainment and original content
+                from the Palmyra world.
+              </p>
+            </div>
+
+            <Link
+              href="/watch"
+              className="inline-flex min-h-12 w-fit items-center gap-3 rounded-xl border border-white/20 px-5 py-3 text-sm font-bold transition hover:border-red-500 hover:bg-red-600"
+            >
+              Explore Watch
+              <ArrowIcon />
+            </Link>
+          </div>
+
+          {videosLoading ? (
+            <div className="mt-9 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-5">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <div
+                  key={index}
+                  className="aspect-video animate-pulse rounded-2xl bg-white/[0.05]"
+                />
+              ))}
+            </div>
+          ) : videos.length > 0 ? (
+            <div className="mt-9 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-5">
+              {videos.map((video) => (
+                <Link
+                  key={`${video.type}-${video.id}`}
+                  href="/watch"
+                  className="group min-w-0"
+                  aria-label={`Explore ${video.title} on Palmyra Watch`}
+                >
+                  <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10 bg-[#171717] sm:rounded-2xl">
+                    {video.thumbnail ? (
+                      <img
+                        src={video.thumbnail}
+                        alt={video.title}
+                        loading="lazy"
+                        onError={(event) => {
+                          event.currentTarget.style.display = "none";
+                        }}
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-xs font-bold uppercase tracking-widest text-white/30">
+                        Palmyra
+                      </div>
+                    )}
+
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/20 transition group-hover:bg-black/40">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-red-600 text-white shadow-xl transition group-hover:scale-110 sm:h-12 sm:w-12">
+                        <PlayIcon />
+                      </span>
+                    </div>
+
+                    <span className="absolute bottom-2 left-2 rounded-full border border-white/15 bg-black/70 px-2 py-1 text-[8px] font-bold uppercase tracking-wider text-white sm:text-[9px]">
+                      {video.category}
+                    </span>
+                  </div>
+
+                  <h3 className="mt-3 line-clamp-2 text-xs font-bold leading-5 text-white transition group-hover:text-red-400 sm:text-sm">
+                    {video.title}
+                  </h3>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-9 rounded-2xl border border-white/10 bg-black/30 px-5 py-8 text-center">
+              <p className="text-sm font-semibold text-white">
+                Discover more on Palmyra Watch
+              </p>
+              <p className="mt-2 text-xs text-zinc-500">
+                Explore the latest sports, entertainment and videos.
+              </p>
+              <Link
+                href="/watch"
+                className="mt-5 inline-flex items-center gap-2 text-xs font-bold text-red-400 transition hover:text-red-300"
+              >
+                Go to Watch <ArrowIcon />
+              </Link>
+            </div>
+          )}
+        </div>
+      </section>
+
       {/* Brand statement */}
-      <section className="px-5 pb-20 sm:px-8 md:px-12 md:pb-28">
+      <section className="px-5 py-16 sm:px-8 sm:py-20 md:px-12">
         <div className="mx-auto grid max-w-7xl overflow-hidden rounded-3xl border border-white/10 bg-[#101010] md:grid-cols-2">
           <div className="relative min-h-[280px] overflow-hidden bg-zinc-900 sm:min-h-[390px]">
             <img
               src="https://images.unsplash.com/photo-1530549387789-4c1017266635?auto=format&fit=crop&w=1200&q=85"
               alt="Active lifestyle and training"
               loading="lazy"
+              onError={(event) => {
+                event.currentTarget.style.display = "none";
+              }}
               className="absolute inset-0 h-full w-full object-cover transition duration-700 hover:scale-105"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
