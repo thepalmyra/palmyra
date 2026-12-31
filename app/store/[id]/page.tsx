@@ -30,7 +30,7 @@ type DatabaseProduct = {
   name: string;
   price: number | string;
   original_price: number | string | null;
-  category: string;
+  category: string | null;
   description: string | null;
   image: string | null;
   images: string[] | null;
@@ -42,7 +42,52 @@ type DatabaseProduct = {
 };
 
 const formatPrice = (price: number) =>
-  `₹${price.toLocaleString("en-IN")}`;
+  `₹${price.toLocaleString("en-IN", {
+    maximumFractionDigits: 2,
+  })}`;
+
+function ProductImage({
+  src,
+  alt,
+  className = "",
+  imageClassName = "",
+  loading = "lazy",
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  imageClassName?: string;
+  loading?: "eager" | "lazy";
+}) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  return (
+    <div
+      className={`relative overflow-hidden bg-gradient-to-br from-zinc-900 via-zinc-900 to-black ${className}`}
+    >
+      {src && !failed ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt={alt}
+          loading={loading}
+          onError={() => setFailed(true)}
+          className={imageClassName}
+        />
+      ) : (
+        <div className="flex h-full min-h-20 w-full items-center justify-center">
+          <span className="text-xs font-bold uppercase tracking-[0.25em] text-zinc-600">
+            PALMYRA
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function ProductDetailPage() {
   const params = useParams<{ id: string }>();
@@ -50,16 +95,19 @@ export default function ProductDetailPage() {
   const supabase = useMemo(() => createClient(), []);
   const { addItem, ready } = useCart();
 
+  const productId = params.id;
+
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+
   const [selectedColor, setSelectedColor] = useState("");
   const [selectedSize, setSelectedSize] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [selectedImage, setSelectedImage] = useState("");
+
   const [message, setMessage] = useState("");
-  const [messageType, setMessageType] =
-    useState<MessageType>("error");
+  const [messageType, setMessageType] = useState<MessageType>("error");
 
   useEffect(() => {
     let cancelled = false;
@@ -69,67 +117,108 @@ export default function ProductDetailPage() {
       setLoadError("");
       setProduct(null);
 
-      const { data, error } = await supabase
-        .from("products")
-        .select(
-          "id, name, price, original_price, category, description, image, images, sizes, colors, color_images, is_on_sale, is_out_of_stock"
-        )
-        .eq("id", params.id)
-        .eq("is_active", true)
-        .maybeSingle();
+      try {
+        const { data, error } = await supabase
+          .from("products")
+          .select(
+            "id, name, price, original_price, category, description, image, images, sizes, colors, color_images, is_on_sale, is_out_of_stock"
+          )
+          .eq("id", productId)
+          .eq("is_active", true)
+          .maybeSingle();
 
-      if (cancelled) return;
+        if (cancelled) return;
 
-      if (error) {
-        console.error("Product loading failed:", error);
-        setLoadError(
-          "We couldn't load this product. Please try again."
-        );
-        setLoading(false);
-        return;
-      }
+        if (error) {
+          console.error("Product loading failed:", error);
+          setLoadError(
+            "We couldn't load this product. Please try again."
+          );
+          return;
+        }
 
-      if (!data) {
-        setProduct(null);
-        setLoading(false);
-        return;
-      }
+        if (!data) {
+          setProduct(null);
+          return;
+        }
 
-      const row = data as DatabaseProduct;
+        const row = data as DatabaseProduct;
 
-      const loadedProduct: Product = {
-        id: row.id,
-        name: row.name,
-        price: Number(row.price),
-        originalPrice:
+        const parsedPrice = Number(row.price);
+        const parsedOriginalPrice =
           row.original_price == null
             ? null
-            : Number(row.original_price),
-        category: row.category || "Collection",
-        description: row.description ?? "",
-        image: row.image ?? "",
-        images: Array.isArray(row.images) ? row.images : [],
-        sizes: Array.isArray(row.sizes) ? row.sizes : [],
-        colors: Array.isArray(row.colors) ? row.colors : [],
-        colorImages: row.color_images ?? {},
-        isOnSale: row.is_on_sale === true,
-        isOutOfStock: row.is_out_of_stock === true,
-      };
+            : Number(row.original_price);
 
-      setProduct(loadedProduct);
-      setSelectedImage(loadedProduct.image);
-      setSelectedColor("");
-      setSelectedSize("");
-      setQuantity(1);
-      setLoading(false);
+        if (
+          !row.id ||
+          !row.name ||
+          !Number.isFinite(parsedPrice) ||
+          parsedPrice < 0
+        ) {
+          setLoadError(
+            "This product currently has incomplete information."
+          );
+          return;
+        }
+
+        const loadedProduct: Product = {
+          id: row.id,
+          name: row.name,
+          price: parsedPrice,
+          originalPrice:
+            parsedOriginalPrice !== null &&
+            Number.isFinite(parsedOriginalPrice)
+              ? parsedOriginalPrice
+              : null,
+          category: row.category || "Collection",
+          description: row.description ?? "",
+          image: row.image ?? "",
+          images: Array.isArray(row.images) ? row.images : [],
+          sizes: Array.isArray(row.sizes) ? row.sizes : [],
+          colors: Array.isArray(row.colors) ? row.colors : [],
+          colorImages:
+            row.color_images &&
+            typeof row.color_images === "object" &&
+            !Array.isArray(row.color_images)
+              ? row.color_images
+              : {},
+          isOnSale: row.is_on_sale === true,
+          isOutOfStock: row.is_out_of_stock === true,
+        };
+
+        setProduct(loadedProduct);
+        setSelectedImage(loadedProduct.image);
+        setSelectedColor("");
+        setSelectedSize("");
+        setQuantity(1);
+        setMessage("");
+      } catch (error) {
+        console.error("Unexpected product loading error:", error);
+
+        if (!cancelled) {
+          setLoadError(
+            "Something went wrong while loading this product."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
     }
 
-    void loadProduct();
+    if (productId) {
+      void loadProduct();
+    } else {
+      setLoading(false);
+      setLoadError("Invalid product address.");
+    }
 
     return () => {
       cancelled = true;
     };
-  }, [params.id, supabase]);
+  }, [productId, supabase]);
 
   const galleryImages = useMemo(() => {
     if (!product) return [];
@@ -140,7 +229,10 @@ export default function ProductDetailPage() {
           product.image,
           ...product.images,
           ...Object.values(product.colorImages),
-        ].filter((image): image is string => Boolean(image?.trim()))
+        ].filter(
+          (image): image is string =>
+            typeof image === "string" && image.trim().length > 0
+        )
       )
     );
   }, [product]);
@@ -256,33 +348,88 @@ export default function ProductDetailPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-black px-6 text-white">
-        <p className="text-sm text-gray-400">Loading product...</p>
+      <main className="min-h-screen bg-black px-4 py-10 text-white sm:px-6">
+        <div className="mx-auto max-w-7xl animate-pulse">
+          <div className="mb-8 h-4 w-48 rounded bg-white/10" />
+
+          <div className="grid grid-cols-1 gap-10 md:grid-cols-2 md:gap-14">
+            <div className="aspect-square rounded-2xl border border-white/10 bg-zinc-900" />
+
+            <div className="space-y-5 pt-2">
+              <div className="h-3 w-24 rounded bg-red-500/20" />
+              <div className="h-10 w-3/4 rounded bg-white/10" />
+              <div className="h-7 w-36 rounded bg-white/10" />
+              <div className="h-px bg-white/10" />
+              <div className="h-20 rounded bg-white/[0.05]" />
+              <div className="h-12 rounded bg-white/[0.05]" />
+              <div className="h-12 rounded bg-white/[0.05]" />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="h-14 rounded-xl bg-white/10" />
+                <div className="h-14 rounded-xl bg-red-600/30" />
+              </div>
+            </div>
+          </div>
+        </div>
       </main>
     );
   }
 
   if (loadError) {
     return (
-      <main className="min-h-screen bg-black px-6 py-24 text-center text-white">
-        <p className="text-sm font-semibold uppercase tracking-[0.25em] text-red-500">
-          PALMYRA STORE
-        </p>
-        <h1 className="mt-4 text-2xl font-bold">
-          Unable to load product
-        </h1>
-        <p className="mt-3 text-gray-400">{loadError}</p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="mt-6 rounded-lg bg-red-600 px-6 py-3 font-semibold text-white transition hover:bg-red-700"
-        >
-          Try Again
-        </button>
-        <div>
+      <main className="flex min-h-screen items-center justify-center bg-black px-6 py-20 text-center text-white">
+        <div className="w-full max-w-md">
+          <p className="text-xs font-bold uppercase tracking-[0.25em] text-red-500">
+            PALMYRA STORE
+          </p>
+
+          <h1 className="mt-4 text-2xl font-black uppercase">
+            Unable to load product
+          </h1>
+
+          <p className="mt-3 text-sm leading-6 text-zinc-400">
+            {loadError}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => router.refresh()}
+            className="mt-7 min-h-12 rounded-lg bg-red-600 px-7 py-3 text-sm font-bold uppercase tracking-wider transition hover:bg-red-500"
+          >
+            Try Again
+          </button>
+
+          <div>
+            <Link
+              href="/store"
+              className="mt-5 inline-block text-sm text-zinc-400 transition hover:text-white"
+            >
+              ← Back to Store
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (!product) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-black px-6 py-20 text-center text-white">
+        <div className="w-full max-w-md">
+          <p className="text-xs font-bold uppercase tracking-[0.25em] text-red-500">
+            PALMYRA STORE
+          </p>
+
+          <h1 className="mt-4 text-2xl font-black uppercase">
+            Product not found
+          </h1>
+
+          <p className="mt-3 text-sm leading-6 text-zinc-400">
+            This product may no longer be available.
+          </p>
+
           <Link
             href="/store"
-            className="mt-5 inline-block text-sm text-gray-400 hover:text-white"
+            className="mt-7 inline-flex min-h-12 items-center justify-center rounded-lg bg-red-600 px-7 py-3 text-sm font-bold uppercase tracking-wider transition hover:bg-red-500"
           >
             Back to Store
           </Link>
@@ -291,80 +438,62 @@ export default function ProductDetailPage() {
     );
   }
 
-  if (!product) {
-    return (
-      <main className="min-h-screen bg-black px-6 py-24 text-center text-white">
-        <p className="text-sm font-semibold uppercase tracking-[0.25em] text-red-500">
-          PALMYRA STORE
-        </p>
-        <h1 className="mt-4 text-2xl font-bold">
-          Product not found
-        </h1>
-        <p className="mt-3 text-gray-400">
-          This product may no longer be available.
-        </p>
-        <Link
-          href="/store"
-          className="mt-6 inline-block rounded-lg bg-red-600 px-6 py-3 font-semibold text-white transition hover:bg-red-700"
-        >
-          Back to Store
-        </Link>
-      </main>
-    );
-  }
-
   return (
-    <main className="min-h-screen bg-black px-4 py-8 text-white sm:px-6 lg:px-10">
+    <main className="min-h-screen bg-[#080808] px-4 py-8 text-white sm:px-6 sm:py-10 lg:px-10 lg:py-12">
       <div className="mx-auto max-w-7xl">
-        <div className="mb-8 flex flex-wrap items-center gap-2 text-sm text-gray-400">
+        {/* BREADCRUMB */}
+        <nav
+          aria-label="Breadcrumb"
+          className="mb-8 flex flex-wrap items-center gap-2 text-xs text-zinc-500 sm:text-sm"
+        >
           <Link href="/" className="transition hover:text-white">
             Home
           </Link>
-          <span>/</span>
+
+          <span aria-hidden="true">/</span>
+
           <Link href="/store" className="transition hover:text-white">
             Store
           </Link>
-          <span>/</span>
+
+          <span aria-hidden="true">/</span>
+
           <span className="max-w-[220px] truncate text-white">
             {product.name}
           </span>
-        </div>
+        </nav>
 
-        <div className="grid grid-cols-1 gap-10 md:grid-cols-2 md:gap-14">
-          {/* Product images */}
-          <section>
-            <div className="group relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-900">
-              <div className="absolute left-4 top-4 z-10 rounded-full border border-white/10 bg-black/70 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-gray-200">
+        <div className="grid grid-cols-1 gap-9 md:grid-cols-2 md:gap-12 lg:gap-16">
+          {/* PRODUCT GALLERY */}
+          <section className="min-w-0">
+            <div className="group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-zinc-900 to-black">
+              <div className="absolute left-3 top-3 z-10 rounded-full border border-white/10 bg-black/75 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-white backdrop-blur sm:left-4 sm:top-4 sm:text-[10px]">
                 Palmyra Collection
               </div>
 
               {product.isOutOfStock && (
-                <div className="absolute right-4 top-4 z-10 rounded-full border border-white/20 bg-black/90 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white">
+                <div className="absolute right-3 top-3 z-10 rounded-full border border-white/20 bg-black/90 px-3 py-1.5 text-[9px] font-bold uppercase tracking-wider text-white sm:right-4 sm:top-4 sm:text-[10px]">
                   Out of Stock
                 </div>
               )}
 
               {product.isOnSale && (
-                <div className="absolute bottom-4 left-4 z-10 rounded-full bg-amber-300 px-3 py-1.5 text-xs font-black uppercase tracking-wider text-black">
+                <div className="absolute bottom-3 left-3 z-10 rounded-full bg-red-600 px-3 py-1.5 text-[9px] font-black uppercase tracking-wider text-white sm:bottom-4 sm:left-4 sm:text-[10px]">
                   On Sale
                 </div>
               )}
 
-              {currentImage ? (
-                <img
-                  src={currentImage}
-                  alt={product.name}
-                  className="aspect-square w-full object-contain p-5 transition duration-500 group-hover:scale-[1.03] sm:p-8"
-                />
-              ) : (
-                <div className="flex aspect-square items-center justify-center text-sm text-zinc-500">
-                  Palmyra
-                </div>
-              )}
+              <ProductImage
+                src={currentImage}
+                alt={product.name}
+                loading="eager"
+                className="aspect-square w-full"
+                imageClassName="h-full w-full object-contain p-5 transition duration-500 group-hover:scale-[1.03] sm:p-8"
+              />
             </div>
 
             {galleryImages.length > 1 && (
-              <div className="mt-4 grid grid-cols-4 gap-3 sm:grid-cols-5">
+              <div className="mt-4 grid grid-cols-4 gap-2.5 sm:grid-cols-5 sm:gap-3">
                 {galleryImages.map((image, index) => (
                   <button
                     key={`${image}-${index}`}
@@ -378,39 +507,47 @@ export default function ProductDetailPage() {
                         : "border-white/10 hover:border-white/50"
                     }`}
                   >
-                    <img
+                    <ProductImage
                       src={image}
                       alt={`${product.name} view ${index + 1}`}
-                      loading="lazy"
-                      className="aspect-square w-full object-contain p-2"
+                      className="aspect-square w-full"
+                      imageClassName="h-full w-full object-contain p-2"
                     />
                   </button>
                 ))}
               </div>
             )}
+
+            {galleryImages.length > 1 && (
+              <p className="mt-2 text-center text-[10px] text-zinc-600 sm:hidden">
+                Tap an image to view it
+              </p>
+            )}
           </section>
 
-          {/* Product information */}
-          <section className="flex flex-col">
-            <p className="text-xs font-bold uppercase tracking-[0.25em] text-red-500">
+          {/* PRODUCT INFORMATION */}
+          <section className="flex min-w-0 flex-col">
+            <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-red-500 sm:text-xs">
               {product.category}
             </p>
 
-            <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
+            <h1 className="mt-3 break-words text-3xl font-black uppercase leading-tight tracking-tight sm:text-4xl lg:text-5xl">
               {product.name}
             </h1>
 
+            {/* PRICE */}
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <span className="text-3xl font-bold">
+              <span className="text-2xl font-black sm:text-3xl">
                 {formatPrice(product.price)}
               </span>
 
               {hasDiscount && (
                 <>
-                  <span className="text-lg text-gray-500 line-through">
+                  <span className="text-base text-zinc-500 line-through sm:text-lg">
                     {formatPrice(product.originalPrice!)}
                   </span>
-                  <span className="rounded-md bg-red-600/15 px-2.5 py-1.5 text-xs font-bold text-red-400">
+
+                  <span className="rounded-md bg-red-600/15 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-red-400 sm:text-xs">
                     {discountPercentage}% OFF
                   </span>
                 </>
@@ -419,18 +556,26 @@ export default function ProductDetailPage() {
 
             <div className="my-6 h-px bg-white/10" />
 
-            <p className="leading-7 text-gray-400">
-              {product.description}
-            </p>
+            {/* DESCRIPTION */}
+            <div>
+              <h2 className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-zinc-300">
+                Product Details
+              </h2>
 
-            {/* Colour selection */}
+              <p className="whitespace-pre-line text-sm leading-7 text-zinc-400">
+                {product.description || "Discover this piece from the Palmyra collection."}
+              </p>
+            </div>
+
+            {/* COLOUR SELECTION */}
             {product.colors.length > 0 && (
               <div className="mt-8">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-semibold">
+                  <span className="text-sm font-bold">
                     Choose Colour
                   </span>
-                  <span className="text-sm text-gray-400">
+
+                  <span className="text-xs text-zinc-400">
                     {selectedColor || "Select a colour"}
                   </span>
                 </div>
@@ -459,14 +604,14 @@ export default function ProductDetailPage() {
                         }`}
                       >
                         {colorImage ? (
-                          <img
+                          <ProductImage
                             src={colorImage}
                             alt={color}
-                            loading="lazy"
-                            className="h-14 w-14 rounded-lg bg-zinc-900 object-contain p-1 sm:h-16 sm:w-16"
+                            className="h-14 w-14 rounded-lg sm:h-16 sm:w-16"
+                            imageClassName="h-full w-full rounded-lg object-contain p-1"
                           />
                         ) : (
-                          <span className="flex h-14 w-14 items-center justify-center rounded-lg bg-zinc-800 text-xs sm:h-16 sm:w-16">
+                          <span className="flex h-14 w-14 items-center justify-center rounded-lg bg-zinc-800 text-xs font-bold uppercase sm:h-16 sm:w-16">
                             {color.slice(0, 2).toUpperCase()}
                           </span>
                         )}
@@ -477,19 +622,20 @@ export default function ProductDetailPage() {
               </div>
             )}
 
-            {/* Size selection */}
+            {/* SIZE SELECTION */}
             {product.sizes.length > 0 && (
               <div className="mt-7">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-semibold">
+                  <span className="text-sm font-bold">
                     Choose Size
                   </span>
-                  <span className="text-sm text-gray-400">
+
+                  <span className="text-xs text-zinc-400">
                     {selectedSize || "Select a size"}
                   </span>
                 </div>
 
-                <div className="flex flex-wrap gap-3">
+                <div className="flex flex-wrap gap-2.5">
                   {product.sizes.map((size) => (
                     <button
                       key={size}
@@ -499,10 +645,10 @@ export default function ProductDetailPage() {
                         clearMessage();
                       }}
                       aria-pressed={selectedSize === size}
-                      className={`min-w-14 rounded-lg border px-4 py-3 text-sm font-semibold transition ${
+                      className={`min-w-14 rounded-lg border px-4 py-3 text-sm font-bold transition ${
                         selectedSize === size
                           ? "border-red-500 bg-red-600 text-white"
-                          : "border-white/15 bg-zinc-900 text-gray-300 hover:border-white/60"
+                          : "border-white/15 bg-zinc-900 text-zinc-300 hover:border-white/60"
                       }`}
                     >
                       {size}
@@ -512,9 +658,10 @@ export default function ProductDetailPage() {
               </div>
             )}
 
-            {/* Quantity */}
+            {/* QUANTITY */}
             <div className="mt-7">
-              <p className="mb-3 text-sm font-semibold">Quantity</p>
+              <p className="mb-3 text-sm font-bold">Quantity</p>
+
               <div className="inline-flex items-center overflow-hidden rounded-xl border border-white/15 bg-zinc-900">
                 <button
                   type="button"
@@ -531,7 +678,7 @@ export default function ProductDetailPage() {
 
                 <span
                   aria-live="polite"
-                  className="min-w-12 text-center text-sm font-semibold"
+                  className="min-w-12 text-center text-sm font-bold"
                 >
                   {quantity}
                 </span>
@@ -551,30 +698,30 @@ export default function ProductDetailPage() {
               </div>
             </div>
 
-            {/* Subtotal */}
-            <div className="mt-7 rounded-xl border border-white/10 bg-zinc-900/60 p-4">
+            {/* SUBTOTAL */}
+            <div className="mt-7 rounded-xl border border-white/10 bg-zinc-900/60 p-4 sm:p-5">
               <div className="flex items-center justify-between gap-4">
-                <span className="text-sm text-gray-400">
+                <span className="text-xs text-zinc-400 sm:text-sm">
                   Subtotal ({quantity} {quantity === 1 ? "item" : "items"})
                 </span>
-                <span className="text-xl font-bold">
+
+                <span className="text-lg font-black sm:text-xl">
                   {formatPrice(product.price * quantity)}
                 </span>
               </div>
 
-              <p className="mt-2 text-xs leading-5 text-gray-500">
-                Shipping and any applicable charges are calculated at
-                checkout.
+              <p className="mt-2 text-[10px] leading-5 text-zinc-500 sm:text-xs">
+                Shipping and any applicable charges are calculated at checkout.
               </p>
             </div>
 
-            {/* Purchase buttons */}
+            {/* PURCHASE BUTTONS */}
             <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={handleAddToCart}
                 disabled={!ready || product.isOutOfStock}
-                className="rounded-xl border border-white/25 px-5 py-4 font-semibold transition hover:border-white hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-12 rounded-xl border border-white/25 px-5 py-4 text-sm font-bold uppercase tracking-wider transition hover:border-white hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {product.isOutOfStock ? "Out of Stock" : "Add to Cart"}
               </button>
@@ -583,7 +730,7 @@ export default function ProductDetailPage() {
                 type="button"
                 onClick={handleBuyNow}
                 disabled={!ready || product.isOutOfStock}
-                className="rounded-xl bg-red-600 px-5 py-4 font-bold transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-12 rounded-xl bg-red-600 px-5 py-4 text-sm font-black uppercase tracking-wider transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {product.isOutOfStock
                   ? "Currently Unavailable"
@@ -593,6 +740,7 @@ export default function ProductDetailPage() {
               </button>
             </div>
 
+            {/* FEEDBACK */}
             {message && (
               <div
                 role={messageType === "error" ? "alert" : "status"}
@@ -615,27 +763,35 @@ export default function ProductDetailPage() {
               </div>
             )}
 
-            {/* Store information */}
-            <div className="mt-7 grid grid-cols-1 gap-3 rounded-xl border border-white/10 bg-zinc-900/50 p-4 sm:grid-cols-2">
+            {/* STORE INFORMATION */}
+            <div className="mt-7 grid grid-cols-1 gap-4 rounded-xl border border-white/10 bg-zinc-900/50 p-4 sm:grid-cols-2 sm:p-5">
               <div className="flex items-start gap-3">
-                <span className="text-lg" aria-hidden="true">✓</span>
+                <span className="text-lg text-red-500" aria-hidden="true">
+                  ✓
+                </span>
+
                 <div>
-                  <p className="text-sm font-semibold">
-                    Carefully Selected
+                  <p className="text-xs font-bold uppercase tracking-wide">
+                    Palmyra Collection
                   </p>
-                  <p className="mt-1 text-xs leading-5 text-gray-400">
-                    Explore the Palmyra collection.
+
+                  <p className="mt-1 text-xs leading-5 text-zinc-500">
+                    Explore products selected for the Palmyra identity.
                   </p>
                 </div>
               </div>
 
               <div className="flex items-start gap-3">
-                <span className="text-lg" aria-hidden="true">↗</span>
+                <span className="text-lg text-red-500" aria-hidden="true">
+                  ↗
+                </span>
+
                 <div>
-                  <p className="text-sm font-semibold">
+                  <p className="text-xs font-bold uppercase tracking-wide">
                     Secure Checkout
                   </p>
-                  <p className="mt-1 text-xs leading-5 text-gray-400">
+
+                  <p className="mt-1 text-xs leading-5 text-zinc-500">
                     Review your order before placing it.
                   </p>
                 </div>
@@ -644,7 +800,7 @@ export default function ProductDetailPage() {
 
             <Link
               href="/store"
-              className="mt-6 text-center text-sm text-gray-400 transition hover:text-white"
+              className="mt-6 text-center text-xs font-semibold uppercase tracking-wider text-zinc-500 transition hover:text-white"
             >
               ← Continue Shopping
             </Link>
