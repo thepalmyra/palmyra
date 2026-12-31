@@ -2,7 +2,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createClient } from "@/lib/supabase/client";
 
 export type RelatedVideo = {
@@ -57,7 +64,7 @@ function setLegacyList(ids: string[]) {
 
 function Icon({
   name,
-  size = 18,
+  size = 20,
 }: {
   name:
     | "like"
@@ -69,7 +76,9 @@ function Icon({
     | "check"
     | "arrow-left"
     | "arrow-right"
-    | "play";
+    | "play"
+    | "film"
+    | "alert";
   size?: number;
 }) {
   const paths: Record<string, ReactNode> = {
@@ -112,6 +121,18 @@ function Icon({
     "arrow-left": <path d="m15 18-6-6 6-6M9 12h12" />,
     "arrow-right": <path d="M5 12h14m-6-6 6 6-6 6" />,
     play: <path d="m9 6 10 6-10 6V6Z" fill="currentColor" stroke="none" />,
+    film: (
+      <>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4" />
+      </>
+    ),
+    alert: (
+      <>
+        <path d="M12 3 2.8 19a1.5 1.5 0 0 0 1.3 2.2h15.8a1.5 1.5 0 0 0 1.3-2.2L12 3Z" />
+        <path d="M12 9v4m0 3h.01" />
+      </>
+    ),
   };
 
   return (
@@ -125,6 +146,7 @@ function Icon({
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
+      className="shrink-0"
     >
       {paths[name]}
     </svg>
@@ -151,12 +173,12 @@ function RelatedThumbnail({ video }: { video: RelatedVideo }) {
       <div className="absolute inset-0 bg-black/20" />
 
       <div className="absolute inset-0 flex items-center justify-center">
-        <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/35 bg-black/55 text-white transition group-hover:scale-110 group-hover:border-red-500 group-hover:bg-red-600">
+        <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/35 bg-black/60 text-white transition group-hover:scale-110 group-hover:border-red-500 group-hover:bg-red-600">
           <Icon name="play" size={17} />
         </span>
       </div>
 
-      <span className="absolute bottom-2 left-2 rounded bg-black/65 px-2 py-1 text-[8px] font-black tracking-[0.15em] text-white/75">
+      <span className="absolute bottom-2 left-2 rounded bg-black/70 px-2 py-1 text-[8px] font-black tracking-[0.15em] text-white/80">
         PALMYRA
       </span>
     </div>
@@ -165,14 +187,8 @@ function RelatedThumbnail({ video }: { video: RelatedVideo }) {
 
 async function getPublishedVideos(): Promise<LegacyVideo[]> {
   const endpoints = [
-    {
-      url: "/api/videos?page=watch",
-      type: "youtube" as const,
-    },
-    {
-      url: "/api/local-videos?page=watch",
-      type: "local" as const,
-    },
+    { url: "/api/videos?page=watch", type: "youtube" as const },
+    { url: "/api/local-videos?page=watch", type: "local" as const },
   ];
 
   const results = await Promise.all(
@@ -183,7 +199,6 @@ async function getPublishedVideos(): Promise<LegacyVideo[]> {
         if (!response.ok) return [];
 
         const json = await response.json();
-
         const videos = Array.isArray(json)
           ? json
           : json.videos ?? json.data ?? [];
@@ -193,10 +208,7 @@ async function getPublishedVideos(): Promise<LegacyVideo[]> {
         return videos
           .map((video: Record<string, unknown>): LegacyVideo => ({
             id: String(
-              video.id ??
-                video.youtube_id ??
-                video.youtubeId ??
-                ""
+              video.id ?? video.youtube_id ?? video.youtubeId ?? ""
             ),
             type,
           }))
@@ -230,13 +242,31 @@ export default function VideoPlayerExperience({
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState("");
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  const [localVideoFailed, setLocalVideoFailed] = useState(false);
+
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showNotice = useCallback((message: string) => {
     setNotice(message);
-    window.setTimeout(() => setNotice(""), 2800);
+
+    if (noticeTimer.current) {
+      clearTimeout(noticeTimer.current);
+    }
+
+    noticeTimer.current = setTimeout(() => {
+      setNotice("");
+      noticeTimer.current = null;
+    }, 3000);
   }, []);
 
-  // Load reaction and Watch Later state.
+  useEffect(() => {
+    return () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    };
+  }, []);
+
   useEffect(() => {
     let active = true;
 
@@ -291,8 +321,7 @@ export default function VideoPlayerExperience({
         setSaved(Boolean(data));
         setSavedReady(true);
 
-        // Migrate old browser-only saves.
-        // IDs without a video type are migrated only when the match is unique.
+        // Migrate older browser-only saves when the video type is unambiguous.
         const legacyIds = getLegacyList();
 
         if (legacyIds.length > 0) {
@@ -328,16 +357,13 @@ export default function VideoPlayerExperience({
                 }
               );
 
-            if (migrationError) {
-              remaining.push(legacyId);
-            }
+            if (migrationError) remaining.push(legacyId);
           }
 
           if (!active) return;
 
           setLegacyList(remaining);
 
-          // Refresh the currently playing video's saved state.
           if (legacyIds.includes(videoId)) {
             const { data: refreshed, error: refreshError } = await supabase
               .from("watch_later_items")
@@ -440,7 +466,7 @@ export default function VideoPlayerExperience({
         showNotice(
           saved
             ? "Removed from your Watch Later list."
-            : "Added to your Watch Later list. Sign in to sync it across devices."
+            : "Added to Watch Later. Sign in to sync across devices."
         );
       }
     } catch (error) {
@@ -457,7 +483,12 @@ export default function VideoPlayerExperience({
       setCopied(true);
       showNotice("Video link copied successfully.");
 
-      window.setTimeout(() => setCopied(false), 2500);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+
+      copiedTimer.current = setTimeout(() => {
+        setCopied(false);
+        copiedTimer.current = null;
+      }, 2500);
     } catch {
       window.prompt("Copy this video link:", window.location.href);
     }
@@ -484,15 +515,17 @@ export default function VideoPlayerExperience({
   const cleanDescription = description.trim();
   const nextVideo = relatedVideos[0];
 
+  const actionButtonBase =
+    "inline-flex min-h-[43px] shrink-0 items-center justify-center gap-2 rounded-full border px-3.5 text-[11px] font-bold tracking-wide transition active:scale-[0.97] sm:min-h-11 sm:px-4 sm:text-xs";
+
   return (
     <main className="min-h-screen overflow-x-hidden bg-[#080808] text-white">
       <header className="sticky top-0 z-50 border-b border-white/[0.07] bg-[#080808]/95 backdrop-blur-xl">
-        <div className="mx-auto flex h-[62px] max-w-[1600px] items-center justify-between px-4 sm:h-[70px] sm:px-7 lg:px-12">
+        <div className="mx-auto flex h-[60px] max-w-[1600px] items-center justify-between px-4 sm:h-[68px] sm:px-7 lg:px-12">
           <Link href="/" className="flex items-center gap-3">
             <span className="text-[19px] font-black tracking-[0.17em] sm:text-[22px]">
               PALMYRA<span className="text-red-600">.</span>
             </span>
-
             <span className="hidden border-l border-white/15 pl-3 text-[9px] font-bold uppercase tracking-[0.28em] text-white/40 sm:block">
               Play
             </span>
@@ -500,7 +533,7 @@ export default function VideoPlayerExperience({
 
           <Link
             href="/watch"
-            className="group inline-flex min-h-10 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 text-[10px] font-bold uppercase tracking-[0.1em] text-white/75 transition hover:border-red-500/70 hover:bg-red-600 hover:text-white sm:px-5 sm:text-[11px]"
+            className="inline-flex min-h-10 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 text-[10px] font-bold uppercase tracking-[0.1em] text-white/75 transition hover:border-red-500/70 hover:bg-red-600 hover:text-white sm:px-5 sm:text-[11px]"
           >
             <Icon name="arrow-left" size={15} />
             Back to Watch
@@ -508,13 +541,14 @@ export default function VideoPlayerExperience({
         </div>
       </header>
 
+      {/* Video player */}
       <section className="relative isolate overflow-hidden border-b border-white/[0.06] bg-black">
         <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,rgba(130,0,0,0.17),transparent_65%)]" />
 
         <div className="mx-auto max-w-[1600px] px-0 sm:px-5 lg:px-10">
           <div className="relative overflow-hidden bg-black sm:rounded-b-xl sm:border-x sm:border-b sm:border-white/10">
             <div className="relative aspect-video w-full bg-black">
-              {videoType === "local" && videoUrl ? (
+              {videoType === "local" && videoUrl && !localVideoFailed ? (
                 <video
                   key={videoUrl}
                   className="h-full w-full bg-black object-contain"
@@ -524,6 +558,7 @@ export default function VideoPlayerExperience({
                   autoPlay
                   playsInline
                   preload="metadata"
+                  onError={() => setLocalVideoFailed(true)}
                 />
               ) : videoType === "youtube" ? (
                 <iframe
@@ -536,9 +571,22 @@ export default function VideoPlayerExperience({
                   allowFullScreen
                 />
               ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-3 text-white/50">
-                  <Icon name="play" size={38} />
-                  <p className="text-sm">Video currently unavailable</p>
+                <div className="flex h-full flex-col items-center justify-center gap-3 px-5 text-center text-white/50">
+                  <Icon name="alert" size={34} />
+                  <p className="text-sm font-semibold text-white/75">
+                    Video currently unavailable
+                  </p>
+                  <p className="max-w-sm text-xs leading-6 text-white/40">
+                    This video may have been removed or is temporarily
+                    unavailable. Please try another video.
+                  </p>
+                  <Link
+                    href="/watch"
+                    className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-full bg-red-600 px-5 text-[10px] font-black uppercase tracking-wider text-white transition hover:bg-red-700"
+                  >
+                    Back to Watch
+                    <Icon name="arrow-right" size={14} />
+                  </Link>
                 </div>
               )}
             </div>
@@ -546,11 +594,12 @@ export default function VideoPlayerExperience({
         </div>
       </section>
 
-      <div className="mx-auto max-w-[1500px] px-4 pb-16 pt-6 sm:px-7 sm:pb-20 sm:pt-9 lg:px-12">
-        <div className="grid grid-cols-1 gap-9 lg:grid-cols-[minmax(0,1fr)_350px] lg:gap-12 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="mx-auto max-w-[1500px] px-4 pb-16 pt-5 sm:px-7 sm:pb-20 sm:pt-8 lg:px-12">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_350px] lg:gap-12 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="min-w-0">
+            {/* Video title */}
             <div className="border-b border-white/[0.09] pb-5 sm:pb-6">
-              <div className="mb-3 flex flex-wrap items-center gap-2.5 sm:mb-4">
+              <div className="mb-3 flex flex-wrap items-center gap-2.5">
                 <span className="inline-flex items-center gap-2 rounded-full border border-red-500/30 bg-red-600/10 px-3 py-1.5 text-[9px] font-black uppercase tracking-[0.18em] text-red-400">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" />
                   Now Playing
@@ -561,93 +610,104 @@ export default function VideoPlayerExperience({
                 </span>
               </div>
 
-              <h1 className="max-w-5xl text-[25px] font-black leading-[1.16] tracking-tight sm:text-3xl lg:text-[42px]">
+              <h1 className="max-w-5xl break-words text-[24px] font-black leading-[1.2] tracking-tight sm:text-3xl lg:text-[42px]">
                 {title}
               </h1>
 
-              <p className="mt-3 text-[11px] font-medium tracking-wide text-white/40 sm:text-xs">
+              <p className="mt-3 text-[10px] font-medium tracking-wide text-white/40 sm:text-xs">
                 Watch on Palmyra · Culture. Sport. Identity.
               </p>
             </div>
 
+            {/* YouTube-style horizontal action bar */}
             <div className="border-b border-white/[0.09] py-4 sm:py-5">
-              <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:overflow-visible sm:px-0">
+                <div className="flex w-max min-w-full flex-nowrap items-center gap-2 sm:w-full sm:gap-2.5">
                   <button
                     type="button"
                     onClick={() => handleReaction("like")}
+                    aria-label={reaction === "like" ? "Remove like" : "Like video"}
                     aria-pressed={reaction === "like"}
-                    className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-xs font-bold transition active:scale-95 ${
+                    className={`${actionButtonBase} ${
                       reaction === "like"
                         ? "border-red-500 bg-red-600 text-white"
-                        : "border-white/10 bg-white/[0.035] text-white/75 hover:border-red-500/60 hover:text-white"
+                        : "border-white/10 bg-white/[0.045] text-white/75 hover:border-red-500/60 hover:bg-white/[0.08] hover:text-white"
                     }`}
                   >
-                    <Icon name="like" size={17} />
-                    Like
+                    <Icon name="like" size={18} />
+                    <span>Like</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleReaction("dislike")}
-                    aria-pressed={reaction === "dislike"}
-                    className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-xs font-bold transition active:scale-95 ${
+                    aria-label={
                       reaction === "dislike"
-                        ? "border-white/40 bg-white/15 text-white"
-                        : "border-white/10 bg-white/[0.035] text-white/75 hover:border-white/30 hover:text-white"
+                        ? "Remove dislike"
+                        : "Dislike video"
+                    }
+                    aria-pressed={reaction === "dislike"}
+                    className={`${actionButtonBase} ${
+                      reaction === "dislike"
+                        ? "border-red-500 bg-red-600 text-white"
+                        : "border-white/10 bg-white/[0.045] text-white/75 hover:border-white/30 hover:bg-white/[0.08] hover:text-white"
                     }`}
                   >
-                    <Icon name="dislike" size={17} />
-                    Dislike
+                    <Icon name="dislike" size={18} />
+                    <span>Dislike</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handleWatchLater}
                     disabled={!savedReady || saving}
+                    aria-label={
+                      saved ? "Remove from Watch Later" : "Save to Watch Later"
+                    }
                     aria-pressed={saved}
-                    className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-xs font-bold transition active:scale-95 disabled:cursor-wait disabled:opacity-60 ${
+                    className={`${actionButtonBase} ${
                       saved
                         ? "border-red-500/50 bg-red-600/10 text-red-400"
-                        : "border-white/10 bg-white/[0.035] text-white/75 hover:border-red-500/60 hover:text-white"
-                    }`}
+                        : "border-white/10 bg-white/[0.045] text-white/75 hover:border-red-500/60 hover:bg-white/[0.08] hover:text-white"
+                    } disabled:cursor-wait disabled:opacity-50`}
                   >
                     <Icon
                       name={saved ? "bookmark-check" : "bookmark"}
-                      size={17}
+                      size={18}
                     />
-
-                    {saving
-                      ? "Saving..."
-                      : !savedReady
-                        ? "Loading..."
-                        : saved
-                          ? "Saved"
-                          : "Watch Later"}
+                    <span>
+                      {saving
+                        ? "Saving"
+                        : !savedReady
+                          ? "Loading"
+                          : saved
+                            ? "Saved"
+                            : "Watch Later"}
+                    </span>
                   </button>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={handleShare}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/10 bg-white/[0.035] px-4 text-xs font-bold text-white/75 transition hover:border-red-500/60 hover:text-white active:scale-95"
+                    aria-label="Share video"
+                    className={`${actionButtonBase} border-white/10 bg-white/[0.045] text-white/75 hover:border-red-500/60 hover:bg-white/[0.08] hover:text-white`}
                   >
-                    <Icon name="share" size={17} />
-                    Share
+                    <Icon name="share" size={18} />
+                    <span>Share</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handleCopyLink}
-                    className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-xs font-bold transition active:scale-95 ${
+                    aria-label="Copy video link"
+                    className={`${actionButtonBase} ${
                       copied
-                        ? "border-green-500/40 bg-green-500/10 text-green-400"
-                        : "border-white/10 bg-white/[0.035] text-white/75 hover:border-red-500/60 hover:text-white"
+                        ? "border-red-500/50 bg-red-600/10 text-red-400"
+                        : "border-white/10 bg-white/[0.045] text-white/75 hover:border-red-500/60 hover:bg-white/[0.08] hover:text-white"
                     }`}
                   >
-                    <Icon name={copied ? "check" : "copy"} size={17} />
-                    {copied ? "Copied" : "Copy Link"}
+                    <Icon name={copied ? "check" : "copy"} size={18} />
+                    <span>{copied ? "Copied" : "Copy Link"}</span>
                   </button>
                 </div>
               </div>
@@ -656,13 +716,18 @@ export default function VideoPlayerExperience({
                 <p
                   role="status"
                   aria-live="polite"
-                  className="mt-3 text-xs font-semibold text-green-400"
+                  className="mt-3 text-xs font-semibold text-red-400"
                 >
                   {notice}
                 </p>
               )}
+
+              <p className="mt-2 text-[9px] text-white/25 sm:hidden">
+                Swipe horizontally to see all video actions.
+              </p>
             </div>
 
+            {/* Description */}
             <section className="mt-7 sm:mt-8">
               <div className="mb-4 flex items-center gap-3">
                 <span className="h-5 w-1 rounded-full bg-red-600" />
@@ -700,6 +765,7 @@ export default function VideoPlayerExperience({
               )}
             </section>
 
+            {/* Mobile next video */}
             {nextVideo && (
               <div className="mt-8 rounded-xl border border-white/[0.08] bg-white/[0.025] p-3 sm:p-4 lg:hidden">
                 <p className="mb-3 text-[9px] font-black uppercase tracking-[0.22em] text-red-500">
@@ -730,6 +796,7 @@ export default function VideoPlayerExperience({
             )}
           </div>
 
+          {/* Desktop recommendations */}
           <aside className="hidden min-w-0 lg:block">
             <div className="mb-5 flex items-end justify-between gap-3">
               <div>
@@ -778,8 +845,7 @@ export default function VideoPlayerExperience({
               </div>
             ) : (
               <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-5 py-10 text-center">
-                <Icon name="play" size={25} />
-
+                <Icon name="film" size={25} />
                 <p className="mt-3 text-xs font-semibold text-white/45">
                   More videos coming soon.
                 </p>
@@ -796,6 +862,7 @@ export default function VideoPlayerExperience({
           </aside>
         </div>
 
+        {/* Mobile recommendations */}
         <section className="mt-10 lg:hidden">
           <div className="mb-4 flex items-end justify-between gap-3">
             <div>
@@ -824,24 +891,7 @@ export default function VideoPlayerExperience({
                   href={video.href}
                   className="group w-[250px] shrink-0 snap-start overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.025] transition hover:border-red-500/40 sm:w-[280px]"
                 >
-                  <div className="relative aspect-video overflow-hidden bg-[#151515]">
-                    {video.thumbnailUrl ? (
-                      <img
-                        src={video.thumbnailUrl}
-                        alt=""
-                        loading="lazy"
-                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                      />
-                    ) : (
-                      <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_30%,rgba(190,0,0,0.38),transparent_55%),linear-gradient(135deg,#292929,#080808)]" />
-                    )}
-
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/10">
-                      <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/35 bg-black/55 text-white transition group-hover:border-red-500 group-hover:bg-red-600">
-                        <Icon name="play" size={17} />
-                      </span>
-                    </div>
-                  </div>
+                  <RelatedThumbnail video={video} />
 
                   <div className="p-3">
                     <p className="mb-1.5 text-[9px] font-black uppercase tracking-wider text-red-500">
