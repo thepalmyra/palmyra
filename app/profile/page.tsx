@@ -1,20 +1,12 @@
-
 "use client";
 
 import Link from "next/link";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type FormEvent,
-} from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 
 type Order = {
-  id: number;
+  id: string;
   order_number: string | null;
   status: string | null;
   created_at: string;
@@ -22,34 +14,62 @@ type Order = {
 };
 
 type Address = {
-  id: number;
-  full_name: string;
-  phone: string;
-  address: string;
-  city: string;
-  state: string;
-  pincode: string;
-  country: string;
-  is_default: boolean;
+  id: string;
+  full_name: string | null;
+  phone: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
+  country: string | null;
+  is_default: boolean | null;
 };
 
 type DeletionRequest = {
-  id: number;
-  status: "pending" | "completed" | "rejected";
+  id: string;
+  status: string | null;
   requested_at: string;
 };
 
-const money = (value: number | string | null) =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(Number(value ?? 0));
+type SavedVideo = {
+  id: string;
+  video_id: string;
+  video_type: "local" | "youtube";
+  created_at: string;
+  title: string;
+  category: string;
+  thumbnail: string;
+  href: string;
+  unavailable?: boolean;
+};
 
-function dateLabel(value: string) {
+const AVATARS = [
+  { id: "red-1", emoji: "🔴", label: "Red" },
+  { id: "black-1", emoji: "⚫", label: "Black" },
+  { id: "white-1", emoji: "⚪", label: "White" },
+  { id: "fire-1", emoji: "🔥", label: "Fire" },
+  { id: "crown-1", emoji: "👑", label: "Crown" },
+  { id: "star-1", emoji: "⭐", label: "Star" },
+  { id: "bolt-1", emoji: "⚡", label: "Bolt" },
+  { id: "tiger-1", emoji: "🐅", label: "Tiger" },
+  { id: "football-1", emoji: "⚽", label: "Football" },
+  { id: "eagle-1", emoji: "🦅", label: "Eagle" },
+  { id: "wolf-1", emoji: "🐺", label: "Wolf" },
+  { id: "rocket-1", emoji: "🚀", label: "Rocket" },
+];
+
+const supabase = createClient();
+
+function getAvatar(avatarId?: string | null) {
+  return AVATARS.find((avatar) => avatar.id === avatarId) ?? AVATARS[0];
+}
+
+function formatDate(value?: string | null) {
+  if (!value) return "—";
+
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  if (Number.isNaN(date.getTime())) return "—";
 
   return date.toLocaleDateString("en-IN", {
     day: "numeric",
@@ -58,68 +78,86 @@ function dateLabel(value: string) {
   });
 }
 
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+function formatAmount(value: number | string | null) {
+  const amount = Number(value ?? 0);
 
-  return parts.length
-    ? parts.slice(0, 2).map((part) => part[0].toUpperCase()).join("")
-    : "P";
+  if (!Number.isFinite(amount)) return "₹0";
+
+  return `₹${amount.toLocaleString("en-IN", {
+    maximumFractionDigits: 2,
+  })}`;
 }
 
-function statusStyle(status: string | null) {
-  const value = (status ?? "processing").toLowerCase();
+function statusClass(status?: string | null) {
+  const value = (status ?? "").toLowerCase();
 
-  if (["delivered", "completed", "paid"].includes(value)) {
-    return "border-green-500/25 bg-green-500/10 text-green-300";
-  }
+  if (value === "delivered") return "status delivered";
+  if (value === "cancelled") return "status cancelled";
+  if (value === "shipped") return "status shipped";
+  if (value === "processing") return "status processing";
 
-  if (["cancelled", "canceled", "failed", "refunded"].includes(value)) {
-    return "border-red-500/25 bg-red-500/10 text-red-300";
-  }
-
-  if (value === "shipped") {
-    return "border-blue-500/25 bg-blue-500/10 text-blue-300";
-  }
-
-  return "border-white/15 bg-white/5 text-zinc-300";
+  return "status pending";
 }
 
-const policyLinks = [
-  {
-    title: "Shipping Policy",
-    description: "Delivery information and shipping details.",
-    href: "/shipping-policy",
-  },
-  {
-    title: "Returns & Refunds",
-    description: "Information about returns and refunds.",
-    href: "/returns-refund",
-  },
-  {
-    title: "Privacy Policy",
-    description: "How Palmyra handles your information.",
-    href: "/privacy-policy",
-  },
-  {
-    title: "Terms & Conditions",
-    description: "Terms that apply when using Palmyra.",
-    href: "/terms-and-conditions",
-  },
-];
+function getVideoList(payload: any): any[] {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.videos)) return payload.videos;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.items)) return payload.items;
+
+  return [];
+}
+
+function getVideoTitle(video: any) {
+  return (
+    video?.title ||
+    video?.name ||
+    "Untitled video"
+  );
+}
+
+function getVideoCategory(video: any) {
+  return video?.category || "Palmyra";
+}
+
+function getVideoThumbnail(video: any, type: "local" | "youtube") {
+  if (type === "youtube") {
+    const youtubeId =
+      video?.youtubeId ||
+      video?.youtube_id ||
+      video?.id;
+
+    return youtubeId
+      ? `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg`
+      : "";
+  }
+
+  return (
+    video?.thumbnailUrl ||
+    video?.thumbnail ||
+    video?.image ||
+    ""
+  );
+}
+
+function getVideoHref(video: any, type: "local" | "youtube") {
+  const id = String(
+    video?.id ||
+    video?.youtube_id ||
+    video?.youtubeId ||
+    ""
+  );
+
+  return id ? `/watch/${encodeURIComponent(id)}` : "/watch";
+}
 
 export default function ProfilePage() {
   const router = useRouter();
-  const supabase = useMemo(() => createClient(), []);
 
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [submittingRequest, setSubmittingRequest] = useState(false);
-
-  const [editing, setEditing] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -129,25 +167,51 @@ export default function ProfilePage() {
   const [deletionRequest, setDeletionRequest] =
     useState<DeletionRequest | null>(null);
 
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [savedVideos, setSavedVideos] = useState<SavedVideo[]>([]);
+  const [loadingSavedVideos, setLoadingSavedVideos] = useState(true);
+  const [removingVideoId, setRemovingVideoId] = useState<string | null>(
+    null
+  );
 
-  const loadDashboard = useCallback(
-    async (currentUser: User) => {
-      setFullName(
-        currentUser.user_metadata?.full_name ??
-          currentUser.user_metadata?.name ??
-          ""
-      );
+  const [selectedAvatar, setSelectedAvatar] = useState("red-1");
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
 
-      setPhone(currentUser.user_metadata?.phone ?? "");
+  const [editing, setEditing] = useState(false);
+  const [notice, setNotice] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
 
-      const [ordersResult, addressesResult, requestResult] =
-        await Promise.all([
+  const [deletionLoading, setDeletionLoading] = useState(false);
+
+  const avatar = useMemo(
+    () => getAvatar(selectedAvatar),
+    [selectedAvatar]
+  );
+
+  const showNotice = useCallback(
+    (type: "success" | "error", message: string) => {
+      setNotice({ type, message });
+
+      window.setTimeout(() => {
+        setNotice((current) =>
+          current?.message === message ? null : current
+        );
+      }, 4500);
+    },
+    []
+  );
+
+  const loadAccountData = useCallback(
+    async (userId: string) => {
+      const [ordersResult, addressesResult, deletionResult] =
+        await Promise.allSettled([
           supabase
             .from("orders")
-            .select("id, order_number, status, created_at, total_amount")
-            .eq("user_id", currentUser.id)
+            .select(
+              "id, order_number, status, created_at, total_amount"
+            )
+            .eq("user_id", userId)
             .order("created_at", { ascending: false })
             .limit(5),
 
@@ -156,110 +220,208 @@ export default function ProfilePage() {
             .select(
               "id, full_name, phone, address, city, state, pincode, country, is_default"
             )
-            .eq("user_id", currentUser.id)
+            .eq("user_id", userId)
             .order("is_default", { ascending: false })
+            .order("created_at", { ascending: false })
             .limit(3),
 
           supabase
             .from("account_deletion_requests")
             .select("id, status, requested_at")
-            .eq("user_id", currentUser.id)
-            .eq("status", "pending")
-            .maybeSingle(),
+            .eq("user_id", userId)
+            .order("requested_at", { ascending: false })
+            .limit(1),
         ]);
 
-      const errors: string[] = [];
-
-      if (ordersResult.error) {
-        console.error("Orders load failed:", ordersResult.error.message);
-        errors.push("Recent orders could not be loaded.");
-      } else {
-        setOrders((ordersResult.data ?? []) as Order[]);
+      if (ordersResult.status === "fulfilled") {
+        if (!ordersResult.value.error) {
+          setOrders((ordersResult.value.data ?? []) as Order[]);
+        }
       }
 
-      if (addressesResult.error) {
-        console.error(
-          "Addresses load failed:",
-          addressesResult.error.message
-        );
-        errors.push("Saved addresses could not be loaded.");
-      } else {
-        setAddresses((addressesResult.data ?? []) as Address[]);
+      if (addressesResult.status === "fulfilled") {
+        if (!addressesResult.value.error) {
+          setAddresses(
+            (addressesResult.value.data ?? []) as Address[]
+          );
+        }
       }
 
-      if (requestResult.error) {
-        console.error(
-          "Deletion request load failed:",
-          requestResult.error.message
-        );
-      } else {
-        setDeletionRequest(
-          (requestResult.data as DeletionRequest | null) ?? null
-        );
-      }
-
-      if (errors.length) {
-        setError(errors.join(" "));
-      } else {
-        setError("");
+      if (deletionResult.status === "fulfilled") {
+        if (!deletionResult.value.error) {
+          setDeletionRequest(
+            (deletionResult.value.data?.[0] as DeletionRequest) ??
+              null
+          );
+        }
       }
     },
-    [supabase]
+    []
   );
+
+  const loadSavedVideos = useCallback(async (userId: string) => {
+    setLoadingSavedVideos(true);
+
+    try {
+      const { data, error } = await supabase
+        .from("watch_later_items")
+        .select("id, video_id, video_type, created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      const savedRows = (data ?? []) as {
+        id: string;
+        video_id: string;
+        video_type: "local" | "youtube";
+        created_at: string;
+      }[];
+
+      if (savedRows.length === 0) {
+        setSavedVideos([]);
+        return;
+      }
+
+      const [youtubeResponse, localResponse] = await Promise.allSettled([
+        fetch("/api/videos?page=watch", {
+          cache: "no-store",
+        }),
+        fetch("/api/local-videos?page=watch", {
+          cache: "no-store",
+        }),
+      ]);
+
+      let youtubeVideos: any[] = [];
+      let localVideos: any[] = [];
+
+      if (youtubeResponse.status === "fulfilled") {
+        if (youtubeResponse.value.ok) {
+          const payload = await youtubeResponse.value.json();
+          youtubeVideos = getVideoList(payload);
+        }
+      }
+
+      if (localResponse.status === "fulfilled") {
+        if (localResponse.value.ok) {
+          const payload = await localResponse.value.json();
+          localVideos = getVideoList(payload);
+        }
+      }
+
+      const youtubeMap = new Map<string, any>();
+      const localMap = new Map<string, any>();
+
+      youtubeVideos.forEach((video) => {
+        const id = String(
+          video?.youtube_id ||
+          video?.youtubeId ||
+          video?.id ||
+          ""
+        );
+
+        if (id) youtubeMap.set(id, video);
+      });
+
+      localVideos.forEach((video) => {
+        const id = String(video?.id || "");
+
+        if (id) localMap.set(id, video);
+      });
+
+      const resolved: SavedVideo[] = savedRows.map((saved) => {
+        const source =
+          saved.video_type === "youtube"
+            ? youtubeMap.get(saved.video_id)
+            : localMap.get(saved.video_id);
+
+        if (!source) {
+          return {
+            ...saved,
+            title: "Video unavailable",
+            category: "Unavailable",
+            thumbnail: "",
+            href: "/watch",
+            unavailable: true,
+          };
+        }
+
+        return {
+          ...saved,
+          title: getVideoTitle(source),
+          category: getVideoCategory(source),
+          thumbnail: getVideoThumbnail(source, saved.video_type),
+          href: getVideoHref(source, saved.video_type),
+          unavailable: false,
+        };
+      });
+
+      setSavedVideos(resolved);
+    } catch (error) {
+      console.error("Watch Later loading error:", error);
+      showNotice(
+        "error",
+        "Could not load your Watch Later videos. Please try again."
+      );
+    } finally {
+      setLoadingSavedVideos(false);
+    }
+  }, [showNotice]);
 
   useEffect(() => {
     let active = true;
 
-    async function init() {
-      try {
-        const { data, error: authError } = await supabase.auth.getUser();
+    async function initialise() {
+      setLoading(true);
 
-        if (!active) return;
+      const {
+        data: { user: currentUser },
+        error,
+      } = await supabase.auth.getUser();
 
-        if (authError) {
-          console.error(
-            "Profile authentication check:",
-            authError.message
-          );
-        }
+      if (!active) return;
 
-        if (!data.user) {
-          setUser(null);
-          setLoading(false);
-          return;
-        }
-
-        setUser(data.user);
-        await loadDashboard(data.user);
-
-        if (active) setLoading(false);
-      } catch (initError) {
-        console.error("Profile initialization failed:", initError);
-
-        if (active) {
-          setError("Unable to load your account. Please refresh.");
-          setLoading(false);
-        }
+      if (error || !currentUser) {
+        setUser(null);
+        setLoading(false);
+        router.replace("/login?next=/profile");
+        return;
       }
+
+      setUser(currentUser);
+
+      const metadata = currentUser.user_metadata ?? {};
+
+      setFullName(
+        metadata.full_name ||
+        metadata.name ||
+        currentUser.email?.split("@")[0] ||
+        ""
+      );
+
+      setPhone(metadata.phone || "");
+      setSelectedAvatar(metadata.avatar_id || "red-1");
+
+      await Promise.all([
+        loadAccountData(currentUser.id),
+        loadSavedVideos(currentUser.id),
+      ]);
+
+      if (active) setLoading(false);
     }
 
-    void init();
+    initialise();
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
 
-      const sessionUser = session?.user ?? null;
-      setUser(sessionUser);
-
-      if (!sessionUser) {
-        setOrders([]);
-        setAddresses([]);
-        setDeletionRequest(null);
-        setFullName("");
-        setPhone("");
-        setLoading(false);
+      if (!session?.user) {
+        setUser(null);
+        router.replace("/login?next=/profile");
+      } else {
+        setUser(session.user);
       }
     });
 
@@ -267,869 +429,2123 @@ export default function ProfilePage() {
       active = false;
       subscription.unsubscribe();
     };
-  }, [supabase, loadDashboard]);
+  }, [loadAccountData, loadSavedVideos, router]);
 
-  async function refreshDashboard() {
+  async function saveProfile() {
     if (!user) return;
 
-    setRefreshing(true);
-    setError("");
-    setNotice("");
+    const cleanName = fullName.trim();
+    const cleanPhone = phone.trim();
 
-    try {
-      await loadDashboard(user);
-      setNotice("Your account information has been refreshed.");
-    } catch {
-      setError("Unable to refresh your account. Please try again.");
-    } finally {
-      setRefreshing(false);
-    }
-  }
-
-  async function saveProfile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    setNotice("");
-
-    if (fullName.trim().length > 100) {
-      setError("Your name must be 100 characters or fewer.");
-      return;
-    }
-
-    if (phone.trim().length > 30) {
-      setError("Your phone number must be 30 characters or fewer.");
+    if (!cleanName) {
+      showNotice("error", "Please enter your name.");
       return;
     }
 
     setSaving(true);
 
     try {
-      const { data, error: updateError } =
-        await supabase.auth.updateUser({
-          data: {
-            full_name: fullName.trim(),
-            phone: phone.trim(),
-          },
-        });
+      const { data, error } = await supabase.auth.updateUser({
+        data: {
+          full_name: cleanName,
+          phone: cleanPhone,
+          avatar_id: selectedAvatar,
+        },
+      });
 
-      if (updateError) {
-        setError(updateError.message);
-        return;
-      }
+      if (error) throw error;
 
       if (data.user) {
         setUser(data.user);
       }
 
       setEditing(false);
-      setNotice("Your profile details have been saved.");
-    } catch {
-      setError("Unable to save your profile. Please try again.");
+      showNotice("success", "Your profile has been updated.");
+    } catch (error: any) {
+      console.error("Profile update error:", error);
+      showNotice(
+        "error",
+        error?.message || "Could not update your profile."
+      );
     } finally {
       setSaving(false);
     }
   }
 
-  async function signOut() {
-    setError("");
-    setNotice("");
-    setSigningOut(true);
+  async function saveAvatar(avatarId: string) {
+    if (!user) return;
+
+    setSelectedAvatar(avatarId);
+    setSaving(true);
 
     try {
-      const { error: signOutError } =
-        await supabase.auth.signOut({ scope: "local" });
+      const { data, error } = await supabase.auth.updateUser({
+        data: {
+          avatar_id: avatarId,
+        },
+      });
 
-      if (signOutError) {
-        setError("Unable to sign out. Please try again.");
-        return;
-      }
+      if (error) throw error;
 
-      router.replace("/login");
-      router.refresh();
-    } catch {
-      setError("Unable to sign out. Please try again.");
+      if (data.user) setUser(data.user);
+
+      setShowAvatarPicker(false);
+      showNotice("success", "Your avatar has been updated.");
+    } catch (error: any) {
+      console.error("Avatar update error:", error);
+
+      setSelectedAvatar(user.user_metadata?.avatar_id || "red-1");
+
+      showNotice(
+        "error",
+        error?.message || "Could not update your avatar."
+      );
     } finally {
-      setSigningOut(false);
+      setSaving(false);
+    }
+  }
+
+  async function removeSavedVideo(savedId: string) {
+    if (!user || removingVideoId) return;
+
+    setRemovingVideoId(savedId);
+
+    try {
+      const { error } = await supabase
+        .from("watch_later_items")
+        .delete()
+        .eq("id", savedId)
+        .eq("user_id", user.id);
+
+      if (error) throw error;
+
+      setSavedVideos((current) =>
+        current.filter((video) => video.id !== savedId)
+      );
+
+      showNotice("success", "Video removed from Watch Later.");
+    } catch (error: any) {
+      console.error("Remove Watch Later error:", error);
+
+      showNotice(
+        "error",
+        error?.message || "Could not remove this video."
+      );
+    } finally {
+      setRemovingVideoId(null);
     }
   }
 
   async function requestAccountDeletion() {
-    setError("");
-    setNotice("");
-    setSubmittingRequest(true);
+    if (!user || deletionLoading) return;
+
+    const confirmed = window.confirm(
+      "Submit an account deletion request for review? Your account will not be deleted immediately. Palmyra will review your request manually."
+    );
+
+    if (!confirmed) return;
+
+    setDeletionLoading(true);
 
     try {
       const response = await fetch("/api/account/delete", {
         method: "DELETE",
         headers: {
-          Accept: "application/json",
+          "Content-Type": "application/json",
         },
       });
 
       const result = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        setError(result.error ?? "Unable to submit your request.");
-        return;
+        throw new Error(
+          result?.error ||
+          result?.message ||
+          "Could not submit your deletion request."
+        );
       }
-
-      setNotice(
-        result.message ??
-          "Your account deletion request has been submitted for review."
-      );
-
-      setConfirmDelete(false);
 
       if (user) {
-        const { data, error: requestError } = await supabase
-          .from("account_deletion_requests")
-          .select("id, status, requested_at")
-          .eq("user_id", user.id)
-          .eq("status", "pending")
-          .maybeSingle();
-
-        if (!requestError) {
-          setDeletionRequest(
-            (data as DeletionRequest | null) ?? null
-          );
-        }
+        await loadAccountData(user.id);
       }
-    } catch {
-      setError("Unable to submit your request. Please try again.");
+
+      showNotice(
+        "success",
+        "Your account deletion request has been submitted for manual review."
+      );
+    } catch (error: any) {
+      console.error("Account deletion request error:", error);
+
+      showNotice(
+        "error",
+        error?.message || "Could not submit your request."
+      );
     } finally {
-      setSubmittingRequest(false);
+      setDeletionLoading(false);
+    }
+  }
+
+  async function signOut() {
+    if (signingOut) return;
+
+    setSigningOut(true);
+
+    try {
+      const { error } = await supabase.auth.signOut({
+        scope: "local",
+      });
+
+      if (error) throw error;
+
+      router.replace("/login");
+      router.refresh();
+    } catch (error: any) {
+      console.error("Sign out error:", error);
+
+      showNotice(
+        "error",
+        error?.message || "Could not sign out."
+      );
+    } finally {
+      setSigningOut(false);
     }
   }
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-black text-white">
-        <div className="text-center">
-          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-white/10 border-t-red-500" />
-          <p className="mt-4 text-sm text-zinc-400">
-            Loading your Palmyra account...
-          </p>
-        </div>
+      <main className="profile-loading">
+        <div className="loading-mark">P</div>
+        <div className="loading-line" />
+        <p>Loading your Palmyra account...</p>
+
+        <style jsx>{`
+          .profile-loading {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            background: #080808;
+            color: #999;
+            font-family: Arial, sans-serif;
+          }
+
+          .loading-mark {
+            width: 58px;
+            height: 58px;
+            display: grid;
+            place-items: center;
+            border: 2px solid #e32636;
+            border-radius: 17px;
+            color: white;
+            font-size: 30px;
+            font-weight: 900;
+            animation: pulse 1.3s infinite;
+          }
+
+          .loading-line {
+            width: 120px;
+            height: 3px;
+            overflow: hidden;
+            background: #242424;
+            border-radius: 10px;
+          }
+
+          .loading-line::after {
+            content: "";
+            display: block;
+            width: 45%;
+            height: 100%;
+            background: #e32636;
+            animation: loading 1s infinite ease-in-out;
+          }
+
+          p {
+            font-size: 13px;
+          }
+
+          @keyframes loading {
+            from {
+              transform: translateX(-100%);
+            }
+            to {
+              transform: translateX(300%);
+            }
+          }
+
+          @keyframes pulse {
+            50% {
+              opacity: 0.55;
+              transform: scale(0.96);
+            }
+          }
+        `}</style>
       </main>
     );
   }
 
-  if (!user) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-black px-5 text-white">
-        <div className="w-full max-w-md rounded-3xl border border-white/10 bg-zinc-950 p-8 text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-red-500/30 bg-red-600/10 text-2xl font-black text-red-400">
-            P
-          </div>
+  if (!user) return null;
 
-          <h1 className="mt-5 text-2xl font-bold">
-            Your Palmyra Account
-          </h1>
-
-          <p className="mt-3 text-sm leading-6 text-zinc-400">
-            Sign in to manage your profile, orders and delivery
-            addresses.
-          </p>
-
-          <Link
-            href="/login"
-            className="mt-6 block rounded-xl bg-red-600 px-5 py-3 font-semibold transition hover:bg-red-700"
-          >
-            Sign In
-          </Link>
-
-          <Link
-            href="/"
-            className="mt-4 inline-block text-sm text-zinc-400 hover:text-white"
-          >
-            Back to Palmyra
-          </Link>
-        </div>
-      </main>
-    );
-  }
-
-  const memberName =
-    fullName.trim() || user.email?.split("@")[0] || "Palmyra Member";
-
-  const verified = Boolean(user.email_confirmed_at);
-
-  const completedRecentOrders = orders.filter((order) =>
-    ["delivered", "completed"].includes(
-      (order.status ?? "").toLowerCase()
-    )
-  ).length;
-
-  const recentOrderValue = orders.reduce(
-    (sum, order) => sum + Number(order.total_amount ?? 0),
-    0
-  );
+  const displayName =
+    fullName ||
+    user.user_metadata?.full_name ||
+    user.email?.split("@")[0] ||
+    "Palmyra Member";
 
   return (
-    <main className="min-h-screen bg-black px-4 py-6 text-white sm:px-6 sm:py-10">
-      <div className="mx-auto max-w-6xl">
-        {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
-          <Link
-            href="/"
-            className="text-2xl font-black tracking-[0.18em] text-white"
-          >
-            PALMYRA<span className="text-red-500">.</span>
+    <main className="profile-page">
+      <div className="profile-shell">
+        <header className="topbar">
+          <Link href="/" className="brand">
+            PALMYRA<span>.</span>
           </Link>
 
-          <nav className="flex flex-wrap items-center gap-4 text-sm">
-            <Link
-              href="/store"
-              className="text-zinc-300 transition hover:text-white"
-            >
-              Store
-            </Link>
-
-            <Link
-              href="/orders"
-              className="rounded-full border border-white/15 px-4 py-2 transition hover:border-red-500 hover:text-red-300"
-            >
-              My orders →
-            </Link>
+          <nav className="top-links">
+            <Link href="/store">Store</Link>
+            <Link href="/watch">Watch</Link>
+            <Link href="/">Home</Link>
           </nav>
         </header>
 
-        {/* Alerts */}
-        {(error || notice) && (
-          <div
-            role={error ? "alert" : "status"}
-            className={`mt-5 rounded-xl border p-4 text-sm ${
-              error
-                ? "border-red-500/30 bg-red-950/30 text-red-300"
-                : "border-green-500/30 bg-green-950/20 text-green-300"
-            }`}
+        <section className="page-heading">
+          <div>
+            <p className="eyebrow">YOUR PALMYRA ACCOUNT</p>
+            <h1>
+              MY <span>PROFILE</span>
+            </h1>
+            <p className="heading-description">
+              Manage your account, orders and saved videos.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="signout-button"
+            onClick={signOut}
+            disabled={signingOut}
           >
-            {error || notice}
+            {signingOut ? "Signing out..." : "Sign out"}
+          </button>
+        </section>
+
+        {notice && (
+          <div
+            className={`notice ${notice.type}`}
+            role="status"
+            aria-live="polite"
+          >
+            <span>{notice.type === "success" ? "✓" : "!"}</span>
+            {notice.message}
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              aria-label="Dismiss notification"
+            >
+              ×
+            </button>
           </div>
         )}
 
-        {/* Profile hero */}
-        <section className="relative mt-7 overflow-hidden rounded-3xl border border-red-500/20 bg-gradient-to-br from-zinc-900 via-zinc-950 to-red-950/40 p-6 sm:p-9">
-          <div className="pointer-events-none absolute -right-12 -top-16 h-64 w-64 rounded-full bg-red-600/10 blur-3xl" />
+        <section className="account-hero">
+          <div className="account-identity">
+            <button
+              type="button"
+              className="avatar-button"
+              onClick={() => setShowAvatarPicker(true)}
+              aria-label="Change profile avatar"
+            >
+              <span className="avatar-emoji">{avatar.emoji}</span>
+              <span className="avatar-edit">EDIT</span>
+            </button>
 
-          <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center">
-            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-red-500/40 bg-red-600/15 text-3xl font-black text-red-300">
-              {initials(memberName)}
+            <div className="identity-details">
+              <p className="eyebrow">WELCOME BACK</p>
+              <h2>{displayName}</h2>
+              <p className="account-email">{user.email}</p>
+              <span className="member-label">
+                <span className="member-dot" />
+                PALMYRA MEMBER
+              </span>
+            </div>
+          </div>
+
+          <div className="account-stats">
+            <div className="stat">
+              <strong>{orders.length}</strong>
+              <span>RECENT ORDERS</span>
             </div>
 
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold uppercase tracking-[0.25em] text-red-400">
-                Your member space
-              </p>
+            <div className="stat-divider" />
 
-              <h1 className="mt-2 break-words text-3xl font-bold sm:text-4xl">
-                Welcome, {memberName}
-              </h1>
+            <div className="stat">
+              <strong>{savedVideos.length}</strong>
+              <span>WATCH LATER</span>
+            </div>
 
-              <p className="mt-2 break-all text-sm text-zinc-400">
-                {user.email}
-              </p>
+            <div className="stat-divider" />
 
-              <div className="mt-4 flex flex-wrap gap-2 text-xs">
-                <span className="rounded-full border border-green-500/25 bg-green-500/10 px-3 py-1.5 text-green-300">
-                  ● Signed in
-                </span>
+            <div className="stat">
+              <strong>{addresses.length}</strong>
+              <span>ADDRESSES</span>
+            </div>
+          </div>
+        </section>
 
-                <span
-                  className={`rounded-full border px-3 py-1.5 ${
-                    verified
-                      ? "border-green-500/25 bg-green-500/10 text-green-300"
-                      : "border-red-500/25 bg-red-500/10 text-red-300"
-                  }`}
+        {showAvatarPicker && (
+          <div
+            className="modal-backdrop"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                setShowAvatarPicker(false);
+              }
+            }}
+          >
+            <section
+              className="avatar-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="avatar-heading"
+            >
+              <div className="modal-heading">
+                <div>
+                  <p className="eyebrow">MAKE IT YOURS</p>
+                  <h2 id="avatar-heading">Choose your avatar</h2>
+                </div>
+
+                <button
+                  type="button"
+                  className="modal-close"
+                  onClick={() => setShowAvatarPicker(false)}
+                  aria-label="Close avatar selector"
                 >
-                  {verified ? "✓ Email verified" : "Email not verified"}
-                </span>
-
-                <span className="rounded-full border border-white/10 px-3 py-1.5 text-zinc-400">
-                  Member since {dateLabel(user.created_at)}
-                </span>
+                  ×
+                </button>
               </div>
+
+              <div className="avatar-grid">
+                {AVATARS.map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    className={`avatar-option ${
+                      selectedAvatar === item.id ? "selected" : ""
+                    }`}
+                    onClick={() => saveAvatar(item.id)}
+                    disabled={saving}
+                  >
+                    <span>{item.emoji}</span>
+                    <small>{item.label}</small>
+                  </button>
+                ))}
+              </div>
+
+              <p className="modal-footnote">
+                Your selection is saved to your Palmyra account.
+              </p>
+            </section>
+          </div>
+        )}
+
+        <div className="content-grid">
+          <section className="panel profile-panel">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">ACCOUNT DETAILS</p>
+                <h2>Personal information</h2>
+              </div>
+
+              {!editing && (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => setEditing(true)}
+                >
+                  EDIT PROFILE
+                </button>
+              )}
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setError("");
-                  setNotice("");
-                  setEditing((value) => !value);
+            {editing ? (
+              <form
+                className="profile-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  saveProfile();
                 }}
-                className="rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold transition hover:border-red-500 hover:bg-white/5"
               >
-                {editing ? "Close editor" : "Edit profile"}
-              </button>
-
-              <button
-                type="button"
-                onClick={refreshDashboard}
-                disabled={refreshing}
-                className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold transition hover:bg-red-700 disabled:opacity-50"
-              >
-                {refreshing ? "Refreshing..." : "↻ Refresh"}
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* Profile editor */}
-        {editing && (
-          <section className="mt-6 rounded-2xl border border-white/10 bg-zinc-950 p-6 sm:p-8">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">
-                Personal details
-              </p>
-              <h2 className="mt-2 text-xl font-bold">
-                Edit your profile
-              </h2>
-              <p className="mt-2 text-sm text-zinc-400">
-                Keep your contact information up to date.
-              </p>
-            </div>
-
-            <form
-              onSubmit={saveProfile}
-              className="mt-6 grid gap-5 sm:grid-cols-2"
-            >
-              <div>
-                <label
-                  htmlFor="fullName"
-                  className="mb-2 block text-sm text-zinc-300"
-                >
+                <label>
                   Full name
+                  <input
+                    type="text"
+                    value={fullName}
+                    onChange={(event) =>
+                      setFullName(event.target.value)
+                    }
+                    placeholder="Enter your full name"
+                    maxLength={100}
+                    required
+                  />
                 </label>
 
-                <input
-                  id="fullName"
-                  autoComplete="name"
-                  maxLength={100}
-                  value={fullName}
-                  onChange={(event) => setFullName(event.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-black px-4 py-3 outline-none transition focus:border-red-500"
-                  placeholder="Enter your full name"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="phone"
-                  className="mb-2 block text-sm text-zinc-300"
-                >
+                <label>
                   Phone number
+                  <input
+                    type="tel"
+                    value={phone}
+                    onChange={(event) =>
+                      setPhone(event.target.value)
+                    }
+                    placeholder="Enter your phone number"
+                    maxLength={20}
+                  />
                 </label>
 
-                <input
-                  id="phone"
-                  type="tel"
-                  autoComplete="tel"
-                  maxLength={30}
-                  value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-black px-4 py-3 outline-none transition focus:border-red-500"
-                  placeholder="Enter your phone number"
-                />
-              </div>
+                <label>
+                  Email address
+                  <input
+                    type="email"
+                    value={user.email || ""}
+                    disabled
+                  />
+                  <small>
+                    Your email is managed through account authentication.
+                  </small>
+                </label>
 
-              <div className="sm:col-span-2">
-                <p className="text-sm text-zinc-400">
-                  Email:{" "}
-                  <span className="break-all text-zinc-200">
-                    {user.email}
-                  </span>
-                </p>
-                <p className="mt-1 text-xs text-zinc-500">
-                  Email changes should be handled through a separate
-                  email-change verification flow.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap gap-3 sm:col-span-2">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-red-600 px-5 py-3 font-semibold transition hover:bg-red-700 disabled:opacity-50"
-                >
-                  {saving ? "Saving..." : "Save changes"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFullName(
-                      user.user_metadata?.full_name ??
-                        user.user_metadata?.name ??
+                <div className="form-actions">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => {
+                      setFullName(
+                        user.user_metadata?.full_name ||
+                        user.email?.split("@")[0] ||
                         ""
-                    );
-                    setPhone(user.user_metadata?.phone ?? "");
-                    setEditing(false);
-                  }}
-                  className="rounded-xl border border-white/15 px-5 py-3 transition hover:bg-white/5"
-                >
-                  Cancel
-                </button>
+                      );
+                      setPhone(user.user_metadata?.phone || "");
+                      setSelectedAvatar(
+                        user.user_metadata?.avatar_id || "red-1"
+                      );
+                      setEditing(false);
+                    }}
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="submit"
+                    className="primary-button"
+                    disabled={saving}
+                  >
+                    {saving ? "Saving..." : "Save changes"}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="details-list">
+                <div className="detail-row">
+                  <span>Full name</span>
+                  <strong>{displayName}</strong>
+                </div>
+
+                <div className="detail-row">
+                  <span>Email address</span>
+                  <strong className="detail-value">{user.email}</strong>
+                </div>
+
+                <div className="detail-row">
+                  <span>Phone number</span>
+                  <strong>{phone || "Not added"}</strong>
+                </div>
+
+                <div className="detail-row">
+                  <span>Account created</span>
+                  <strong>{formatDate(user.created_at)}</strong>
+                </div>
               </div>
-            </form>
+            )}
           </section>
-        )}
 
-        {/* Account overview */}
-        <section className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-white/10 bg-zinc-950 p-5 transition hover:border-red-500/30">
-            <p className="text-sm text-zinc-400">Recent orders</p>
-            <p className="mt-3 text-3xl font-bold">{orders.length}</p>
-            <p className="mt-2 text-xs text-zinc-500">
-              Latest five orders
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-zinc-950 p-5 transition hover:border-red-500/30">
-            <p className="text-sm text-zinc-400">Recently completed</p>
-            <p className="mt-3 text-3xl font-bold">
-              {completedRecentOrders}
-            </p>
-            <p className="mt-2 text-xs text-zinc-500">
-              Among the latest five orders
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-zinc-950 p-5 transition hover:border-red-500/30">
-            <p className="text-sm text-zinc-400">Recent order value</p>
-            <p className="mt-3 break-words text-2xl font-bold">
-              {money(recentOrderValue)}
-            </p>
-            <p className="mt-2 text-xs text-zinc-500">
-              Sum of loaded recent orders
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-zinc-950 p-5 transition hover:border-red-500/30">
-            <p className="text-sm text-zinc-400">Saved addresses</p>
-            <p className="mt-3 text-3xl font-bold">
-              {addresses.length}
-            </p>
-            <p className="mt-2 text-xs text-zinc-500">
-              Latest three saved addresses
-            </p>
-          </div>
-        </section>
-
-        {/* Orders and addresses */}
-        <section className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-          {/* Recent orders */}
-          <div className="rounded-2xl border border-white/10 bg-zinc-950 p-6 sm:p-8">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <section className="panel security-panel">
+            <div className="section-heading">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-red-400">
-                  Purchase activity
-                </p>
-                <h2 className="mt-2 text-xl font-bold">Recent orders</h2>
-                <p className="mt-1 text-sm text-zinc-400">
-                  Your latest Palmyra purchases.
-                </p>
+                <p className="eyebrow">ACCOUNT PROTECTION</p>
+                <h2>Security</h2>
               </div>
-
-              <Link
-                href="/orders"
-                className="shrink-0 text-sm font-semibold text-red-400 transition hover:text-red-300"
-              >
-                All orders →
-              </Link>
+              <span className="security-icon">⌑</span>
             </div>
 
-            {orders.length === 0 ? (
-              <div className="mt-6 rounded-xl border border-dashed border-white/15 p-7 text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white/5 text-xl">
-                  ◇
-                </div>
-                <p className="mt-4 font-semibold">
-                  No orders to show yet
-                </p>
-                <p className="mt-2 text-sm text-zinc-400">
-                  Your purchases will appear here.
-                </p>
+            <p className="panel-description">
+              Manage your password and account security settings.
+            </p>
 
-                <Link
-                  href="/store"
-                  className="mt-5 inline-block rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold transition hover:bg-red-700"
-                >
-                  Explore the store
-                </Link>
-              </div>
-            ) : (
-              <div className="mt-5 divide-y divide-white/10">
-                {orders.map((order) => (
-                  <div
-                    key={order.id}
-                    className="flex flex-wrap items-center justify-between gap-4 py-4"
-                  >
-                    <div className="min-w-0">
-                      <p className="break-all font-semibold">
-                        {order.order_number || `Order #${order.id}`}
-                      </p>
+            <Link href="/profile/security" className="action-link">
+              <span>Manage security</span>
+              <span>↗</span>
+            </Link>
 
-                      <p className="mt-1 text-xs text-zinc-500">
-                        {dateLabel(order.created_at)}
-                      </p>
+            <div className="security-note">
+              <span>●</span>
+              Keep your sign-in details private and secure.
+            </div>
+          </section>
+        </div>
 
-                      <span
-                        className={`mt-2 inline-flex rounded-full border px-2.5 py-1 text-xs capitalize ${statusStyle(
-                          order.status
-                        )}`}
-                      >
-                        {order.status || "Processing"}
-                      </span>
-                    </div>
-
-                    <p className="font-semibold">
-                      {money(order.total_amount)}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Saved addresses */}
-          <div className="rounded-2xl border border-white/10 bg-zinc-950 p-6 sm:p-8">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-red-400">
-                  Delivery information
-                </p>
-                <h2 className="mt-2 text-xl font-bold">
-                  Saved addresses
-                </h2>
-                <p className="mt-1 text-sm text-zinc-400">
-                  Your delivery details.
-                </p>
-              </div>
-
-              <Link
-                href="/addresses"
-                className="shrink-0 text-sm font-semibold text-red-400 transition hover:text-red-300"
-              >
-                Manage →
-              </Link>
+        <section className="panel orders-panel">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">YOUR PURCHASES</p>
+              <h2>Recent orders</h2>
             </div>
 
-            {addresses.length === 0 ? (
-              <div className="mt-6 rounded-xl border border-dashed border-white/15 p-7 text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white/5 text-xl">
-                  ⌖
-                </div>
-                <p className="mt-4 font-semibold">
-                  No saved addresses
-                </p>
-                <p className="mt-2 text-sm text-zinc-400">
-                  Add an address for easier checkout.
-                </p>
+            <Link href="/orders" className="text-button">
+              VIEW ALL ORDERS ↗
+            </Link>
+          </div>
 
-                <Link
-                  href="/addresses"
-                  className="mt-5 inline-block rounded-xl border border-white/15 px-5 py-3 text-sm font-semibold transition hover:border-red-500"
-                >
-                  Add address
-                </Link>
-              </div>
-            ) : (
-              <div className="mt-5 space-y-3">
-                {addresses.map((address) => (
-                  <div
-                    key={address.id}
-                    className="rounded-xl border border-white/10 bg-black/50 p-4"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-semibold">
-                        {address.full_name}
-                      </p>
+          {orders.length > 0 ? (
+            <div className="orders-list">
+              {orders.map((order) => (
+                <div className="order-row" key={order.id}>
+                  <div className="order-symbol">P</div>
 
-                      {address.is_default && (
-                        <span className="rounded-full border border-green-500/20 bg-green-500/10 px-2 py-1 text-xs text-green-300">
-                          Default
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="mt-2 text-sm leading-6 text-zinc-400">
-                      {address.address}, {address.city}, {address.state}{" "}
-                      {address.pincode}, {address.country}
-                    </p>
-
-                    <p className="mt-2 text-xs text-zinc-500">
-                      {address.phone}
-                    </p>
+                  <div className="order-info">
+                    <strong>
+                      {order.order_number ||
+                        `Order ${order.id.slice(0, 8)}`}
+                    </strong>
+                    <span>{formatDate(order.created_at)}</span>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
 
-        {/* Account security and quick links */}
-        <section className="mt-8 rounded-2xl border border-white/10 bg-zinc-950 p-6 sm:p-8">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">
-              Account management
-            </p>
-            <h2 className="mt-2 text-xl font-bold">
-              Account & security
-            </h2>
-            <p className="mt-2 text-sm text-zinc-400">
-              Manage your personal information, account protection and
-              purchases.
-            </p>
-          </div>
-
-          <div className="mt-6 grid gap-3 sm:grid-cols-2">
-            <Link
-              href="/profile/security"
-              className="group rounded-xl border border-red-500/20 bg-red-950/10 p-5 transition hover:border-red-500/50 hover:bg-red-950/20"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <p className="font-semibold group-hover:text-red-300">
-                  Account security
-                </p>
-                <span className="text-red-400 transition group-hover:translate-x-1">
-                  →
-                </span>
-              </div>
-              <p className="mt-2 text-sm leading-6 text-zinc-400">
-                Change your password, verify your email and manage
-                sign-in sessions.
-              </p>
-            </Link>
-
-            <Link
-              href="/addresses"
-              className="group rounded-xl border border-white/10 p-5 transition hover:border-red-500/40 hover:bg-white/[0.02]"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <p className="font-semibold group-hover:text-red-300">
-                  Delivery addresses
-                </p>
-                <span className="text-red-400 transition group-hover:translate-x-1">
-                  →
-                </span>
-              </div>
-              <p className="mt-2 text-sm leading-6 text-zinc-400">
-                Add, edit or remove your saved delivery addresses.
-              </p>
-            </Link>
-
-            <Link
-              href="/orders"
-              className="group rounded-xl border border-white/10 p-5 transition hover:border-red-500/40 hover:bg-white/[0.02]"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <p className="font-semibold group-hover:text-red-300">
-                  Order history
-                </p>
-                <span className="text-red-400 transition group-hover:translate-x-1">
-                  →
-                </span>
-              </div>
-              <p className="mt-2 text-sm leading-6 text-zinc-400">
-                Review your purchases and track order progress.
-              </p>
-            </Link>
-
-            <button
-              type="button"
-              onClick={signOut}
-              disabled={signingOut}
-              className="rounded-xl border border-white/10 p-5 text-left transition hover:border-red-500/40 hover:bg-white/[0.02] disabled:opacity-50"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <p className="font-semibold">
-                  {signingOut ? "Signing out..." : "Sign out"}
-                </p>
-                <span className="text-red-400">↗</span>
-              </div>
-              <p className="mt-2 text-sm leading-6 text-zinc-400">
-                End your current browser session.
-              </p>
-            </button>
-          </div>
-        </section>
-
-        {/* Help and policies */}
-        <section className="mt-8 rounded-2xl border border-white/10 bg-zinc-950 p-6 sm:p-8">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">
-              Palmyra support
-            </p>
-            <h2 className="mt-2 text-xl font-bold">Help & policies</h2>
-            <p className="mt-2 text-sm leading-6 text-zinc-400">
-              Find information about your purchases, delivery, returns
-              and account privacy.
-            </p>
-          </div>
-
-          <div className="mt-6 grid gap-3 sm:grid-cols-2">
-            {policyLinks.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="group rounded-xl border border-white/10 bg-black/40 p-4 transition hover:border-red-500/50"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <p className="font-semibold group-hover:text-red-300">
-                    {item.title}
-                  </p>
-                  <span className="text-red-400 transition group-hover:translate-x-1">
-                    →
+                  <span className={statusClass(order.status)}>
+                    {order.status || "Pending"}
                   </span>
+
+                  <strong className="order-amount">
+                    {formatAmount(order.total_amount)}
+                  </strong>
                 </div>
-
-                <p className="mt-2 text-sm leading-6 text-zinc-400">
-                  {item.description}
-                </p>
-              </Link>
-            ))}
-          </div>
-
-          <div className="mt-5 flex flex-col gap-4 rounded-xl border border-red-500/20 bg-red-950/15 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="font-semibold">Need help with an order?</p>
-              <p className="mt-1 text-sm text-zinc-400">
-                Contact Palmyra through our official Instagram account.
-              </p>
+              ))}
             </div>
-
-            <a
-              href="https://www.instagram.com/palmyraofficial/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center justify-center rounded-xl border border-red-500/40 px-5 py-3 text-sm font-semibold text-red-300 transition hover:bg-red-500/10"
-            >
-              Contact support ↗
-            </a>
-          </div>
-        </section>
-
-        {/* Manual account deletion request */}
-        <section className="mt-8 rounded-2xl border border-red-500/25 bg-gradient-to-br from-red-950/20 to-zinc-950 p-6 sm:p-8">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">
-                Privacy controls
-              </p>
-
-              <h2 className="mt-2 text-xl font-bold">
-                Account deletion request
-              </h2>
-
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
-                You can request deletion of your Palmyra account.
-                Every request is reviewed manually. Your account will
-                remain active until the review process is completed.
-                Some order or transaction records may need to be
-                retained where legally required.
-              </p>
-            </div>
-
-            <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-white/10 px-3 py-1.5 text-xs text-zinc-300">
-              {deletionRequest ? "Request pending" : "Manual review"}
-            </span>
-          </div>
-
-          {deletionRequest ? (
-            <div className="mt-5 rounded-xl border border-white/15 bg-white/[0.03] p-4">
-              <p className="font-semibold text-zinc-200">
-                Your request has been submitted
-              </p>
-
-              <p className="mt-2 text-sm text-zinc-300">
-                Status: Pending review
-              </p>
-
-              <p className="mt-1 text-xs text-zinc-500">
-                Submitted on {dateLabel(deletionRequest.requested_at)}
-              </p>
-
-              <p className="mt-3 text-xs leading-5 text-zinc-500">
-                Your account remains active while your request is
-                being reviewed.
-              </p>
-            </div>
-          ) : !confirmDelete ? (
-            <button
-              type="button"
-              onClick={() => {
-                setError("");
-                setNotice("");
-                setConfirmDelete(true);
-              }}
-              className="mt-5 rounded-xl border border-red-500/40 px-5 py-3 text-sm font-semibold text-red-300 transition hover:bg-red-500/10"
-            >
-              Request account deletion
-            </button>
           ) : (
-            <div className="mt-5 rounded-xl border border-red-500/20 bg-black/40 p-5">
-              <p className="font-semibold">
-                Confirm account deletion request?
-              </p>
-
-              <p className="mt-2 text-sm leading-6 text-zinc-400">
-                This submits a request for manual review. It does not
-                delete your account immediately.
-              </p>
-
-              <div className="mt-4 flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={requestAccountDeletion}
-                  disabled={submittingRequest}
-                  className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold transition hover:bg-red-700 disabled:opacity-50"
-                >
-                  {submittingRequest
-                    ? "Submitting..."
-                    : "Confirm request"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  disabled={submittingRequest}
-                  className="rounded-xl border border-white/15 px-5 py-3 text-sm transition hover:bg-white/5 disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-              </div>
+            <div className="empty-state compact-empty">
+              <span className="empty-icon">▤</span>
+              <strong>No orders yet</strong>
+              <p>Your Palmyra purchases will appear here.</p>
+              <Link href="/store" className="primary-button">
+                Explore the store
+              </Link>
             </div>
           )}
         </section>
 
-        {/* Footer */}
-        <footer className="mt-12 border-t border-white/10 py-6 text-center text-xs text-zinc-500">
-          <div className="mb-3 flex flex-wrap justify-center gap-x-5 gap-y-2">
-            <Link href="/shipping-policy" className="hover:text-white">
-              Shipping
-            </Link>
+        <section className="panel watch-later-panel">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">YOUR PERSONAL COLLECTION</p>
+              <h2>Watch Later</h2>
+              <p className="panel-description">
+                Videos you have saved to watch again.
+              </p>
+            </div>
 
-            <Link href="/returns-refund" className="hover:text-white">
-              Returns & Refunds
-            </Link>
-
-            <Link href="/privacy-policy" className="hover:text-white">
-              Privacy
-            </Link>
-
-            <Link
-              href="/terms-and-conditions"
-              className="hover:text-white"
-            >
-              Terms
+            <Link href="/watch" className="text-button">
+              EXPLORE WATCH ↗
             </Link>
           </div>
 
-          © {new Date().getFullYear()} Palmyra. All rights reserved.
+          {loadingSavedVideos ? (
+            <div className="saved-loading">
+              <div className="loading-spinner" />
+              <span>Loading your saved videos...</span>
+            </div>
+          ) : savedVideos.length > 0 ? (
+            <div className="saved-video-grid">
+              {savedVideos.map((video) => (
+                <article className="saved-video-card" key={video.id}>
+                  <div className="saved-thumbnail">
+                    {video.thumbnail ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={video.thumbnail}
+                        alt={video.title}
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="thumbnail-placeholder">
+                        PALMYRA
+                      </div>
+                    )}
+
+                    <span className="saved-type">
+                      {video.video_type === "youtube"
+                        ? "YOUTUBE"
+                        : "PALMYRA"}
+                    </span>
+
+                    {!video.unavailable && (
+                      <Link
+                        href={video.href}
+                        className="play-overlay"
+                        aria-label={`Play ${video.title}`}
+                      >
+                        ▶
+                      </Link>
+                    )}
+                  </div>
+
+                  <div className="saved-video-details">
+                    <div className="saved-video-copy">
+                      <h3>{video.title}</h3>
+                      <p>
+                        {video.unavailable
+                          ? "This video is no longer available"
+                          : video.category}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="remove-saved"
+                      onClick={() => removeSavedVideo(video.id)}
+                      disabled={removingVideoId === video.id}
+                      aria-label={`Remove ${video.title} from Watch Later`}
+                      title="Remove from Watch Later"
+                    >
+                      {removingVideoId === video.id ? "…" : "×"}
+                    </button>
+                  </div>
+
+                  {video.unavailable && (
+                    <button
+                      type="button"
+                      className="remove-unavailable"
+                      onClick={() => removeSavedVideo(video.id)}
+                      disabled={removingVideoId === video.id}
+                    >
+                      Remove unavailable video
+                    </button>
+                  )}
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="empty-state">
+              <span className="empty-icon">▹</span>
+              <strong>Your Watch Later list is empty</strong>
+              <p>
+                Save videos while browsing Palmyra Watch and they will
+                appear here.
+              </p>
+              <Link href="/watch" className="primary-button">
+                Discover videos
+              </Link>
+            </div>
+          )}
+        </section>
+
+        <section className="panel addresses-panel">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">DELIVERY INFORMATION</p>
+              <h2>Saved addresses</h2>
+            </div>
+
+            <Link href="/addresses" className="text-button">
+              MANAGE ADDRESSES ↗
+            </Link>
+          </div>
+
+          {addresses.length > 0 ? (
+            <div className="address-grid">
+              {addresses.map((address) => (
+                <article className="address-card" key={address.id}>
+                  <div className="address-card-heading">
+                    <strong>{address.full_name || "Saved address"}</strong>
+                    {address.is_default && (
+                      <span className="default-label">DEFAULT</span>
+                    )}
+                  </div>
+
+                  <p>{address.address}</p>
+
+                  <p>
+                    {[
+                      address.city,
+                      address.state,
+                      address.pincode,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </p>
+
+                  <p>{address.country}</p>
+
+                  {address.phone && (
+                    <span className="address-phone">
+                      {address.phone}
+                    </span>
+                  )}
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="empty-state compact-empty">
+              <span className="empty-icon">⌖</span>
+              <strong>No saved addresses</strong>
+              <p>Add an address to make checkout easier.</p>
+              <Link href="/addresses" className="primary-button">
+                Manage addresses
+              </Link>
+            </div>
+          )}
+        </section>
+
+        <section className="panel support-panel">
+          <div>
+            <p className="eyebrow">NEED HELP?</p>
+            <h2>We're here for you.</h2>
+            <p className="panel-description">
+              Find account information, policies and support.
+            </p>
+          </div>
+
+          <div className="support-links">
+            <Link href="/shipping-policy">Shipping policy ↗</Link>
+            <Link href="/returns-refund">Returns & refunds ↗</Link>
+            <Link href="/privacy-policy">Privacy policy ↗</Link>
+            <Link href="/terms-and-conditions">Terms & conditions ↗</Link>
+            <a
+              href="https://www.instagram.com/palmyraofficial/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Contact Palmyra ↗
+            </a>
+          </div>
+        </section>
+
+        <section className="deletion-panel">
+          <div>
+            <p className="eyebrow">ACCOUNT CONTROL</p>
+            <h2>Account deletion</h2>
+
+            {deletionRequest ? (
+              <>
+                <p>
+                  Your account deletion request is currently{" "}
+                  <strong>
+                    {deletionRequest.status || "under review"}
+                  </strong>
+                  .
+                </p>
+                <small>
+                  Requested on {formatDate(deletionRequest.requested_at)}.
+                  Palmyra will review this request manually.
+                </small>
+              </>
+            ) : (
+              <p>
+                You can request account deletion. Requests are reviewed
+                manually by the Palmyra team before any account action
+                is taken.
+              </p>
+            )}
+          </div>
+
+          {!deletionRequest && (
+            <button
+              type="button"
+              className="deletion-button"
+              onClick={requestAccountDeletion}
+              disabled={deletionLoading}
+            >
+              {deletionLoading
+                ? "Submitting..."
+                : "Request account deletion"}
+            </button>
+          )}
+        </section>
+
+        <footer className="profile-footer">
+          <Link href="/" className="footer-brand">
+            PALMYRA<span>.</span>
+          </Link>
+          <p>Culture. Sport. Identity.</p>
+          <span>© {new Date().getFullYear()} Palmyra. All rights reserved.</span>
         </footer>
       </div>
+
+      <style jsx>{`
+        .profile-page {
+          min-height: 100vh;
+          background:
+            radial-gradient(
+              ellipse at 50% -15%,
+              rgba(227, 38, 54, 0.12),
+              transparent 42%
+            ),
+            #080808;
+          color: #f5f5f5;
+          padding: 0 24px 60px;
+          font-family: Arial, Helvetica, sans-serif;
+        }
+
+        .profile-shell {
+          width: 100%;
+          max-width: 1160px;
+          margin: 0 auto;
+        }
+
+        .topbar {
+          height: 78px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          border-bottom: 1px solid #202020;
+        }
+
+        .brand,
+        .footer-brand {
+          color: #fff;
+          text-decoration: none;
+          font-size: 24px;
+          font-weight: 950;
+          letter-spacing: -1.4px;
+        }
+
+        .brand span,
+        .footer-brand span {
+          color: #e32636;
+        }
+
+        .top-links {
+          display: flex;
+          align-items: center;
+          gap: 28px;
+        }
+
+        .top-links a {
+          color: #a6a6a6;
+          text-decoration: none;
+          font-size: 12px;
+          transition: color 0.2s ease;
+        }
+
+        .top-links a:hover {
+          color: #fff;
+        }
+
+        .page-heading {
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          gap: 20px;
+          padding: 48px 0 30px;
+        }
+
+        .eyebrow {
+          margin: 0 0 10px;
+          color: #e32636;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 2px;
+        }
+
+        .page-heading h1 {
+          margin: 0;
+          font-size: clamp(34px, 5vw, 49px);
+          font-weight: 950;
+          letter-spacing: -2px;
+        }
+
+        .page-heading h1 span {
+          color: #e32636;
+        }
+
+        .heading-description {
+          margin: 10px 0 0;
+          color: #999;
+          font-size: 14px;
+        }
+
+        button,
+        input {
+          font: inherit;
+        }
+
+        button:focus-visible,
+        a:focus-visible,
+        input:focus-visible {
+          outline: 2px solid #e32636;
+          outline-offset: 3px;
+        }
+
+        button:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+
+        .signout-button {
+          padding: 11px 17px;
+          border: 1px solid #333;
+          border-radius: 8px;
+          background: #111;
+          color: #ddd;
+          font-size: 12px;
+          cursor: pointer;
+          transition: border-color 0.2s, background 0.2s;
+        }
+
+        .signout-button:hover {
+          border-color: #e32636;
+          background: #171010;
+        }
+
+        .notice {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          margin-bottom: 20px;
+          padding: 13px 15px;
+          border: 1px solid #333;
+          border-radius: 9px;
+          background: #111;
+          color: #eee;
+          font-size: 13px;
+          animation: appear 0.25s ease;
+        }
+
+        .notice.success {
+          border-color: rgba(53, 180, 105, 0.45);
+        }
+
+        .notice.error {
+          border-color: rgba(227, 38, 54, 0.55);
+        }
+
+        .notice > span {
+          color: #e32636;
+          font-weight: 900;
+        }
+
+        .notice button {
+          margin-left: auto;
+          border: 0;
+          background: transparent;
+          color: #aaa;
+          font-size: 21px;
+          cursor: pointer;
+        }
+
+        .account-hero {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 25px;
+          padding: 28px;
+          border: 1px solid #292929;
+          border-radius: 15px;
+          background:
+            linear-gradient(
+              115deg,
+              rgba(227, 38, 54, 0.075),
+              transparent 48%
+            ),
+            #101010;
+          margin-bottom: 22px;
+        }
+
+        .account-identity {
+          display: flex;
+          align-items: center;
+          gap: 20px;
+          min-width: 0;
+        }
+
+        .avatar-button {
+          position: relative;
+          flex: 0 0 auto;
+          width: 91px;
+          height: 91px;
+          display: grid;
+          place-items: center;
+          border: 1px solid #e32636;
+          border-radius: 24px;
+          background: #1b1112;
+          cursor: pointer;
+          overflow: hidden;
+        }
+
+        .avatar-emoji {
+          font-size: 42px;
+          transition: transform 0.25s ease;
+        }
+
+        .avatar-button:hover .avatar-emoji {
+          transform: scale(1.12);
+        }
+
+        .avatar-edit {
+          position: absolute;
+          inset: auto 0 0;
+          padding: 5px;
+          background: rgba(0, 0, 0, 0.8);
+          color: #fff;
+          font-size: 8px;
+          font-weight: 800;
+          letter-spacing: 1px;
+        }
+
+        .identity-details h2 {
+          margin: 0;
+          font-size: 25px;
+          font-weight: 850;
+          letter-spacing: -0.7px;
+          overflow-wrap: anywhere;
+        }
+
+        .account-email {
+          margin: 6px 0 12px;
+          color: #999;
+          font-size: 13px;
+          overflow-wrap: anywhere;
+        }
+
+        .member-label {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          padding: 6px 9px;
+          border: 1px solid #353535;
+          border-radius: 5px;
+          color: #bbb;
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 1px;
+        }
+
+        .member-dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: #e32636;
+          box-shadow: 0 0 8px rgba(227, 38, 54, 0.7);
+        }
+
+        .account-stats {
+          display: flex;
+          align-items: center;
+          gap: 24px;
+        }
+
+        .stat {
+          display: flex;
+          flex-direction: column;
+          gap: 7px;
+          min-width: 75px;
+        }
+
+        .stat strong {
+          font-size: 25px;
+          font-weight: 900;
+        }
+
+        .stat span {
+          color: #858585;
+          font-size: 8px;
+          font-weight: 800;
+          letter-spacing: 1px;
+          white-space: nowrap;
+        }
+
+        .stat-divider {
+          width: 1px;
+          height: 35px;
+          background: #303030;
+        }
+
+        .content-grid {
+          display: grid;
+          grid-template-columns: 1.35fr 0.85fr;
+          gap: 20px;
+          margin-bottom: 20px;
+        }
+
+        .panel {
+          padding: 25px;
+          border: 1px solid #272727;
+          border-radius: 13px;
+          background: #101010;
+          margin-bottom: 20px;
+        }
+
+        .content-grid .panel {
+          margin-bottom: 0;
+        }
+
+        .section-heading {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 15px;
+          margin-bottom: 23px;
+        }
+
+        .section-heading h2,
+        .support-panel h2,
+        .deletion-panel h2 {
+          margin: 0;
+          font-size: 20px;
+          font-weight: 850;
+          letter-spacing: -0.5px;
+        }
+
+        .text-button {
+          display: inline-block;
+          padding: 7px 0;
+          border: 0;
+          background: transparent;
+          color: #e32636;
+          font-size: 10px;
+          font-weight: 850;
+          letter-spacing: 0.6px;
+          text-decoration: none;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+
+        .text-button:hover {
+          color: #ff6874;
+        }
+
+        .details-list {
+          display: flex;
+          flex-direction: column;
+        }
+
+        .detail-row {
+          display: flex;
+          justify-content: space-between;
+          gap: 20px;
+          padding: 14px 0;
+          border-bottom: 1px solid #242424;
+          font-size: 12px;
+        }
+
+        .detail-row:last-child {
+          border-bottom: 0;
+        }
+
+        .detail-row > span {
+          color: #898989;
+        }
+
+        .detail-row strong {
+          text-align: right;
+          overflow-wrap: anywhere;
+        }
+
+        .detail-value {
+          max-width: 65%;
+        }
+
+        .profile-form {
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+        }
+
+        .profile-form label {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          color: #bcbcbc;
+          font-size: 12px;
+        }
+
+        .profile-form input {
+          width: 100%;
+          box-sizing: border-box;
+          padding: 12px 13px;
+          border: 1px solid #333;
+          border-radius: 7px;
+          background: #090909;
+          color: #fff;
+          outline: none;
+        }
+
+        .profile-form input:focus {
+          border-color: #e32636;
+        }
+
+        .profile-form input:disabled {
+          color: #777;
+          cursor: not-allowed;
+        }
+
+        .profile-form small {
+          color: #777;
+          font-size: 10px;
+        }
+
+        .form-actions {
+          display: flex;
+          justify-content: flex-end;
+          gap: 10px;
+          margin-top: 5px;
+        }
+
+        .primary-button,
+        .secondary-button {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-height: 39px;
+          padding: 0 15px;
+          border-radius: 7px;
+          font-size: 11px;
+          font-weight: 800;
+          text-decoration: none;
+          cursor: pointer;
+          transition: transform 0.2s, background 0.2s;
+        }
+
+        .primary-button {
+          border: 1px solid #e32636;
+          background: #e32636;
+          color: #fff;
+        }
+
+        .primary-button:hover {
+          background: #bd1d2b;
+          transform: translateY(-1px);
+        }
+
+        .secondary-button {
+          border: 1px solid #383838;
+          background: #171717;
+          color: #ddd;
+        }
+
+        .security-icon {
+          display: grid;
+          place-items: center;
+          width: 38px;
+          height: 38px;
+          border: 1px solid #452126;
+          border-radius: 10px;
+          background: #1d1012;
+          color: #e32636;
+          font-size: 24px;
+        }
+
+        .panel-description {
+          margin: 9px 0 18px;
+          color: #929292;
+          font-size: 12px;
+          line-height: 1.7;
+        }
+
+        .action-link {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 13px 14px;
+          border: 1px solid #343434;
+          border-radius: 7px;
+          background: #151515;
+          color: #fff;
+          font-size: 12px;
+          font-weight: 700;
+          text-decoration: none;
+          transition: border-color 0.2s;
+        }
+
+        .action-link:hover {
+          border-color: #e32636;
+        }
+
+        .action-link span:last-child {
+          color: #e32636;
+        }
+
+        .security-note {
+          margin-top: 16px;
+          color: #858585;
+          font-size: 10px;
+        }
+
+        .security-note span {
+          margin-right: 7px;
+          color: #e32636;
+        }
+
+        .orders-list {
+          display: flex;
+          flex-direction: column;
+        }
+
+        .order-row {
+          display: flex;
+          align-items: center;
+          gap: 15px;
+          padding: 14px 0;
+          border-bottom: 1px solid #242424;
+        }
+
+        .order-row:last-child {
+          border-bottom: 0;
+        }
+
+        .order-symbol {
+          flex: 0 0 auto;
+          width: 37px;
+          height: 37px;
+          display: grid;
+          place-items: center;
+          border: 1px solid #452126;
+          border-radius: 9px;
+          background: #1c1113;
+          color: #e32636;
+          font-size: 16px;
+          font-weight: 950;
+        }
+
+        .order-info {
+          display: flex;
+          flex: 1;
+          flex-direction: column;
+          gap: 5px;
+          min-width: 0;
+        }
+
+        .order-info strong {
+          font-size: 12px;
+          overflow-wrap: anywhere;
+        }
+
+        .order-info span {
+          color: #888;
+          font-size: 10px;
+        }
+
+        .status {
+          padding: 6px 8px;
+          border: 1px solid #333;
+          border-radius: 5px;
+          color: #ccc;
+          font-size: 9px;
+          font-weight: 800;
+          text-transform: uppercase;
+          white-space: nowrap;
+        }
+
+        .status.delivered {
+          border-color: #28513a;
+          color: #75d59b;
+        }
+
+        .status.cancelled {
+          border-color: #57252b;
+          color: #ef7a83;
+        }
+
+        .status.shipped {
+          border-color: #29445d;
+          color: #83b9e7;
+        }
+
+        .status.processing {
+          border-color: #665027;
+          color: #e8c27a;
+        }
+
+        .order-amount {
+          min-width: 75px;
+          text-align: right;
+          font-size: 12px;
+        }
+
+        .saved-video-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 17px;
+        }
+
+        .saved-video-card {
+          min-width: 0;
+          overflow: hidden;
+          border: 1px solid #292929;
+          border-radius: 9px;
+          background: #0b0b0b;
+          transition: border-color 0.2s, transform 0.2s;
+        }
+
+        .saved-video-card:hover {
+          border-color: #6c252c;
+          transform: translateY(-2px);
+        }
+
+        .saved-thumbnail {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 16 / 9;
+          overflow: hidden;
+          background: #191919;
+        }
+
+        .saved-thumbnail img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+          transition: transform 0.3s;
+        }
+
+        .saved-video-card:hover .saved-thumbnail img {
+          transform: scale(1.04);
+        }
+
+        .thumbnail-placeholder {
+          display: grid;
+          place-items: center;
+          width: 100%;
+          height: 100%;
+          color: #e32636;
+          font-size: 15px;
+          font-weight: 950;
+          letter-spacing: 2px;
+        }
+
+        .saved-type {
+          position: absolute;
+          top: 9px;
+          left: 9px;
+          padding: 5px 7px;
+          border-radius: 4px;
+          background: rgba(0, 0, 0, 0.8);
+          color: #fff;
+          font-size: 8px;
+          font-weight: 850;
+          letter-spacing: 0.7px;
+        }
+
+        .play-overlay {
+          position: absolute;
+          inset: 0;
+          display: grid;
+          place-items: center;
+          color: white;
+          font-size: 32px;
+          text-decoration: none;
+          opacity: 0;
+          background: rgba(0, 0, 0, 0.38);
+          transition: opacity 0.2s;
+        }
+
+        .saved-video-card:hover .play-overlay,
+        .play-overlay:focus-visible {
+          opacity: 1;
+        }
+
+        .saved-video-details {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 8px;
+          padding: 12px;
+        }
+
+        .saved-video-copy {
+          min-width: 0;
+        }
+
+        .saved-video-copy h3 {
+          margin: 0;
+          color: #f1f1f1;
+          font-size: 12px;
+          line-height: 1.5;
+          overflow-wrap: anywhere;
+        }
+
+        .saved-video-copy p {
+          margin: 5px 0 0;
+          color: #858585;
+          font-size: 10px;
+        }
+
+        .remove-saved {
+          flex: 0 0 auto;
+          width: 27px;
+          height: 27px;
+          border: 1px solid #373737;
+          border-radius: 6px;
+          background: #171717;
+          color: #aaa;
+          font-size: 19px;
+          line-height: 1;
+          cursor: pointer;
+        }
+
+        .remove-saved:hover {
+          border-color: #e32636;
+          color: #e32636;
+        }
+
+        .remove-unavailable {
+          margin: 0 12px 12px;
+          padding: 7px 9px;
+          border: 1px solid #452126;
+          border-radius: 5px;
+          background: #1a1011;
+          color: #ef7c86;
+          font-size: 10px;
+          cursor: pointer;
+        }
+
+        .saved-loading {
+          min-height: 110px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 12px;
+          color: #929292;
+          font-size: 12px;
+        }
+
+        .loading-spinner {
+          width: 19px;
+          height: 19px;
+          border: 2px solid #333;
+          border-top-color: #e32636;
+          border-radius: 50%;
+          animation: spin 0.8s linear infinite;
+        }
+
+        .address-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 13px;
+        }
+
+        .address-card {
+          min-width: 0;
+          padding: 15px;
+          border: 1px solid #2b2b2b;
+          border-radius: 8px;
+          background: #0b0b0b;
+        }
+
+        .address-card-heading {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          margin-bottom: 11px;
+        }
+
+        .address-card-heading strong {
+          font-size: 12px;
+          overflow-wrap: anywhere;
+        }
+
+        .default-label {
+          flex: 0 0 auto;
+          padding: 4px 5px;
+          border-radius: 3px;
+          background: #281114;
+          color: #ef6571;
+          font-size: 8px;
+          font-weight: 850;
+        }
+
+        .address-card p {
+          margin: 5px 0;
+          color: #999;
+          font-size: 11px;
+          line-height: 1.5;
+          overflow-wrap: anywhere;
+        }
+
+        .address-phone {
+          display: inline-block;
+          margin-top: 9px;
+          color: #ddd;
+          font-size: 11px;
+        }
+
+        .empty-state {
+          min-height: 190px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 25px 15px;
+          text-align: center;
+        }
+
+        .compact-empty {
+          min-height: 155px;
+        }
+
+        .empty-icon {
+          display: grid;
+          place-items: center;
+          width: 43px;
+          height: 43px;
+          margin-bottom: 13px;
+          border: 1px solid #4b2227;
+          border-radius: 12px;
+          background: #1b1012;
+          color: #e32636;
+          font-size: 23px;
+        }
+
+        .empty-state strong {
+          font-size: 13px;
+        }
+
+        .empty-state p {
+          max-width: 350px;
+          margin: 7px 0 14px;
+          color: #888;
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
+        .support-panel {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 25px;
+        }
+
+        .support-panel .panel-description {
+          margin-bottom: 0;
+        }
+
+        .support-links {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          gap: 10px 18px;
+          max-width: 500px;
+        }
+
+        .support-links a {
+          color: #aaa;
+          font-size: 11px;
+          text-decoration: none;
+          transition: color 0.2s;
+        }
+
+        .support-links a:hover {
+          color: #e32636;
+        }
+
+        .deletion-panel {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 20px;
+          padding: 22px 24px;
+          border: 1px solid #422226;
+          border-radius: 11px;
+          background: #110c0d;
+        }
+
+        .deletion-panel h2 {
+          font-size: 17px;
+        }
+
+        .deletion-panel p {
+          max-width: 650px;
+          margin: 8px 0 0;
+          color: #999;
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
+        .deletion-panel p strong {
+          color: #eee;
+        }
+
+        .deletion-panel small {
+          display: block;
+          margin-top: 8px;
+          color: #888;
+          font-size: 10px;
+        }
+
+        .deletion-button {
+          flex: 0 0 auto;
+          padding: 10px 13px;
+          border: 1px solid #71313a;
+          border-radius: 6px;
+          background: transparent;
+          color: #ed7a83;
+          font-size: 10px;
+          font-weight: 800;
+          cursor: pointer;
+          transition: background 0.2s;
+        }
+
+        .deletion-button:hover {
+          background: #241114;
+        }
+
+        .profile-footer {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 15px;
+          padding: 35px 0 0;
+          color: #777;
+          font-size: 10px;
+        }
+
+        .footer-brand {
+          font-size: 18px;
+        }
+
+        .profile-footer p {
+          margin: 0;
+          color: #999;
+        }
+
+        .modal-backdrop {
+          position: fixed;
+          z-index: 100;
+          inset: 0;
+          display: grid;
+          place-items: center;
+          padding: 20px;
+          background: rgba(0, 0, 0, 0.78);
+          backdrop-filter: blur(7px);
+          animation: appear 0.2s ease;
+        }
+
+        .avatar-modal {
+          width: 100%;
+          max-width: 430px;
+          padding: 24px;
+          border: 1px solid #383838;
+          border-radius: 14px;
+          background: #111;
+          box-shadow: 0 25px 90px rgba(0, 0, 0, 0.5);
+          animation: modal-in 0.25s ease;
+        }
+
+        .modal-heading {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 15px;
+          margin-bottom: 22px;
+        }
+
+        .modal-heading h2 {
+          margin: 0;
+          font-size: 20px;
+        }
+
+        .modal-close {
+          width: 31px;
+          height: 31px;
+          border: 1px solid #333;
+          border-radius: 7px;
+          background: #191919;
+          color: #ddd;
+          font-size: 21px;
+          cursor: pointer;
+        }
+
+        .avatar-grid {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 10px;
+        }
+
+        .avatar-option {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 7px;
+          padding: 13px 5px;
+          border: 1px solid #303030;
+          border-radius: 8px;
+          background: #0b0b0b;
+          color: #fff;
+          cursor: pointer;
+          transition: border-color 0.2s, background 0.2s;
+        }
+
+        .avatar-option:hover,
+        .avatar-option.selected {
+          border-color: #e32636;
+          background: #1b1012;
+        }
+
+        .avatar-option > span {
+          font-size: 27px;
+        }
+
+        .avatar-option small {
+          color: #aaa;
+          font-size: 9px;
+        }
+
+        .modal-footnote {
+          margin: 18px 0 0;
+          color: #777;
+          font-size: 10px;
+          text-align: center;
+        }
+
+        @keyframes appear {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+
+        @keyframes modal-in {
+          from {
+            opacity: 0;
+            transform: translateY(8px) scale(0.98);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+
+        @keyframes spin {
+          to {
+            transform: rotate(360deg);
+          }
+        }
+
+        @media (max-width: 850px) {
+          .account-hero {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+
+          .account-stats {
+            width: 100%;
+            justify-content: space-around;
+            padding-top: 18px;
+            border-top: 1px solid #292929;
+          }
+
+          .content-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .saved-video-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+
+          .support-panel {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+
+          .support-links {
+            justify-content: flex-start;
+          }
+        }
+
+        @media (max-width: 560px) {
+          .profile-page {
+            padding: 0 14px 35px;
+          }
+
+          .topbar {
+            height: 65px;
+          }
+
+          .brand {
+            font-size: 21px;
+          }
+
+          .top-links {
+            gap: 14px;
+          }
+
+          .top-links a {
+            font-size: 10px;
+          }
+
+          .page-heading {
+            align-items: flex-start;
+            flex-direction: column;
+            padding: 34px 0 23px;
+          }
+
+          .page-heading h1 {
+            font-size: 37px;
+          }
+
+          .signout-button {
+            align-self: flex-start;
+          }
+
+          .account-hero {
+            padding: 19px;
+          }
+
+          .account-identity {
+            gap: 13px;
+          }
+
+          .avatar-button {
+            width: 69px;
+            height: 69px;
+            border-radius: 18px;
+          }
+
+          .avatar-emoji {
+            font-size: 32px;
+          }
+
+          .identity-details h2 {
+            font-size: 19px;
+          }
+
+          .account-email {
+            max-width: 210px;
+            font-size: 11px;
+          }
+
+          .account-stats {
+            gap: 9px;
+          }
+
+          .stat {
+            min-width: 0;
+          }
+
+          .stat strong {
+            font-size: 21px;
+          }
+
+          .stat span {
+            font-size: 7px;
+            letter-spacing: 0.4px;
+          }
+
+          .stat-divider {
+            height: 28px;
+          }
+
+          .panel {
+            padding: 18px;
+            margin-bottom: 15px;
+          }
+
+          .section-heading {
+            gap: 10px;
+          }
+
+          .section-heading h2 {
+            font-size: 17px;
+          }
+
+          .text-button {
+            font-size: 8px;
+            white-space: normal;
+            text-align: right;
+          }
+
+          .detail-row {
+            gap: 10px;
+            font-size: 11px;
+          }
+
+          .detail-row > span {
+            flex: 0 0 37%;
+          }
+
+          .detail-row strong {
+            flex: 1;
+          }
+
+          .order-row {
+            flex-wrap: wrap;
+            gap: 10px;
+          }
+
+          .order-info {
+            min-width: calc(100% - 55px);
+          }
+
+          .order-amount {
+            margin-left: auto;
+          }
+
+          .saved-video-grid {
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+          }
+
+          .saved-video-details {
+            padding: 9px;
+          }
+
+          .saved-video-copy h3 {
+            font-size: 10px;
+          }
+
+          .remove-saved {
+            width: 24px;
+            height: 24px;
+          }
+
+          .address-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .deletion-panel {
+            align-items: flex-start;
+            flex-direction: column;
+            padding: 19px;
+          }
+
+          .deletion-button {
+            width: 100%;
+          }
+
+          .profile-footer {
+            flex-wrap: wrap;
+            justify-content: center;
+            text-align: center;
+          }
+
+          .profile-footer > * {
+            width: 100%;
+          }
+
+          .avatar-modal {
+            padding: 19px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          *,
+          *::before,
+          *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+          }
+        }
+      `}</style>
     </main>
   );
 }
