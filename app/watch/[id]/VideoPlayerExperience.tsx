@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -514,9 +513,6 @@ export default function VideoPlayerExperience({
   const cleanDescription = description.trim();
   const nextVideo = relatedVideos[0];
 
-  const actionButtonBase =
-    "inline-flex min-h-[43px] shrink-0 items-center justify-center gap-2 rounded-full border px-3.5 text-[11px] font-bold tracking-wide transition active:scale-[0.97] sm:min-h-11 sm:px-4 sm:text-xs";
-
   const iconButtonBase =
     "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition active:scale-95 sm:h-12 sm:w-12";
 
@@ -662,10 +658,21 @@ export default function VideoPlayerExperience({
                     onClick={handleWatchLater}
                     disabled={!savedReady || saving}
                     aria-label={
-                      saved ? "Remove from Watch Later" : "Save to Watch Later"
+                      saving
+                        ? "Updating Watch Later"
+                        : saved
+                          ? "Remove from Watch Later"
+                          : "Save to Watch Later"
                     }
                     aria-pressed={saved}
-                    className={`${actionButtonBase} ${
+                    title={
+                      saving
+                        ? "Updating Watch Later"
+                        : saved
+                          ? "Remove from Watch Later"
+                          : "Save to Watch Later"
+                    }
+                    className={`${iconButtonBase} ${
                       saved
                         ? "border-red-500/50 bg-red-600/10 text-red-400"
                         : "border-white/10 bg-white/[0.045] text-white/75 hover:border-red-500/60 hover:bg-white/[0.08] hover:text-white"
@@ -673,17 +680,8 @@ export default function VideoPlayerExperience({
                   >
                     <Icon
                       name={saved ? "bookmark-check" : "bookmark"}
-                      size={19}
+                      size={21}
                     />
-                    <span>
-                      {saving
-                        ? "Saving"
-                        : !savedReady
-                          ? "Loading"
-                          : saved
-                            ? "Saved"
-                            : "Watch Later"}
-                    </span>
                   </button>
 
                   <button
@@ -699,15 +697,15 @@ export default function VideoPlayerExperience({
                   <button
                     type="button"
                     onClick={handleCopyLink}
-                    aria-label="Copy video link"
-                    className={`${actionButtonBase} ${
+                    aria-label={copied ? "Video link copied" : "Copy video link"}
+                    title={copied ? "Copied" : "Copy link"}
+                    className={`${iconButtonBase} ${
                       copied
                         ? "border-red-500/50 bg-red-600/10 text-red-400"
                         : "border-white/10 bg-white/[0.045] text-white/75 hover:border-red-500/60 hover:bg-white/[0.08] hover:text-white"
                     }`}
                   >
-                    <Icon name={copied ? "check" : "copy"} size={19} />
-                    <span>{copied ? "Copied" : "Copy Link"}</span>
+                    <Icon name={copied ? "check" : "copy"} size={21} />
                   </button>
                 </div>
               </div>
