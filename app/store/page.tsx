@@ -428,111 +428,249 @@ export default function StorePage() {
         </div>
       </div>
 
-      {/* Store hero */}
-      <section className="store-hero relative isolate flex min-h-[540px] items-center overflow-hidden border-b border-white/10 bg-[#080808] sm:min-h-[620px] lg:min-h-[700px]">
+      {/* Redesigned Store campaign hero */}
+      <section className="store-hero relative isolate min-h-[650px] overflow-hidden border-b border-white/10 bg-[#080808] sm:min-h-[720px] lg:min-h-[790px]">
+        {/* Campaign photography */}
         <img
-          src="https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=2000&q=85"
-          alt="Athlete training"
+          src="https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=2200&q=90"
+          alt="Athlete training in a high-performance sports environment"
           fetchPriority="high"
           onError={(event) => {
             event.currentTarget.style.display = "none";
           }}
-          className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
+          className="store-hero-image absolute inset-0 -z-30 h-full w-full object-cover object-[58%_center]"
         />
 
-        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black via-black/85 to-black/25" />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#080808] via-transparent to-black/30" />
+        {/* Cinematic image treatments */}
+        <div className="absolute inset-0 -z-20 bg-gradient-to-r from-black via-black/90 to-black/30" />
+        <div className="absolute inset-0 -z-20 bg-gradient-to-t from-[#080808] via-black/15 to-black/35" />
+        <div className="absolute inset-0 -z-20 bg-[radial-gradient(ellipse_at_75%_45%,rgba(125,20,35,0.22),transparent_48%)]" />
+        <div className="absolute inset-0 -z-20 bg-[linear-gradient(115deg,rgba(0,0,0,0.35),transparent_55%,rgba(0,0,0,0.25))]" />
 
-        <div className="mx-auto w-full max-w-7xl px-5 py-20 sm:px-8 md:px-12 md:py-28">
-          <div className="max-w-3xl">
-            <div className="mb-7 inline-flex items-center gap-3 rounded-full border border-white/15 bg-black/35 px-4 py-2.5 backdrop-blur-md">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-xs font-black">
-                P
-              </span>
-              <span className="text-[10px] font-bold uppercase tracking-[0.24em] text-white sm:text-xs">
-                The Palmyra Collection
-              </span>
-            </div>
+        {/* Subtle editorial grid */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 opacity-[0.09]"
+          style={{
+            backgroundImage:
+              "linear-gradient(rgba(255,255,255,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.16) 1px, transparent 1px)",
+            backgroundSize: "90px 90px",
+            maskImage:
+              "linear-gradient(to right, black, transparent 75%)",
+          }}
+        />
 
-            <p className="mb-4 text-xs font-bold uppercase tracking-[0.32em] text-red-400 sm:text-sm">
-              Built around your passion
-            </p>
+        <div className="relative mx-auto flex min-h-[650px] max-w-7xl items-center px-5 py-20 sm:min-h-[720px] sm:px-8 md:px-12 lg:min-h-[790px] lg:py-24">
+          <div className="grid w-full items-center gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-8">
+            {/* Main campaign message */}
+            <div className="store-hero-copy relative z-10 max-w-3xl">
+              <div className="mb-8 flex flex-wrap items-center gap-3">
+                <div className="inline-flex items-center gap-3 rounded-full border border-white/15 bg-black/45 px-4 py-2.5 shadow-2xl shadow-black/20 backdrop-blur-xl">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-red-600 text-sm font-black text-white shadow-lg shadow-red-950/50">
+                    P.
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-white sm:text-xs">
+                    The Palmyra Collection
+                  </span>
+                </div>
 
-            <h1 className="text-5xl font-black leading-[0.98] tracking-[-0.055em] sm:text-7xl md:text-8xl lg:text-9xl">
-              OWN
-              <br />
-              YOUR
-              <br />
-              <span className="text-red-500">MOMENT.</span>
-            </h1>
-
-            <p className="mt-7 max-w-lg text-sm leading-7 text-zinc-300 sm:text-base sm:leading-8">
-              Sport-inspired essentials. Everyday versatility.
-              Discover apparel and accessories made to move with
-              your lifestyle.
-            </p>
-
-            <div className="mt-8 flex flex-wrap gap-3">
-              <a
-                href="#products"
-                className="group inline-flex items-center gap-3 rounded-xl bg-red-600 px-6 py-4 text-sm font-bold transition duration-300 hover:-translate-y-0.5 hover:bg-red-700"
-              >
-                Shop the collection
-                <ArrowIcon className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-              </a>
-
-              <Link
-                href="/cart"
-                className="inline-flex items-center justify-center rounded-xl border border-white/25 bg-black/20 px-6 py-4 text-sm font-bold backdrop-blur-sm transition hover:border-white/50 hover:bg-white/10"
-              >
-                View shopping cart
-              </Link>
-            </div>
-
-            <div className="mt-12 flex flex-wrap gap-x-8 gap-y-5 border-t border-white/20 pt-7 sm:gap-x-12">
-              <div>
-                <p className="text-2xl font-black sm:text-3xl">
-                  {loading
-                    ? "—"
-                    : products.length.toString().padStart(2, "0")}
-                  <span className="text-red-500">.</span>
-                </p>
-                <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.17em] text-zinc-400 sm:text-xs">
-                  Products
-                </p>
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3.5 py-2.5 text-[9px] font-semibold uppercase tracking-[0.18em] text-zinc-300 backdrop-blur-lg sm:text-[10px]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+                  Made to move
+                </span>
               </div>
 
-              <div className="h-12 w-px bg-white/15" />
+              <p className="mb-5 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.34em] text-red-400 sm:text-xs">
+                <span className="h-px w-8 bg-red-500" />
+                Built around your passion
+              </p>
 
-              <div>
-                <p className="text-2xl font-black sm:text-3xl">
-                  {loading
-                    ? "—"
-                    : availableProductCount.toString().padStart(2, "0")}
-                  <span className="text-red-500">.</span>
-                </p>
-                <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.17em] text-zinc-400 sm:text-xs">
-                  Available to shop
-                </p>
+              <h1 className="text-[clamp(3.8rem,9.5vw,8.8rem)] font-black leading-[0.84] tracking-[-0.075em]">
+                OWN
+                <br />
+                YOUR
+                <br />
+                <span className="relative inline-block text-red-500">
+                  MOMENT
+                  <span className="text-white">.</span>
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-3 left-1 h-1 w-[58%] origin-left rounded-full bg-gradient-to-r from-red-600 via-red-400 to-transparent"
+                  />
+                </span>
+              </h1>
+
+              <p className="mt-9 max-w-lg text-sm leading-7 text-zinc-300 sm:text-base sm:leading-8">
+                Sport-inspired essentials. Everyday versatility.
+                Discover apparel and accessories made to move with
+                your lifestyle.
+              </p>
+
+              {/* Campaign actions */}
+              <div className="mt-9 flex flex-col gap-3 min-[420px]:flex-row">
+                <a
+                  href="#products"
+                  className="group inline-flex min-h-14 items-center justify-center gap-4 rounded-xl bg-red-600 px-7 py-4 text-sm font-extrabold text-white shadow-xl shadow-red-950/30 transition duration-300 hover:-translate-y-1 hover:bg-red-700 hover:shadow-red-900/30"
+                >
+                  Explore the collection
+                  <ArrowIcon className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-1.5" />
+                </a>
+
+                <Link
+                  href="/cart"
+                  className="group inline-flex min-h-14 items-center justify-center gap-3 rounded-xl border border-white/25 bg-black/35 px-7 py-4 text-sm font-bold text-white backdrop-blur-xl transition duration-300 hover:-translate-y-1 hover:border-white/60 hover:bg-white/10"
+                >
+                  View shopping cart
+                  <span className="text-zinc-400 transition group-hover:translate-x-1 group-hover:text-white">
+                    <ArrowIcon />
+                  </span>
+                </Link>
               </div>
 
-              <div className="h-12 w-px bg-white/15" />
+              {/* Live collection statistics */}
+              <div className="mt-12 grid max-w-xl grid-cols-3 border-t border-white/15 pt-6 sm:mt-14 sm:pt-7">
+                <div className="pr-3">
+                  <p className="text-2xl font-black tracking-tight sm:text-3xl">
+                    {loading
+                      ? "—"
+                      : products.length.toString().padStart(2, "0")}
+                    <span className="text-red-500">.</span>
+                  </p>
+                  <p className="mt-2 text-[8px] font-bold uppercase tracking-[0.16em] text-zinc-400 sm:text-[10px] sm:tracking-[0.2em]">
+                    Products
+                  </p>
+                </div>
 
-              <div>
-                <p className="text-2xl font-black sm:text-3xl">
-                  EVERYDAY<span className="text-red-500">.</span>
-                </p>
-                <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.17em] text-zinc-400 sm:text-xs">
-                  Made for your journey
-                </p>
+                <div className="border-l border-white/15 px-3 sm:px-5">
+                  <p className="text-2xl font-black tracking-tight sm:text-3xl">
+                    {loading
+                      ? "—"
+                      : availableProductCount
+                          .toString()
+                          .padStart(2, "0")}
+                    <span className="text-red-500">.</span>
+                  </p>
+                  <p className="mt-2 text-[8px] font-bold uppercase tracking-[0.16em] text-zinc-400 sm:text-[10px] sm:tracking-[0.2em]">
+                    Available
+                  </p>
+                </div>
+
+                <div className="border-l border-white/15 pl-3 sm:pl-5">
+                  <p className="text-xl font-black tracking-tight sm:text-2xl">
+                    EVERYDAY<span className="text-red-500">.</span>
+                  </p>
+                  <p className="mt-2 text-[8px] font-bold uppercase tracking-[0.16em] text-zinc-400 sm:text-[10px] sm:tracking-[0.2em]">
+                    Made for life
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Editorial campaign side panel */}
+            <div className="store-hero-side relative hidden min-h-[430px] items-center justify-center lg:flex">
+              <div className="relative w-full max-w-[390px]">
+                {/* Decorative frame */}
+                <div className="absolute -inset-5 rotate-3 rounded-[2rem] border border-white/10 bg-white/[0.025]" />
+                <div className="absolute -inset-2 -rotate-2 rounded-[1.8rem] border border-red-500/20" />
+
+                <div className="relative overflow-hidden rounded-[1.6rem] border border-white/15 bg-gradient-to-br from-[#222326]/95 via-[#111113]/95 to-[#10090c]/95 p-8 shadow-2xl shadow-black/50 backdrop-blur-xl">
+                  <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-red-700/20 blur-3xl" />
+                  <div className="absolute -bottom-20 -left-16 h-48 w-48 rounded-full bg-slate-400/10 blur-3xl" />
+
+                  <div className="relative">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-5">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-zinc-400">
+                        PALMYRA / 001
+                      </span>
+                      <span className="flex h-9 w-9 items-center justify-center rounded-full border border-red-500/30 bg-red-500/10 text-sm font-black text-red-400">
+                        P.
+                      </span>
+                    </div>
+
+                    <div className="py-10">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-red-400">
+                        The everyday standard
+                      </p>
+
+                      <h2 className="mt-5 text-4xl font-black leading-[0.95] tracking-[-0.06em] text-white">
+                        MOVE
+                        <br />
+                        WITH
+                        <br />
+                        <span className="text-zinc-500">PURPOSE.</span>
+                      </h2>
+
+                      <div className="mt-7 h-px w-full bg-gradient-to-r from-red-500 via-white/20 to-transparent" />
+
+                      <p className="mt-6 max-w-[260px] text-xs leading-6 text-zinc-400">
+                        Sport. Culture. Identity. A collection
+                        built around the way you move through life.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-white/10 pt-5">
+                      <div>
+                        <p className="text-[9px] font-bold uppercase tracking-[0.22em] text-zinc-500">
+                          Palmyra essentials
+                        </p>
+                        <p className="mt-1 text-xs font-semibold text-white">
+                          Wear your passion.
+                        </p>
+                      </div>
+
+                      <a
+                        href="#products"
+                        aria-label="Explore Palmyra products"
+                        className="flex h-11 w-11 items-center justify-center rounded-full bg-red-600 text-white transition duration-300 hover:scale-110 hover:bg-red-700"
+                      >
+                        <ArrowIcon className="h-5 w-5" />
+                      </a>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="absolute -bottom-8 -right-8 hidden rounded-xl border border-white/10 bg-[#171719]/95 px-5 py-4 shadow-xl backdrop-blur-xl xl:block">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.22em] text-zinc-500">
+                    Designed for
+                  </p>
+                  <p className="mt-1 text-sm font-black tracking-wide text-white">
+                    EVERYDAY MOVEMENT
+                  </p>
+                  <div className="mt-3 flex gap-1.5">
+                    <span className="h-1 w-8 rounded-full bg-red-600" />
+                    <span className="h-1 w-4 rounded-full bg-white/50" />
+                    <span className="h-1 w-4 rounded-full bg-white/20" />
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="absolute bottom-8 right-6 hidden -rotate-90 text-[10px] font-semibold uppercase tracking-[0.35em] text-white/50 lg:block">
-          Palmyra / Store
+        {/* Vertical campaign label */}
+        <div className="absolute bottom-12 right-6 hidden -rotate-90 text-[9px] font-semibold uppercase tracking-[0.35em] text-white/40 lg:block">
+          PALMYRA / STORE / COLLECTION
         </div>
+
+        {/* Scroll indicator */}
+        <a
+          href="#products"
+          className="absolute bottom-7 left-1/2 hidden -translate-x-1/2 items-center gap-3 text-[9px] font-bold uppercase tracking-[0.25em] text-zinc-400 transition hover:text-white sm:flex"
+        >
+          Discover the collection
+          <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              className="h-3.5 w-3.5"
+              aria-hidden="true"
+            >
+              <path d="m7 10 5 5 5-5" />
+            </svg>
+          </span>
+        </a>
       </section>
 
       {/* Collection introduction */}
@@ -1100,7 +1238,7 @@ export default function StorePage() {
         </div>
       </footer>
 
-      {/* Store entrance animations */}
+      {/* Store entrance and campaign animations */}
       <style jsx global>{`
         @keyframes palmyraStoreReveal {
           from {
@@ -1140,15 +1278,15 @@ export default function StorePage() {
           }
         }
 
-        @keyframes palmyraStoreAccent {
+        @keyframes palmyraStoreSidePanel {
           from {
             opacity: 0;
-            transform: scaleX(0);
+            transform: translate3d(35px, 0, 0) rotate(1deg);
           }
 
           to {
             opacity: 1;
-            transform: scaleX(1);
+            transform: translate3d(0, 0, 0) rotate(0);
           }
         }
 
@@ -1185,26 +1323,28 @@ export default function StorePage() {
           animation-delay: 0.48s;
         }
 
-        .store-page-enter .store-hero > img {
-          animation: palmyraStoreHeroImage 1.5s
+        .store-page-enter .store-hero-image {
+          animation: palmyraStoreHeroImage 1.6s
             cubic-bezier(0.2, 0.7, 0.2, 1) both;
         }
 
-        .store-page-enter .store-hero > div:nth-of-type(3) {
-          animation: palmyraStoreHeroText 0.9s ease-out 0.25s both;
+        .store-page-enter .store-hero-copy {
+          animation: palmyraStoreHeroText 0.95s ease-out 0.2s both;
         }
 
-        .store-page-enter .store-hero h1 {
-          animation: palmyraStoreHeroText 1s ease-out 0.4s both;
+        .store-page-enter .store-hero-side {
+          animation: palmyraStoreSidePanel 1s ease-out 0.45s both;
         }
 
         .store-page-enter .store-hero h1 span {
           display: inline-block;
-          animation: palmyraStoreHeroText 0.9s ease-out 0.65s both;
         }
 
         .store-page-enter .store-hero a {
-          animation: palmyraStoreHeroText 0.8s ease-out 0.75s both;
+          transition:
+            transform 0.3s ease,
+            background-color 0.3s ease,
+            border-color 0.3s ease;
         }
 
         .store-page-enter .store-product-card {
@@ -1240,6 +1380,16 @@ export default function StorePage() {
 
         .store-page-enter footer {
           animation: palmyraStoreReveal 0.8s ease-out 0.5s both;
+        }
+
+        @media (max-width: 639px) {
+          .store-page-enter .store-hero-copy {
+            animation-delay: 0.15s;
+          }
+
+          .store-page-enter .store-hero {
+            background-position: 60% center;
+          }
         }
 
         @media (prefers-reduced-motion: reduce) {
