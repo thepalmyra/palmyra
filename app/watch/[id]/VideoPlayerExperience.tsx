@@ -2,8 +2,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createClient } from "@/lib/supabase/client";
 
 export type RelatedVideo = {
   id: string;
@@ -27,28 +27,52 @@ type Props = {
 
 type Reaction = "like" | "dislike" | null;
 
-type IconName =
-  | "like"
-  | "dislike"
-  | "bookmark"
-  | "bookmark-check"
-  | "share"
-  | "copy"
-  | "check"
-  | "arrow-left"
-  | "arrow-right"
-  | "play";
+type LegacyVideo = {
+  id: string;
+  type: "local" | "youtube";
+};
+
+const LEGACY_KEY = "palmyra-watch-later";
+
+function getLegacyList(): string[] {
+  try {
+    const value = localStorage.getItem(LEGACY_KEY);
+    const parsed = value ? JSON.parse(value) : [];
+
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function setLegacyList(ids: string[]) {
+  try {
+    localStorage.setItem(LEGACY_KEY, JSON.stringify(ids));
+  } catch {
+    // Browser storage may be disabled.
+  }
+}
 
 function Icon({
   name,
   size = 18,
-  className = "",
 }: {
-  name: IconName;
+  name:
+    | "like"
+    | "dislike"
+    | "bookmark"
+    | "bookmark-check"
+    | "share"
+    | "copy"
+    | "check"
+    | "arrow-left"
+    | "arrow-right"
+    | "play";
   size?: number;
-  className?: string;
 }) {
-  const paths: Record<IconName, ReactNode> = {
+  const paths: Record<string, ReactNode> = {
     like: (
       <>
         <path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Z" />
@@ -100,25 +124,11 @@ function Icon({
       strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={className}
       aria-hidden="true"
     >
       {paths[name]}
     </svg>
   );
-}
-
-function getWatchLaterList(): string[] {
-  try {
-    const value = localStorage.getItem("palmyra-watch-later");
-    const parsed = value ? JSON.parse(value) : [];
-
-    return Array.isArray(parsed)
-      ? parsed.filter((item): item is string => typeof item === "string")
-      : [];
-  } catch {
-    return [];
-  }
 }
 
 function RelatedThumbnail({ video }: { video: RelatedVideo }) {
@@ -138,10 +148,10 @@ function RelatedThumbnail({ video }: { video: RelatedVideo }) {
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_30%,rgba(190,0,0,0.38),transparent_55%),linear-gradient(135deg,#292929,#080808)]" />
       )}
 
-      <div className="absolute inset-0 bg-black/20 transition group-hover:bg-black/5" />
+      <div className="absolute inset-0 bg-black/20" />
 
       <div className="absolute inset-0 flex items-center justify-center">
-        <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/35 bg-black/55 text-white shadow-lg backdrop-blur-sm transition duration-300 group-hover:scale-110 group-hover:border-red-500 group-hover:bg-red-600">
+        <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/35 bg-black/55 text-white transition group-hover:scale-110 group-hover:border-red-500 group-hover:bg-red-600">
           <Icon name="play" size={17} />
         </span>
       </div>
@@ -151,6 +161,53 @@ function RelatedThumbnail({ video }: { video: RelatedVideo }) {
       </span>
     </div>
   );
+}
+
+async function getPublishedVideos(): Promise<LegacyVideo[]> {
+  const endpoints = [
+    {
+      url: "/api/videos?page=watch",
+      type: "youtube" as const,
+    },
+    {
+      url: "/api/local-videos?page=watch",
+      type: "local" as const,
+    },
+  ];
+
+  const results = await Promise.all(
+    endpoints.map(async ({ url, type }): Promise<LegacyVideo[]> => {
+      try {
+        const response = await fetch(url, { cache: "no-store" });
+
+        if (!response.ok) return [];
+
+        const json = await response.json();
+
+        const videos = Array.isArray(json)
+          ? json
+          : json.videos ?? json.data ?? [];
+
+        if (!Array.isArray(videos)) return [];
+
+        return videos
+          .map((video: Record<string, unknown>): LegacyVideo => ({
+            id: String(
+              video.id ??
+                video.youtube_id ??
+                video.youtubeId ??
+                ""
+            ),
+            type,
+          }))
+          .filter((video: LegacyVideo) => video.id.length > 0);
+      } catch {
+        return [];
+      }
+    })
+  );
+
+  return results.flat();
 }
 
 export default function VideoPlayerExperience({
@@ -163,36 +220,155 @@ export default function VideoPlayerExperience({
   thumbnailUrl,
   relatedVideos,
 }: Props) {
+  const supabase = useMemo(() => createClient(), []);
+
   const [reaction, setReaction] = useState<Reaction>(null);
   const [saved, setSaved] = useState(false);
+  const [savedReady, setSavedReady] = useState(false);
+  const [signedInUserId, setSignedInUserId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState("");
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
 
-  useEffect(() => {
-    try {
-      const savedReaction = localStorage.getItem(
-        `palmyra-reaction-${videoId}`
-      );
+  const showNotice = useCallback((message: string) => {
+    setNotice(message);
+    window.setTimeout(() => setNotice(""), 2800);
+  }, []);
 
-      if (savedReaction === "like" || savedReaction === "dislike") {
-        setReaction(savedReaction);
+  // Load reaction and Watch Later state.
+  useEffect(() => {
+    let active = true;
+
+    async function loadState() {
+      setSavedReady(false);
+
+      try {
+        const savedReaction = localStorage.getItem(
+          `palmyra-reaction-${videoType}-${videoId}`
+        );
+
+        if (active) {
+          setReaction(
+            savedReaction === "like" || savedReaction === "dislike"
+              ? savedReaction
+              : null
+          );
+        }
+      } catch {
+        if (active) setReaction(null);
       }
 
-      setSaved(getWatchLaterList().includes(videoId));
-    } catch {
-      setReaction(null);
-      setSaved(false);
+      try {
+        const {
+          data: { user },
+          error,
+        } = await supabase.auth.getUser();
+
+        if (error) throw error;
+        if (!active) return;
+
+        if (!user) {
+          setSignedInUserId(null);
+          setSaved(getLegacyList().includes(videoId));
+          setSavedReady(true);
+          return;
+        }
+
+        setSignedInUserId(user.id);
+
+        const { data, error: savedError } = await supabase
+          .from("watch_later_items")
+          .select("id")
+          .eq("user_id", user.id)
+          .eq("video_id", videoId)
+          .eq("video_type", videoType)
+          .maybeSingle();
+
+        if (savedError) throw savedError;
+        if (!active) return;
+
+        setSaved(Boolean(data));
+        setSavedReady(true);
+
+        // Migrate old browser-only saves.
+        // IDs without a video type are migrated only when the match is unique.
+        const legacyIds = getLegacyList();
+
+        if (legacyIds.length > 0) {
+          const published = await getPublishedVideos();
+
+          if (!active) return;
+
+          const remaining: string[] = [];
+
+          for (const legacyId of legacyIds) {
+            const matches = published.filter(
+              (video) => video.id === legacyId
+            );
+
+            if (matches.length !== 1) {
+              remaining.push(legacyId);
+              continue;
+            }
+
+            const match = matches[0];
+
+            const { error: migrationError } = await supabase
+              .from("watch_later_items")
+              .upsert(
+                {
+                  user_id: user.id,
+                  video_id: match.id,
+                  video_type: match.type,
+                },
+                {
+                  onConflict: "user_id,video_type,video_id",
+                  ignoreDuplicates: true,
+                }
+              );
+
+            if (migrationError) {
+              remaining.push(legacyId);
+            }
+          }
+
+          if (!active) return;
+
+          setLegacyList(remaining);
+
+          // Refresh the currently playing video's saved state.
+          if (legacyIds.includes(videoId)) {
+            const { data: refreshed, error: refreshError } = await supabase
+              .from("watch_later_items")
+              .select("id")
+              .eq("user_id", user.id)
+              .eq("video_id", videoId)
+              .eq("video_type", videoType)
+              .maybeSingle();
+
+            if (!refreshError && active) {
+              setSaved(Boolean(refreshed));
+            }
+          }
+        }
+      } catch (error) {
+        console.error("Unable to load Watch Later state:", error);
+
+        if (active) {
+          setSignedInUserId(null);
+          setSaved(getLegacyList().includes(videoId));
+          setSavedReady(true);
+        }
+      }
     }
-  }, [videoId]);
 
-  function showNotice(message: string) {
-    setNotice(message);
+    void loadState();
 
-    window.setTimeout(() => {
-      setNotice("");
-    }, 2800);
-  }
+    return () => {
+      active = false;
+    };
+  }, [supabase, videoId, videoType]);
 
   function handleReaction(next: Reaction) {
     const updated = reaction === next ? null : next;
@@ -200,38 +376,78 @@ export default function VideoPlayerExperience({
     setReaction(updated);
 
     try {
+      const key = `palmyra-reaction-${videoType}-${videoId}`;
+
       if (updated) {
-        localStorage.setItem(`palmyra-reaction-${videoId}`, updated);
+        localStorage.setItem(key, updated);
       } else {
-        localStorage.removeItem(`palmyra-reaction-${videoId}`);
+        localStorage.removeItem(key);
       }
     } catch {
       showNotice("Your reaction could not be saved in this browser.");
     }
   }
 
-  function handleWatchLater() {
-    const currentList = getWatchLaterList();
+  async function handleWatchLater() {
+    if (saving || !savedReady) return;
 
-    const updatedList = currentList.includes(videoId)
-      ? currentList.filter((id) => id !== videoId)
-      : [...currentList, videoId];
+    setSaving(true);
 
     try {
-      localStorage.setItem(
-        "palmyra-watch-later",
-        JSON.stringify(updatedList)
-      );
+      if (signedInUserId) {
+        if (saved) {
+          const { error } = await supabase
+            .from("watch_later_items")
+            .delete()
+            .eq("user_id", signedInUserId)
+            .eq("video_id", videoId)
+            .eq("video_type", videoType);
 
-      const isNowSaved = updatedList.includes(videoId);
-      setSaved(isNowSaved);
-      showNotice(
-        isNowSaved
-          ? "Added to your Watch Later list."
-          : "Removed from your Watch Later list."
-      );
-    } catch {
-      showNotice("Unable to save this video in your browser.");
+          if (error) throw error;
+
+          setSaved(false);
+          showNotice("Removed from your Watch Later list.");
+        } else {
+          const { error } = await supabase
+            .from("watch_later_items")
+            .upsert(
+              {
+                user_id: signedInUserId,
+                video_id: videoId,
+                video_type: videoType,
+              },
+              {
+                onConflict: "user_id,video_type,video_id",
+                ignoreDuplicates: true,
+              }
+            );
+
+          if (error) throw error;
+
+          setSaved(true);
+          showNotice("Added to your Watch Later list.");
+        }
+      } else {
+        const currentList = getLegacyList();
+
+        const updatedList = saved
+          ? currentList.filter((id) => id !== videoId)
+          : [...new Set([...currentList, videoId])];
+
+        setLegacyList(updatedList);
+        setSaved(!saved);
+
+        showNotice(
+          saved
+            ? "Removed from your Watch Later list."
+            : "Added to your Watch Later list. Sign in to sync it across devices."
+        );
+      }
+    } catch (error) {
+      console.error("Watch Later update failed:", error);
+      showNotice("Unable to update Watch Later. Please try again.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -241,9 +457,7 @@ export default function VideoPlayerExperience({
       setCopied(true);
       showNotice("Video link copied successfully.");
 
-      window.setTimeout(() => {
-        setCopied(false);
-      }, 2500);
+      window.setTimeout(() => setCopied(false), 2500);
     } catch {
       window.prompt("Copy this video link:", window.location.href);
     }
@@ -257,11 +471,10 @@ export default function VideoPlayerExperience({
           text: `Watch ${title} on Palmyra`,
           url: window.location.href,
         });
+
         return;
       } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") {
-          return;
-        }
+        if (error instanceof Error && error.name === "AbortError") return;
       }
     }
 
@@ -273,13 +486,13 @@ export default function VideoPlayerExperience({
 
   return (
     <main className="min-h-screen overflow-x-hidden bg-[#080808] text-white">
-      {/* HEADER */}
       <header className="sticky top-0 z-50 border-b border-white/[0.07] bg-[#080808]/95 backdrop-blur-xl">
         <div className="mx-auto flex h-[62px] max-w-[1600px] items-center justify-between px-4 sm:h-[70px] sm:px-7 lg:px-12">
           <Link href="/" className="flex items-center gap-3">
             <span className="text-[19px] font-black tracking-[0.17em] sm:text-[22px]">
               PALMYRA<span className="text-red-600">.</span>
             </span>
+
             <span className="hidden border-l border-white/15 pl-3 text-[9px] font-bold uppercase tracking-[0.28em] text-white/40 sm:block">
               Play
             </span>
@@ -289,17 +502,12 @@ export default function VideoPlayerExperience({
             href="/watch"
             className="group inline-flex min-h-10 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 text-[10px] font-bold uppercase tracking-[0.1em] text-white/75 transition hover:border-red-500/70 hover:bg-red-600 hover:text-white sm:px-5 sm:text-[11px]"
           >
-            <Icon
-              name="arrow-left"
-              size={15}
-              className="transition group-hover:-translate-x-1"
-            />
+            <Icon name="arrow-left" size={15} />
             Back to Watch
           </Link>
         </div>
       </header>
 
-      {/* VIDEO PLAYER */}
       <section className="relative isolate overflow-hidden border-b border-white/[0.06] bg-black">
         <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,rgba(130,0,0,0.17),transparent_65%)]" />
 
@@ -338,12 +546,9 @@ export default function VideoPlayerExperience({
         </div>
       </section>
 
-      {/* MAIN CONTENT */}
       <div className="mx-auto max-w-[1500px] px-4 pb-16 pt-6 sm:px-7 sm:pb-20 sm:pt-9 lg:px-12">
         <div className="grid grid-cols-1 gap-9 lg:grid-cols-[minmax(0,1fr)_350px] lg:gap-12 xl:grid-cols-[minmax(0,1fr)_380px]">
-          {/* LEFT CONTENT */}
           <div className="min-w-0">
-            {/* VIDEO TITLE */}
             <div className="border-b border-white/[0.09] pb-5 sm:pb-6">
               <div className="mb-3 flex flex-wrap items-center gap-2.5 sm:mb-4">
                 <span className="inline-flex items-center gap-2 rounded-full border border-red-500/30 bg-red-600/10 px-3 py-1.5 text-[9px] font-black uppercase tracking-[0.18em] text-red-400">
@@ -365,7 +570,6 @@ export default function VideoPlayerExperience({
               </p>
             </div>
 
-            {/* ACTIONS */}
             <div className="border-b border-white/[0.09] py-4 sm:py-5">
               <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
                 <div className="flex flex-wrap items-center gap-2">
@@ -373,8 +577,7 @@ export default function VideoPlayerExperience({
                     type="button"
                     onClick={() => handleReaction("like")}
                     aria-pressed={reaction === "like"}
-                    aria-label="Like this video"
-                    className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full border px-4 text-xs font-bold transition active:scale-95 ${
+                    className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-xs font-bold transition active:scale-95 ${
                       reaction === "like"
                         ? "border-red-500 bg-red-600 text-white"
                         : "border-white/10 bg-white/[0.035] text-white/75 hover:border-red-500/60 hover:text-white"
@@ -388,8 +591,7 @@ export default function VideoPlayerExperience({
                     type="button"
                     onClick={() => handleReaction("dislike")}
                     aria-pressed={reaction === "dislike"}
-                    aria-label="Dislike this video"
-                    className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full border px-4 text-xs font-bold transition active:scale-95 ${
+                    className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-xs font-bold transition active:scale-95 ${
                       reaction === "dislike"
                         ? "border-white/40 bg-white/15 text-white"
                         : "border-white/10 bg-white/[0.035] text-white/75 hover:border-white/30 hover:text-white"
@@ -402,11 +604,9 @@ export default function VideoPlayerExperience({
                   <button
                     type="button"
                     onClick={handleWatchLater}
+                    disabled={!savedReady || saving}
                     aria-pressed={saved}
-                    aria-label={
-                      saved ? "Remove from Watch Later" : "Save to Watch Later"
-                    }
-                    className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full border px-4 text-xs font-bold transition active:scale-95 ${
+                    className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-xs font-bold transition active:scale-95 disabled:cursor-wait disabled:opacity-60 ${
                       saved
                         ? "border-red-500/50 bg-red-600/10 text-red-400"
                         : "border-white/10 bg-white/[0.035] text-white/75 hover:border-red-500/60 hover:text-white"
@@ -416,7 +616,14 @@ export default function VideoPlayerExperience({
                       name={saved ? "bookmark-check" : "bookmark"}
                       size={17}
                     />
-                    {saved ? "Saved" : "Watch Later"}
+
+                    {saving
+                      ? "Saving..."
+                      : !savedReady
+                        ? "Loading..."
+                        : saved
+                          ? "Saved"
+                          : "Watch Later"}
                   </button>
                 </div>
 
@@ -424,7 +631,7 @@ export default function VideoPlayerExperience({
                   <button
                     type="button"
                     onClick={handleShare}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/10 bg-white/[0.035] px-4 text-xs font-bold text-white/75 transition hover:border-red-500/60 hover:text-white active:scale-95"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/10 bg-white/[0.035] px-4 text-xs font-bold text-white/75 transition hover:border-red-500/60 hover:text-white active:scale-95"
                   >
                     <Icon name="share" size={17} />
                     Share
@@ -433,7 +640,7 @@ export default function VideoPlayerExperience({
                   <button
                     type="button"
                     onClick={handleCopyLink}
-                    className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full border px-4 text-xs font-bold transition active:scale-95 ${
+                    className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-xs font-bold transition active:scale-95 ${
                       copied
                         ? "border-green-500/40 bg-green-500/10 text-green-400"
                         : "border-white/10 bg-white/[0.035] text-white/75 hover:border-red-500/60 hover:text-white"
@@ -456,7 +663,6 @@ export default function VideoPlayerExperience({
               )}
             </div>
 
-            {/* DESCRIPTION */}
             <section className="mt-7 sm:mt-8">
               <div className="mb-4 flex items-center gap-3">
                 <span className="h-5 w-1 rounded-full bg-red-600" />
@@ -466,7 +672,7 @@ export default function VideoPlayerExperience({
               </div>
 
               {cleanDescription ? (
-                <div>
+                <>
                   <p
                     className={`max-w-4xl whitespace-pre-wrap text-[13px] leading-7 text-white/65 sm:text-[15px] ${
                       descriptionExpanded ? "" : "line-clamp-4"
@@ -486,7 +692,7 @@ export default function VideoPlayerExperience({
                       {descriptionExpanded ? "Show Less ↑" : "Read More ↓"}
                     </button>
                   )}
-                </div>
+                </>
               ) : (
                 <p className="text-sm text-white/40">
                   No description available for this video.
@@ -494,7 +700,6 @@ export default function VideoPlayerExperience({
               )}
             </section>
 
-            {/* NEXT VIDEO ON MOBILE */}
             {nextVideo && (
               <div className="mt-8 rounded-xl border border-white/[0.08] bg-white/[0.025] p-3 sm:p-4 lg:hidden">
                 <p className="mb-3 text-[9px] font-black uppercase tracking-[0.22em] text-red-500">
@@ -511,9 +716,11 @@ export default function VideoPlayerExperience({
                     <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-white/40">
                       {nextVideo.category}
                     </p>
+
                     <h3 className="line-clamp-2 text-xs font-bold leading-5 text-white/85 group-hover:text-white">
                       {nextVideo.title}
                     </h3>
+
                     <span className="mt-2 inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-red-500">
                       Play Next <Icon name="arrow-right" size={12} />
                     </span>
@@ -523,13 +730,13 @@ export default function VideoPlayerExperience({
             )}
           </div>
 
-          {/* DESKTOP MORE TO WATCH */}
           <aside className="hidden min-w-0 lg:block">
             <div className="mb-5 flex items-end justify-between gap-3">
               <div>
                 <p className="mb-2 text-[9px] font-black uppercase tracking-[0.3em] text-red-500">
                   Discover More
                 </p>
+
                 <h2 className="text-xl font-black tracking-tight">
                   More to Watch
                 </h2>
@@ -571,11 +778,8 @@ export default function VideoPlayerExperience({
               </div>
             ) : (
               <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-5 py-10 text-center">
-                <Icon
-                  name="play"
-                  size={25}
-                  className="mx-auto text-white/25"
-                />
+                <Icon name="play" size={25} />
+
                 <p className="mt-3 text-xs font-semibold text-white/45">
                   More videos coming soon.
                 </p>
@@ -592,13 +796,13 @@ export default function VideoPlayerExperience({
           </aside>
         </div>
 
-        {/* MOBILE MORE TO WATCH */}
         <section className="mt-10 lg:hidden">
           <div className="mb-4 flex items-end justify-between gap-3">
             <div>
               <p className="mb-2 text-[9px] font-black uppercase tracking-[0.3em] text-red-500">
                 Discover More
               </p>
+
               <h2 className="text-xl font-black tracking-tight">
                 More to Watch
               </h2>
@@ -627,9 +831,6 @@ export default function VideoPlayerExperience({
                         alt=""
                         loading="lazy"
                         className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                        onError={(event) => {
-                          event.currentTarget.style.opacity = "0";
-                        }}
                       />
                     ) : (
                       <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_30%,rgba(190,0,0,0.38),transparent_55%),linear-gradient(135deg,#292929,#080808)]" />
@@ -646,9 +847,11 @@ export default function VideoPlayerExperience({
                     <p className="mb-1.5 text-[9px] font-black uppercase tracking-wider text-red-500">
                       Up Next · {String(index + 1).padStart(2, "0")}
                     </p>
+
                     <h3 className="line-clamp-2 text-xs font-bold leading-5 text-white/85 group-hover:text-white">
                       {video.title}
                     </h3>
+
                     <p className="mt-2 truncate text-[9px] font-semibold uppercase tracking-wider text-white/35">
                       {video.category}
                     </p>
@@ -672,7 +875,6 @@ export default function VideoPlayerExperience({
         </section>
       </div>
 
-      {/* FOOTER */}
       <footer className="border-t border-white/[0.07] bg-black px-4 py-7 sm:px-7 lg:px-12">
         <div className="mx-auto flex max-w-[1500px] flex-col items-center justify-between gap-3 sm:flex-row">
           <Link
