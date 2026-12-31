@@ -13,6 +13,7 @@ type HomepageProduct = {
   original_price: number | null;
   category: string;
   image: string;
+  stock: number | null;
 };
 
 type ManagedVideo = VideoItem & {
@@ -160,6 +161,7 @@ function VideoCard({ video }: { video: ManagedVideo }) {
             const image = event.currentTarget;
 
             if (image.dataset.fallbackApplied === "true") {
+              image.style.display = "none";
               return;
             }
 
@@ -356,9 +358,14 @@ function ProductCard({ product }: { product: HomepageProduct }) {
     ? Math.round(((originalPrice! - price) / originalPrice!) * 100)
     : 0;
 
+  const outOfStock =
+    product.stock !== null &&
+    Number.isFinite(product.stock) &&
+    product.stock <= 0;
+
   return (
     <Link href={`/store/${product.id}`} className="group min-w-0">
-      <div className="relative aspect-[4/5] overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br from-zinc-900 to-black">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={product.image || productImage(product.name)}
@@ -370,6 +377,8 @@ function ProductCard({ product }: { product: HomepageProduct }) {
             if (image.dataset.fallbackApplied !== "true") {
               image.dataset.fallbackApplied = "true";
               image.src = productImage(product.name);
+            } else {
+              image.style.display = "none";
             }
           }}
           className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
@@ -380,6 +389,12 @@ function ProductCard({ product }: { product: HomepageProduct }) {
         {hasDiscount && (
           <span className="absolute left-2 top-2 rounded bg-red-600 px-2 py-1 text-[9px] font-bold uppercase tracking-wider sm:left-3 sm:top-3 sm:text-[10px]">
             {discount}% off
+          </span>
+        )}
+
+        {outOfStock && (
+          <span className="absolute right-2 top-2 rounded border border-white/20 bg-black/80 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-white sm:right-3 sm:top-3 sm:text-[10px]">
+            Out of Stock
           </span>
         )}
 
@@ -422,8 +437,10 @@ export default function HomePage() {
 
   const [managedCategories, setManagedCategories] = useState<HomeCategory[]>([]);
   const [featuredIndex, setFeaturedIndex] = useState(0);
+  const [bannerError, setBannerError] = useState(false);
 
-  // Keep the three permanent banner videos separate from Admin videos.
+  // These are the three permanent banner videos.
+  // They are deliberately separate from all Admin-managed videos.
   const featuredVideos = videos.filter(
     (video) => video.type === "local" && video.featured === true
   );
@@ -437,6 +454,10 @@ export default function HomePage() {
     ? getBannerVideoUrl(featuredVideo.id)
     : "";
 
+  useEffect(() => {
+    setBannerError(false);
+  }, [featuredVideo?.id]);
+
   // Load active products from Supabase.
   useEffect(() => {
     const supabase = createClient();
@@ -446,7 +467,9 @@ export default function HomePage() {
       try {
         const { data, error } = await supabase
           .from("products")
-          .select("id, name, price, original_price, category, image")
+          .select(
+            "id, name, price, original_price, category, image, stock"
+          )
           .eq("is_active", true)
           .order("created_at", { ascending: false });
 
@@ -471,6 +494,10 @@ export default function HomePage() {
                   : Number(item.original_price),
               category: item.category || "Palmyra",
               image: item.image || "",
+              stock:
+                item.stock === null || item.stock === undefined
+                  ? null
+                  : Number(item.stock),
             }));
 
           setProducts(validProducts);
@@ -495,59 +522,111 @@ export default function HomePage() {
     };
   }, []);
 
-  // Load Admin-managed Home videos and category settings.
+  // Load YouTube and local Admin-managed Home videos independently.
   useEffect(() => {
     let cancelled = false;
+
+    async function loadVideoEndpoint(url: string) {
+      try {
+        const response = await fetch(url, {
+          cache: "no-store",
+        });
+
+        if (!response.ok) {
+          throw new Error(`${url} returned ${response.status}`);
+        }
+
+        const result = await response.json();
+
+        return {
+          success: true,
+          result,
+        };
+      } catch (error) {
+        console.error(`Could not load ${url}:`, error);
+
+        return {
+          success: false,
+          result: null,
+        };
+      }
+    }
 
     async function loadHomeVideos() {
       try {
         const [youtubeResponse, localResponse] = await Promise.all([
-          fetch("/api/videos?page=home", {
-            cache: "no-store",
-          }),
-          fetch("/api/local-videos?page=home", {
-            cache: "no-store",
-          }),
-        ]);
-
-        if (!youtubeResponse.ok || !localResponse.ok) {
-          throw new Error("Could not load Home videos.");
-        }
-
-        const [youtubeResult, localResult] = await Promise.all([
-          youtubeResponse.json(),
-          localResponse.json(),
+          loadVideoEndpoint("/api/videos?page=home"),
+          loadVideoEndpoint("/api/local-videos?page=home"),
         ]);
 
         if (cancelled) return;
 
-        const youtubeVideos: ManagedVideo[] = Array.isArray(
-          youtubeResult?.videos
-        )
-          ? youtubeResult.videos
-          : [];
+        const youtubeResult = youtubeResponse.result;
+        const localResult = localResponse.result;
 
-        const localVideos: ManagedVideo[] = Array.isArray(
-          localResult?.videos
-        )
-          ? localResult.videos
-          : [];
+        const youtubeVideos: ManagedVideo[] =
+          youtubeResponse.success &&
+          Array.isArray(youtubeResult?.videos)
+            ? youtubeResult.videos
+            : [];
 
-        setAdminVideos([...youtubeVideos, ...localVideos]);
+        const localVideos: ManagedVideo[] =
+          localResponse.success &&
+          Array.isArray(localResult?.videos)
+            ? localResult.videos
+            : [];
 
-        const categories: HomeCategory[] = Array.isArray(
-          youtubeResult?.categories
-        )
-          ? youtubeResult.categories
-          : [];
+        // Keep successful results even if the other endpoint fails.
+        const uniqueVideos = new Map<string, ManagedVideo>();
 
-        const enabledCategories = categories
-          .filter(
-            (category) =>
-              typeof category.name === "string" &&
-              category.name.trim().length > 0 &&
-              category.home_enabled !== false
-          )
+        for (const video of [...youtubeVideos, ...localVideos]) {
+          if (!video || typeof video.id !== "string") continue;
+
+          const key = `${video.type || "video"}-${video.id}`;
+
+          if (!uniqueVideos.has(key)) {
+            uniqueVideos.set(key, video);
+          }
+        }
+
+        setAdminVideos(Array.from(uniqueVideos.values()));
+
+        // Merge category settings from both API responses.
+        // The first response takes priority for duplicate category names.
+        const categoryMap = new Map<string, HomeCategory>();
+
+        const categorySources = [
+          youtubeResponse.success && Array.isArray(youtubeResult?.categories)
+            ? youtubeResult.categories
+            : [],
+          localResponse.success && Array.isArray(localResult?.categories)
+            ? localResult.categories
+            : [],
+        ];
+
+        for (const source of categorySources) {
+          for (const category of source) {
+            if (
+              !category ||
+              typeof category.name !== "string" ||
+              !category.name.trim()
+            ) {
+              continue;
+            }
+
+            const key = category.name.trim().toLowerCase();
+            const existing = categoryMap.get(key);
+
+            categoryMap.set(key, {
+              ...existing,
+              ...category,
+              name: category.name.trim(),
+            });
+          }
+        }
+
+        const enabledCategories = Array.from(categoryMap.values())
+          .filter((category) => category.home_enabled !== false)
           .sort(
             (a, b) =>
               Number(a.home_sort_order ?? 0) -
@@ -614,9 +693,9 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* HERO — THREE PERMANENT SUPABASE BANNER VIDEOS ONLY */}
+      {/* HERO — THREE PERMANENT BANNER VIDEOS ONLY */}
       <section className="relative isolate min-h-[600px] overflow-hidden bg-black sm:min-h-[680px] lg:min-h-[740px]">
-        {featuredVideo && featuredVideoUrl && (
+        {featuredVideo && featuredVideoUrl && !bannerError && (
           <video
             key={featuredVideo.id}
             className="absolute inset-0 h-full w-full object-cover"
@@ -629,11 +708,22 @@ export default function HomePage() {
               console.error(
                 `Could not load Palmyra banner video: ${featuredVideo.id}`
               );
+              setBannerError(true);
             }}
             aria-label="Featured Palmyra banner video"
           >
             <source src={featuredVideoUrl} type="video/mp4" />
           </video>
+        )}
+
+        {bannerError && featuredVideo?.thumbnail && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={featuredVideo.thumbnail}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 h-full w-full object-cover"
+          />
         )}
 
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black via-black/75 to-black/15" />
