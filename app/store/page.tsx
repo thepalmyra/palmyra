@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -420,7 +419,7 @@ export default function StorePage() {
   }
 
   return (
-    <main className="min-h-screen overflow-hidden bg-[#080808] text-white selection:bg-red-600 selection:text-white">
+    <main className="store-page-enter min-h-screen overflow-hidden bg-[#080808] text-white selection:bg-red-600 selection:text-white">
       {/* Announcement strip */}
       <div className="border-b border-white/[0.08] bg-[#0d0d0d]">
         <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 px-4 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400 sm:text-xs sm:tracking-[0.24em]">
@@ -430,7 +429,7 @@ export default function StorePage() {
       </div>
 
       {/* Store hero */}
-      <section className="relative isolate flex min-h-[540px] items-center overflow-hidden border-b border-white/10 bg-[#080808] sm:min-h-[620px] lg:min-h-[700px]">
+      <section className="store-hero relative isolate flex min-h-[540px] items-center overflow-hidden border-b border-white/10 bg-[#080808] sm:min-h-[620px] lg:min-h-[700px]">
         <img
           src="https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=2000&q=85"
           alt="Athlete training"
@@ -793,7 +792,7 @@ export default function StorePage() {
                   return (
                     <article
                       key={product.id}
-                      className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101010] transition duration-300 hover:-translate-y-1 hover:border-white/20 hover:shadow-2xl hover:shadow-black/40 sm:rounded-3xl"
+                      className="store-product-card group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101010] transition duration-300 hover:-translate-y-1 hover:border-white/20 hover:shadow-2xl hover:shadow-black/40 sm:rounded-3xl"
                     >
                       <Link
                         href={`/store/${product.id}`}
@@ -1100,6 +1099,160 @@ export default function StorePage() {
           </p>
         </div>
       </footer>
+
+      {/* Store entrance animations */}
+      <style jsx global>{`
+        @keyframes palmyraStoreReveal {
+          from {
+            opacity: 0;
+            transform: translate3d(0, 32px, 0);
+            filter: blur(5px);
+          }
+
+          to {
+            opacity: 1;
+            transform: translate3d(0, 0, 0);
+            filter: blur(0);
+          }
+        }
+
+        @keyframes palmyraStoreHeroImage {
+          from {
+            opacity: 0;
+            transform: scale(1.1);
+          }
+
+          to {
+            opacity: 1;
+            transform: scale(1);
+          }
+        }
+
+        @keyframes palmyraStoreHeroText {
+          from {
+            opacity: 0;
+            transform: translate3d(0, 25px, 0);
+          }
+
+          to {
+            opacity: 1;
+            transform: translate3d(0, 0, 0);
+          }
+        }
+
+        @keyframes palmyraStoreAccent {
+          from {
+            opacity: 0;
+            transform: scaleX(0);
+          }
+
+          to {
+            opacity: 1;
+            transform: scaleX(1);
+          }
+        }
+
+        .store-page-enter > div:first-child {
+          animation: palmyraStoreReveal 0.65s ease-out both;
+        }
+
+        .store-page-enter > section {
+          animation: palmyraStoreReveal 0.85s
+            cubic-bezier(0.2, 0.7, 0.2, 1) both;
+        }
+
+        .store-page-enter > section:nth-of-type(1) {
+          animation-delay: 0.08s;
+        }
+
+        .store-page-enter > section:nth-of-type(2) {
+          animation-delay: 0.16s;
+        }
+
+        .store-page-enter > section:nth-of-type(3) {
+          animation-delay: 0.24s;
+        }
+
+        .store-page-enter > section:nth-of-type(4) {
+          animation-delay: 0.32s;
+        }
+
+        .store-page-enter > section:nth-of-type(5) {
+          animation-delay: 0.4s;
+        }
+
+        .store-page-enter > section:nth-of-type(6) {
+          animation-delay: 0.48s;
+        }
+
+        .store-page-enter .store-hero > img {
+          animation: palmyraStoreHeroImage 1.5s
+            cubic-bezier(0.2, 0.7, 0.2, 1) both;
+        }
+
+        .store-page-enter .store-hero > div:nth-of-type(3) {
+          animation: palmyraStoreHeroText 0.9s ease-out 0.25s both;
+        }
+
+        .store-page-enter .store-hero h1 {
+          animation: palmyraStoreHeroText 1s ease-out 0.4s both;
+        }
+
+        .store-page-enter .store-hero h1 span {
+          display: inline-block;
+          animation: palmyraStoreHeroText 0.9s ease-out 0.65s both;
+        }
+
+        .store-page-enter .store-hero a {
+          animation: palmyraStoreHeroText 0.8s ease-out 0.75s both;
+        }
+
+        .store-page-enter .store-product-card {
+          animation: palmyraStoreReveal 0.75s
+            cubic-bezier(0.2, 0.7, 0.2, 1) both;
+        }
+
+        .store-page-enter .store-product-card:nth-child(4n + 1) {
+          animation-delay: 0.08s;
+        }
+
+        .store-page-enter .store-product-card:nth-child(4n + 2) {
+          animation-delay: 0.16s;
+        }
+
+        .store-page-enter .store-product-card:nth-child(4n + 3) {
+          animation-delay: 0.24s;
+        }
+
+        .store-page-enter .store-product-card:nth-child(4n + 4) {
+          animation-delay: 0.32s;
+        }
+
+        .store-page-enter .store-product-card img {
+          transition:
+            filter 0.5s ease,
+            object-position 0.7s ease;
+        }
+
+        .store-page-enter .store-product-card:hover img {
+          filter: brightness(1.08);
+        }
+
+        .store-page-enter footer {
+          animation: palmyraStoreReveal 0.8s ease-out 0.5s both;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .store-page-enter,
+          .store-page-enter *,
+          .store-page-enter *::before,
+          .store-page-enter *::after {
+            animation: none !important;
+            transition: none !important;
+            scroll-behavior: auto !important;
+          }
+        }
+      `}</style>
     </main>
   );
 }
