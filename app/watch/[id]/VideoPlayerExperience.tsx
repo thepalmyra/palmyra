@@ -142,7 +142,7 @@ function Icon({
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="2.3"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -321,7 +321,6 @@ export default function VideoPlayerExperience({
         setSaved(Boolean(data));
         setSavedReady(true);
 
-        // Migrate older browser-only saves when the video type is unambiguous.
         const legacyIds = getLegacyList();
 
         if (legacyIds.length > 0) {
@@ -518,6 +517,9 @@ export default function VideoPlayerExperience({
   const actionButtonBase =
     "inline-flex min-h-[43px] shrink-0 items-center justify-center gap-2 rounded-full border px-3.5 text-[11px] font-bold tracking-wide transition active:scale-[0.97] sm:min-h-11 sm:px-4 sm:text-xs";
 
+  const iconButtonBase =
+    "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition active:scale-95 sm:h-12 sm:w-12";
+
   return (
     <main className="min-h-screen overflow-x-hidden bg-[#080808] text-white">
       <header className="sticky top-0 z-50 border-b border-white/[0.07] bg-[#080808]/95 backdrop-blur-xl">
@@ -541,7 +543,6 @@ export default function VideoPlayerExperience({
         </div>
       </header>
 
-      {/* Video player */}
       <section className="relative isolate overflow-hidden border-b border-white/[0.06] bg-black">
         <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,rgba(130,0,0,0.17),transparent_65%)]" />
 
@@ -597,7 +598,6 @@ export default function VideoPlayerExperience({
       <div className="mx-auto max-w-[1500px] px-4 pb-16 pt-5 sm:px-7 sm:pb-20 sm:pt-8 lg:px-12">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_350px] lg:gap-12 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="min-w-0">
-            {/* Video title */}
             <div className="border-b border-white/[0.09] pb-5 sm:pb-6">
               <div className="mb-3 flex flex-wrap items-center gap-2.5">
                 <span className="inline-flex items-center gap-2 rounded-full border border-red-500/30 bg-red-600/10 px-3 py-1.5 text-[9px] font-black uppercase tracking-[0.18em] text-red-400">
@@ -619,7 +619,7 @@ export default function VideoPlayerExperience({
               </p>
             </div>
 
-            {/* YouTube-style horizontal action bar */}
+            {/* Horizontal video action bar */}
             <div className="border-b border-white/[0.09] py-4 sm:py-5">
               <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:overflow-visible sm:px-0">
                 <div className="flex w-max min-w-full flex-nowrap items-center gap-2 sm:w-full sm:gap-2.5">
@@ -628,14 +628,14 @@ export default function VideoPlayerExperience({
                     onClick={() => handleReaction("like")}
                     aria-label={reaction === "like" ? "Remove like" : "Like video"}
                     aria-pressed={reaction === "like"}
-                    className={`${actionButtonBase} ${
+                    title="Like"
+                    className={`${iconButtonBase} ${
                       reaction === "like"
                         ? "border-red-500 bg-red-600 text-white"
-                        : "border-white/10 bg-white/[0.045] text-white/75 hover:border-red-500/60 hover:bg-white/[0.08] hover:text-white"
+                        : "border-white/10 bg-white/[0.045] text-white/80 hover:border-red-500/60 hover:bg-white/[0.08] hover:text-white"
                     }`}
                   >
-                    <Icon name="like" size={18} />
-                    <span>Like</span>
+                    <Icon name="like" size={22} />
                   </button>
 
                   <button
@@ -647,14 +647,14 @@ export default function VideoPlayerExperience({
                         : "Dislike video"
                     }
                     aria-pressed={reaction === "dislike"}
-                    className={`${actionButtonBase} ${
+                    title="Dislike"
+                    className={`${iconButtonBase} ${
                       reaction === "dislike"
                         ? "border-red-500 bg-red-600 text-white"
-                        : "border-white/10 bg-white/[0.045] text-white/75 hover:border-white/30 hover:bg-white/[0.08] hover:text-white"
+                        : "border-white/10 bg-white/[0.045] text-white/80 hover:border-white/30 hover:bg-white/[0.08] hover:text-white"
                     }`}
                   >
-                    <Icon name="dislike" size={18} />
-                    <span>Dislike</span>
+                    <Icon name="dislike" size={22} />
                   </button>
 
                   <button
@@ -673,7 +673,7 @@ export default function VideoPlayerExperience({
                   >
                     <Icon
                       name={saved ? "bookmark-check" : "bookmark"}
-                      size={18}
+                      size={19}
                     />
                     <span>
                       {saving
@@ -690,10 +690,10 @@ export default function VideoPlayerExperience({
                     type="button"
                     onClick={handleShare}
                     aria-label="Share video"
-                    className={`${actionButtonBase} border-white/10 bg-white/[0.045] text-white/75 hover:border-red-500/60 hover:bg-white/[0.08] hover:text-white`}
+                    title="Share"
+                    className={`${iconButtonBase} border-white/10 bg-white/[0.045] text-white/80 hover:border-red-500/60 hover:bg-white/[0.08] hover:text-white`}
                   >
-                    <Icon name="share" size={18} />
-                    <span>Share</span>
+                    <Icon name="share" size={22} />
                   </button>
 
                   <button
@@ -706,7 +706,7 @@ export default function VideoPlayerExperience({
                         : "border-white/10 bg-white/[0.045] text-white/75 hover:border-red-500/60 hover:bg-white/[0.08] hover:text-white"
                     }`}
                   >
-                    <Icon name={copied ? "check" : "copy"} size={18} />
+                    <Icon name={copied ? "check" : "copy"} size={19} />
                     <span>{copied ? "Copied" : "Copy Link"}</span>
                   </button>
                 </div>
@@ -728,44 +728,37 @@ export default function VideoPlayerExperience({
             </div>
 
             {/* Description */}
-            <section className="mt-7 sm:mt-8">
-              <div className="mb-4 flex items-center gap-3">
-                <span className="h-5 w-1 rounded-full bg-red-600" />
-                <h2 className="text-xs font-black uppercase tracking-[0.2em] sm:text-sm">
-                  About this video
-                </h2>
-              </div>
+            {cleanDescription && (
+              <section className="mt-7 sm:mt-8">
+                <div className="mb-4 flex items-center gap-3">
+                  <span className="h-5 w-1 rounded-full bg-red-600" />
+                  <h2 className="text-xs font-black uppercase tracking-[0.2em] sm:text-sm">
+                    About this video
+                  </h2>
+                </div>
 
-              {cleanDescription ? (
-                <>
-                  <p
-                    className={`max-w-4xl whitespace-pre-wrap text-[13px] leading-7 text-white/65 sm:text-[15px] ${
-                      descriptionExpanded ? "" : "line-clamp-4"
-                    }`}
-                  >
-                    {cleanDescription}
-                  </p>
-
-                  {cleanDescription.length > 260 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDescriptionExpanded((value) => !value)
-                      }
-                      className="mt-3 min-h-9 text-xs font-black uppercase tracking-wider text-red-500 transition hover:text-red-400"
-                    >
-                      {descriptionExpanded ? "Show Less ↑" : "Read More ↓"}
-                    </button>
-                  )}
-                </>
-              ) : (
-                <p className="text-sm text-white/40">
-                  No description available for this video.
+                <p
+                  className={`max-w-4xl whitespace-pre-wrap text-[13px] leading-7 text-white/65 sm:text-[15px] ${
+                    descriptionExpanded ? "" : "line-clamp-4"
+                  }`}
+                >
+                  {cleanDescription}
                 </p>
-              )}
-            </section>
 
-            {/* Mobile next video */}
+                {cleanDescription.length > 260 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDescriptionExpanded((value) => !value)
+                    }
+                    className="mt-3 min-h-9 text-xs font-black uppercase tracking-wider text-red-500 transition hover:text-red-400"
+                  >
+                    {descriptionExpanded ? "Show Less ↑" : "Read More ↓"}
+                  </button>
+                )}
+              </section>
+            )}
+
             {nextVideo && (
               <div className="mt-8 rounded-xl border border-white/[0.08] bg-white/[0.025] p-3 sm:p-4 lg:hidden">
                 <p className="mb-3 text-[9px] font-black uppercase tracking-[0.22em] text-red-500">
