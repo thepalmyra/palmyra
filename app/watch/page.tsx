@@ -2,27 +2,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { videos, type VideoItem } from "@/lib/videos";
 
 const FALLBACK_THUMBNAIL = "/images/video-placeholder.jpg";
 const BANNER_VIDEO_BUCKET = "original-home-watch-banners";
-
-function getBannerVideoUrl(videoId: string): string {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(
-    /\/+$/,
-    ""
-  );
-
-  if (!supabaseUrl) {
-    console.error("NEXT_PUBLIC_SUPABASE_URL is not configured.");
-    return "";
-  }
-
-  return `${supabaseUrl}/storage/v1/object/public/${BANNER_VIDEO_BUCKET}/${encodeURIComponent(
-    videoId
-  )}.mp4`;
-}
 
 type ManagedVideo = VideoItem & {
   thumbnailUrl?: string;
@@ -39,6 +28,22 @@ type WatchCategory = {
   watch_enabled?: boolean;
   watch_sort_order?: number;
 };
+
+function getBannerVideoUrl(videoId: string): string {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(
+    /\/+$/,
+    ""
+  );
+
+  if (!supabaseUrl) {
+    console.error("NEXT_PUBLIC_SUPABASE_URL is not configured.");
+    return "";
+  }
+
+  return `${supabaseUrl}/storage/v1/object/public/${BANNER_VIDEO_BUCKET}/${encodeURIComponent(
+    videoId
+  )}.mp4`;
+}
 
 function getYoutubeId(video: ManagedVideo): string | undefined {
   if (video.type === "youtube") {
@@ -104,6 +109,32 @@ function SearchIcon() {
   );
 }
 
+function ArrowIcon({
+  direction = "right",
+}: {
+  direction?: "left" | "right";
+}) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {direction === "left" ? (
+        <path d="m15 18-6-6 6-6" />
+      ) : (
+        <path d="m9 18 6-6-6-6" />
+      )}
+    </svg>
+  );
+}
+
 function VideoCard({ video }: { video: ManagedVideo }) {
   const title = video.title || "Palmyra Original";
   const isLocal = video.type === "local";
@@ -114,13 +145,13 @@ function VideoCard({ video }: { video: ManagedVideo }) {
       aria-label={`Watch ${title}`}
       className="group block min-w-0"
     >
-      <div className="relative aspect-video overflow-hidden rounded-2xl border border-white/[0.09] bg-[#151515]">
+      <div className="relative aspect-video overflow-hidden rounded-2xl border border-white/[0.08] bg-[#151515]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={getThumbnail(video)}
           alt={title}
           loading="lazy"
-          className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+          className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
           onError={(event) => {
             const image = event.currentTarget;
 
@@ -131,32 +162,28 @@ function VideoCard({ video }: { video: ManagedVideo }) {
           }}
         />
 
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/10" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-black/20 opacity-90" />
 
-        <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full border border-white/15 bg-black/65 px-2.5 py-1.5 backdrop-blur-md">
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              isLocal ? "bg-red-500" : "bg-red-500"
-            }`}
-          />
-          <span className="text-[9px] font-bold uppercase tracking-[0.16em] text-white">
+        <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full border border-white/10 bg-black/65 px-3 py-1.5 backdrop-blur-md">
+          <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+          <span className="text-[9px] font-bold uppercase tracking-[0.15em] text-white">
             {isLocal ? "Palmyra Video" : "YouTube"}
           </span>
         </div>
 
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className="flex h-12 w-12 translate-y-2 items-center justify-center rounded-full border border-white/50 bg-black/50 text-white opacity-0 backdrop-blur-md transition duration-300 group-hover:translate-y-0 group-hover:opacity-100">
-            <PlayIcon size={22} />
+          <span className="flex h-14 w-14 translate-y-2 items-center justify-center rounded-full border border-white/40 bg-black/50 text-white opacity-0 backdrop-blur-md transition duration-300 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
+            <PlayIcon size={24} />
           </span>
         </div>
 
         <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between gap-2">
-          <span className="rounded-md border border-white/10 bg-black/50 px-2 py-1 text-[10px] font-semibold text-white/85 backdrop-blur">
+          <span className="max-w-[75%] truncate rounded-md border border-white/10 bg-black/55 px-2.5 py-1.5 text-[10px] font-semibold text-white/90 backdrop-blur">
             {video.category || "Videos"}
           </span>
 
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-black transition group-hover:bg-red-500 group-hover:text-white">
-            <PlayIcon size={15} />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-black transition group-hover:bg-red-600 group-hover:text-white">
+            <PlayIcon size={16} />
           </span>
         </div>
       </div>
@@ -176,18 +203,53 @@ function VideoCard({ video }: { video: ManagedVideo }) {
   );
 }
 
+function VideoSkeleton() {
+  return (
+    <div className="min-w-0">
+      <div className="aspect-video animate-pulse rounded-2xl bg-white/[0.06]" />
+      <div className="mt-3 h-4 w-3/4 animate-pulse rounded bg-white/[0.06]" />
+      <div className="mt-2 h-3 w-1/2 animate-pulse rounded bg-white/[0.04]" />
+    </div>
+  );
+}
+
 export default function WatchPage() {
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
   const [featuredIndex, setFeaturedIndex] = useState(0);
+
   const [adminVideos, setAdminVideos] = useState<ManagedVideo[]>([]);
   const [adminCategories, setAdminCategories] = useState<WatchCategory[]>([]);
+
   const [loadingVideos, setLoadingVideos] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [bannerError, setBannerError] = useState(false);
+
+  const [retryCount, setRetryCount] = useState(0);
 
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Load Admin-managed YouTube and local videos for the Watch page.
+  // Permanent Palmyra banner videos.
+  // These are separate from Admin-managed videos.
+  const featuredVideos = useMemo(
+    () =>
+      videos.filter(
+        (video) => video.type === "local" && video.featured === true
+      ),
+    []
+  );
+
+  const featuredVideo =
+    featuredVideos.length > 0
+      ? featuredVideos[featuredIndex % featuredVideos.length]
+      : undefined;
+
+  const featuredVideoUrl = featuredVideo
+    ? getBannerVideoUrl(featuredVideo.id)
+    : "";
+
+  // Load Admin-managed YouTube and uploaded local videos.
   useEffect(() => {
     let cancelled = false;
 
@@ -232,12 +294,10 @@ export default function WatchPage() {
         }
 
         if (!cancelled) {
-          const combinedVideos: ManagedVideo[] = [
+          setAdminVideos([
             ...youtubeResult.videos,
             ...localResult.videos,
-          ];
-
-          setAdminVideos(combinedVideos);
+          ]);
 
           const categories: WatchCategory[] = Array.isArray(
             youtubeResult.categories
@@ -249,7 +309,11 @@ export default function WatchPage() {
 
           setAdminCategories(
             categories
-              .filter((category) => category.watch_enabled !== false)
+              .filter(
+                (category) =>
+                  typeof category.name === "string" &&
+                  category.watch_enabled !== false
+              )
               .sort(
                 (a, b) =>
                   (a.watch_sort_order ?? 0) -
@@ -279,35 +343,37 @@ export default function WatchPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [retryCount]);
 
-  // Only the three original Palmyra banner videos power the hero.
-  const featuredVideos = useMemo(
-    () =>
-      videos.filter(
-        (video) => video.type === "local" && video.featured === true
-      ),
-    []
-  );
+  // Reset banner error and attempt playback when the selected video changes.
+  useEffect(() => {
+    setBannerError(false);
 
-  const featuredVideo =
-    featuredVideos.length > 0
-      ? featuredVideos[featuredIndex % featuredVideos.length]
-      : undefined;
+    const player = videoRef.current;
 
-  // Permanent banner videos are loaded directly from Supabase Storage.
-  const featuredVideoUrl = featuredVideo
-    ? getBannerVideoUrl(featuredVideo.id)
-    : "";
+    if (!player) return;
 
-  // Both YouTube and uploaded local Admin videos appear in the library.
+    player.load();
+
+    const playPromise = player.play();
+
+    if (playPromise) {
+      playPromise.catch((error) => {
+        console.warn("Banner autoplay was prevented:", error);
+      });
+    }
+  }, [featuredIndex, featuredVideoUrl]);
+
+  // Only Admin-managed videos appear in the library.
+  // The three permanent banners are never added to these collections.
   const libraryVideos = useMemo(
     () =>
-      adminVideos.filter((video) => Boolean(video.category?.trim())),
+      adminVideos.filter((video) =>
+        Boolean(video.category?.trim())
+      ),
     [adminVideos]
   );
 
-  // Category names and ordering come from Admin.
   const categories = useMemo(() => {
     const availableCategories = new Set(
       libraryVideos
@@ -321,7 +387,6 @@ export default function WatchPage() {
       )
       .map((category) => category.name.trim());
 
-    // Fallback for videos whose category is not in the category response.
     const extraCategories = Array.from(
       new Set(
         libraryVideos
@@ -338,6 +403,7 @@ export default function WatchPage() {
     return [...orderedCategories, ...extraCategories];
   }, [libraryVideos, adminCategories]);
 
+  // Search and category filtering.
   const filteredVideos = useMemo(() => {
     const query = search.trim().toLowerCase();
 
@@ -350,31 +416,47 @@ export default function WatchPage() {
 
       const matchesSearch =
         !query ||
-        [video.title, video.name, video.description, videoCategory]
+        [
+          video.title,
+          video.name,
+          video.description,
+          videoCategory,
+        ]
           .filter(Boolean)
-          .some((value) => value!.toLowerCase().includes(query));
+          .some((value) =>
+            value!.toLowerCase().includes(query)
+          );
 
       return matchesCategory && matchesSearch;
     });
   }, [libraryVideos, search, activeCategory]);
 
+  // Keep category collections in Admin-defined order.
   const visibleCategories = useMemo(
     () =>
       categories.filter((category) =>
         filteredVideos.some(
           (video) =>
-            video.category?.trim().toLowerCase() === category.toLowerCase()
+            video.category?.trim().toLowerCase() ===
+            category.toLowerCase()
         )
       ),
     [categories, filteredVideos]
   );
 
-  function scrollCategory(category: string, direction: "left" | "right") {
-    rowRefs.current[category]?.scrollBy({
+  function scrollCategory(
+    category: string,
+    direction: "left" | "right"
+  ) {
+    const element = rowRefs.current[category];
+
+    if (!element) return;
+
+    element.scrollBy({
       left:
         direction === "left"
-          ? -(rowRefs.current[category]?.clientWidth ?? 0) * 0.8
-          : (rowRefs.current[category]?.clientWidth ?? 0) * 0.8,
+          ? -element.clientWidth * 0.85
+          : element.clientWidth * 0.85,
       behavior: "smooth",
     });
   }
@@ -383,47 +465,76 @@ export default function WatchPage() {
     setFeaturedIndex(index);
   }
 
+  function playNextFeatured() {
+    setFeaturedIndex((current) =>
+      current >= featuredVideos.length - 1 ? 0 : current + 1
+    );
+  }
+
+  function clearFilters() {
+    setSearch("");
+    setActiveCategory("All");
+  }
+
   return (
     <main className="min-h-screen overflow-hidden bg-[#080808] text-white">
+
       {/* CINEMATIC HERO */}
-      <section className="relative isolate min-h-[600px] overflow-hidden bg-[#090909] sm:min-h-[690px] lg:min-h-[760px]">
-        {featuredVideo && featuredVideoUrl && (
+      <section className="relative isolate min-h-[620px] overflow-hidden bg-[#090909] sm:min-h-[700px] lg:min-h-[790px]">
+
+        {featuredVideo && featuredVideoUrl && !bannerError && (
           <video
+            ref={videoRef}
             key={featuredVideo.id}
             autoPlay
             muted
             playsInline
+            loop={false}
             preload="auto"
-            onEnded={() => {
-              setFeaturedIndex((current) =>
-                current >= featuredVideos.length - 1 ? 0 : current + 1
-              );
-            }}
+            onEnded={playNextFeatured}
             onError={() => {
               console.error(
                 `Could not load Palmyra Watch banner video: ${featuredVideo.id}`
               );
+              setBannerError(true);
             }}
-            aria-label="Featured Palmyra video"
+            aria-label="Featured Palmyra banner video"
             className="absolute inset-0 h-full w-full object-cover"
           >
             <source src={featuredVideoUrl} type="video/mp4" />
           </video>
         )}
 
-        <div className="absolute inset-0 -z-0 bg-gradient-to-r from-black via-black/75 to-black/20" />
-        <div className="absolute inset-0 -z-0 bg-gradient-to-t from-[#080808] via-black/10 to-black/30" />
+        {bannerError && featuredVideo && (
+          <div className="absolute inset-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={featuredVideo.thumbnail || FALLBACK_THUMBNAIL}
+              alt="Palmyra featured video"
+              className="h-full w-full object-cover opacity-60"
+            />
+          </div>
+        )}
 
-        <div className="relative z-10 mx-auto flex min-h-[600px] max-w-[1440px] items-end px-5 pb-16 pt-28 sm:min-h-[690px] sm:px-10 sm:pb-20 lg:min-h-[760px] lg:px-16 lg:pb-24">
+        <div className="absolute inset-0 bg-gradient-to-r from-black via-black/75 to-black/20" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#080808] via-black/10 to-black/30" />
+
+        <div className="relative z-10 mx-auto flex min-h-[620px] max-w-[1440px] items-end px-5 pb-16 pt-28 sm:min-h-[700px] sm:px-10 sm:pb-20 lg:min-h-[790px] lg:px-16 lg:pb-24">
+
           <div className="max-w-3xl">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/30 px-3.5 py-2 backdrop-blur-md">
+
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/40 px-4 py-2.5 backdrop-blur-xl">
               <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
-              <span className="text-[10px] font-bold uppercase tracking-[0.24em] text-white/90">
+              <span className="text-[10px] font-bold uppercase tracking-[0.23em] text-white/90">
                 The Palmyra streaming experience
               </span>
             </div>
 
-            <h1 className="text-5xl font-black uppercase leading-[0.92] tracking-[-0.06em] sm:text-7xl lg:text-8xl">
+            <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.35em] text-red-500 sm:text-xs">
+              Culture. Sport. Identity.
+            </p>
+
+            <h1 className="text-5xl font-black uppercase leading-[0.91] tracking-[-0.065em] sm:text-7xl lg:text-[88px]">
               Your world.
               <br />
               Your <span className="text-red-500">game.</span>
@@ -432,30 +543,33 @@ export default function WatchPage() {
             </h1>
 
             <p className="mt-6 max-w-xl text-sm leading-7 text-zinc-300 sm:text-base sm:leading-8">
-              From football skills to Palmyra originals, discover the videos
-              that move your world.
+              From football skills to Palmyra originals, discover
+              the videos that move your world.
             </p>
 
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                href="/store"
-                className="inline-flex min-h-12 items-center justify-center gap-2.5 rounded-xl bg-red-600 px-6 py-3 text-sm font-bold transition hover:bg-red-500"
-              >
-                Explore Palmyra
-                <span aria-hidden="true">↓</span>
-              </Link>
 
               <a
                 href="#video-library"
-                className="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/20 bg-white/[0.06] px-6 py-3 text-sm font-semibold transition hover:bg-white hover:text-black"
+                className="inline-flex min-h-12 items-center justify-center gap-3 rounded-xl bg-red-600 px-6 py-3 text-sm font-bold text-white transition hover:bg-red-500"
               >
-                Explore library
-                <span className="ml-2">↓</span>
+                <PlayIcon size={17} />
+                Start watching
               </a>
+
+              <Link
+                href="/store"
+                className="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/25 bg-white/[0.07] px-6 py-3 text-sm font-semibold text-white backdrop-blur-md transition hover:bg-white hover:text-black"
+              >
+                Explore Palmyra Store
+                <span className="ml-2">↗</span>
+              </Link>
+
             </div>
 
             {featuredVideos.length > 1 && (
               <div className="mt-10 flex items-center gap-3">
+
                 {featuredVideos.map((video, index) => (
                   <button
                     key={video.id}
@@ -472,38 +586,45 @@ export default function WatchPage() {
                 ))}
 
                 <span className="ml-1 text-[10px] font-bold uppercase tracking-[0.2em] text-white/60">
-                  {String(featuredIndex + 1).padStart(2, "0")} /{" "}
+                  {String(featuredIndex + 1).padStart(2, "0")}
+                  {" / "}
                   {String(featuredVideos.length).padStart(2, "0")}
                 </span>
+
               </div>
             )}
+
           </div>
         </div>
 
-        <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-24 bg-gradient-to-t from-[#080808] to-transparent" />
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-32 bg-gradient-to-t from-[#080808] to-transparent" />
       </section>
 
-      {/* VIDEO LIBRARY */}
+      {/* DISCOVERY INTRO */}
       <section
         id="video-library"
-        className="mx-auto max-w-[1440px] scroll-mt-20 px-5 pb-16 pt-8 sm:px-10 sm:pb-20 lg:px-16"
+        className="mx-auto max-w-[1440px] scroll-mt-20 px-5 pb-10 pt-12 sm:px-10 sm:pt-16 lg:px-16"
       >
-        <div className="mb-8 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+
+        <div className="flex flex-col justify-between gap-7 lg:flex-row lg:items-end">
+
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-red-500">
+            <p className="text-[10px] font-bold uppercase tracking-[0.32em] text-red-500">
               Made for your next watch
             </p>
 
-            <h2 className="mt-3 text-3xl font-black uppercase tracking-tight sm:text-5xl">
+            <h2 className="mt-3 text-3xl font-black uppercase tracking-[-0.04em] sm:text-5xl">
               Discover <span className="text-red-500">more.</span>
             </h2>
 
-            <p className="mt-3 text-sm text-zinc-400">
-              Originals, football and everything worth watching.
+            <p className="mt-3 max-w-lg text-sm leading-6 text-zinc-400">
+              Originals, football, entertainment and everything
+              worth watching.
             </p>
           </div>
 
-          <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.035] px-4 py-3 lg:w-[360px]">
+          <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.035] px-4 py-3 lg:w-[380px]">
+
             <span className="text-zinc-500">
               <SearchIcon />
             </span>
@@ -511,8 +632,10 @@ export default function WatchPage() {
             <input
               type="search"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search videos, categories..."
+              onChange={(event) => {
+                setSearch(event.target.value);
+              }}
+              placeholder="Search videos, creators..."
               aria-label="Search videos"
               className="w-full bg-transparent text-sm text-white outline-none placeholder:text-zinc-600"
             />
@@ -527,11 +650,14 @@ export default function WatchPage() {
                 Clear
               </button>
             )}
+
           </div>
+
         </div>
 
         {/* CATEGORY FILTERS */}
-        <div className="mb-9 flex gap-2 overflow-x-auto pb-2">
+        <div className="mt-9 flex gap-2 overflow-x-auto pb-3">
+
           {["All", ...categories].map((category) => {
             const isActive = activeCategory === category;
 
@@ -551,9 +677,12 @@ export default function WatchPage() {
               </button>
             );
           })}
+
         </div>
 
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-5">
+        {/* LIBRARY STATUS */}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-5">
+
           <div>
             <h3 className="text-lg font-bold">
               {activeCategory === "All" ? "All videos" : activeCategory}
@@ -568,40 +697,98 @@ export default function WatchPage() {
             </p>
           </div>
 
-          <span className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.18em] text-zinc-400">
-            {categories.length}{" "}
-            {categories.length === 1 ? "category" : "categories"}
-          </span>
+          <div className="flex items-center gap-2">
+
+            <span className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">
+              {categories.length}{" "}
+              {categories.length === 1 ? "category" : "categories"}
+            </span>
+
+            {(search || activeCategory !== "All") && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="rounded-lg border border-red-500/30 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.16em] text-red-400 transition hover:bg-red-600 hover:text-white"
+              >
+                Reset filters
+              </button>
+            )}
+
+          </div>
+
         </div>
 
-        {/* LOADING */}
-        {loadingVideos && (
-          <div className="rounded-3xl border border-white/10 bg-white/[0.025] px-5 py-16 text-center">
-            <p className="text-sm text-zinc-400">Loading Palmyra videos...</p>
-          </div>
-        )}
+      </section>
 
-        {/* API ERROR */}
-        {!loadingVideos && loadError && (
+      {/* LOADING STATE */}
+      {loadingVideos && (
+        <section className="mx-auto max-w-[1440px] px-5 pb-16 sm:px-10 lg:px-16">
+
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+
+            {Array.from({ length: 6 }).map((_, index) => (
+              <VideoSkeleton key={index} />
+            ))}
+
+          </div>
+
+        </section>
+      )}
+
+      {/* ERROR STATE */}
+      {!loadingVideos && loadError && (
+        <section className="mx-auto max-w-[1440px] px-5 pb-16 sm:px-10 lg:px-16">
+
           <div className="rounded-3xl border border-red-500/20 bg-red-500/[0.05] px-5 py-16 text-center">
-            <h3 className="text-xl font-bold">Unable to load videos</h3>
-            <p className="mt-2 text-sm text-zinc-400">{loadError}</p>
+
+            <h3 className="text-xl font-bold">
+              Unable to load videos
+            </h3>
+
+            <p className="mt-2 text-sm text-zinc-400">
+              {loadError}
+            </p>
+
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => setRetryCount((count) => count + 1)}
               className="mt-6 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold transition hover:bg-red-500"
             >
               Try again
             </button>
-          </div>
-        )}
 
-        {/* VIDEO COLLECTIONS */}
-        {!loadingVideos && !loadError && filteredVideos.length > 0 && (
-          visibleCategories.map((category) => {
-            const categoryVideos = filteredVideos.filter(
-              (video) =>
-                video.category?.trim().toLowerCase() === category.toLowerCase()
+          </div>
+
+        </section>
+      )}
+
+      {/* VIDEO COLLECTIONS */}
+      {!loadingVideos && !loadError && filteredVideos.length > 0 && (
+        <section className="mx-auto max-w-[1440px] px-5 pb-16 sm:px-10 lg:px-16">
+
+          {visibleCategories.map((category) => {
+            const categoryVideos = filteredVideos
+              .filter(
+                (video) =>
+                  video.category?.trim().toLowerCase() ===
+                  category.toLowerCase()
+              )
+              .sort((a, b) => {
+                const dateA = a.created_at
+                  ? new Date(a.created_at).getTime()
+                  : 0;
+
+                const dateB = b.created_at
+                  ? new Date(b.created_at).getTime()
+                  : 0;
+
+                return dateB - dateA;
+              });
+
+            const categoryInfo = adminCategories.find(
+              (item) =>
+                item.name.trim().toLowerCase() ===
+                category.toLowerCase()
             );
 
             return (
@@ -610,8 +797,11 @@ export default function WatchPage() {
                 id={`category-${encodeURIComponent(category)}`}
                 className="mb-14 scroll-mt-28 sm:mb-16"
               >
+
                 <div className="mb-5 flex items-end justify-between gap-4">
+
                   <div>
+
                     <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-red-500">
                       Explore collection
                     </p>
@@ -620,33 +810,45 @@ export default function WatchPage() {
                       {category}
                     </h3>
 
-                    <p className="mt-1.5 text-xs text-zinc-500">
+                    {categoryInfo?.description && (
+                      <p className="mt-2 max-w-xl text-xs leading-5 text-zinc-500">
+                        {categoryInfo.description}
+                      </p>
+                    )}
+
+                    <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.15em] text-zinc-600">
                       {categoryVideos.length}{" "}
                       {categoryVideos.length === 1 ? "video" : "videos"}
                     </p>
+
                   </div>
 
-                  {categoryVideos.length > 2 && (
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => scrollCategory(category, "left")}
-                        aria-label={`Scroll ${category} videos left`}
-                        className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-white transition hover:border-red-500 hover:bg-red-600"
-                      >
-                        ←
-                      </button>
+                  <div className="flex shrink-0 items-center gap-2">
 
-                      <button
-                        type="button"
-                        onClick={() => scrollCategory(category, "right")}
-                        aria-label={`Scroll ${category} videos right`}
-                        className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-white transition hover:border-red-500 hover:bg-red-600"
-                      >
-                        →
-                      </button>
-                    </div>
-                  )}
+                    {categoryVideos.length > 2 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => scrollCategory(category, "left")}
+                          aria-label={`Scroll ${category} videos left`}
+                          className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-white transition hover:border-red-500 hover:bg-red-600"
+                        >
+                          <ArrowIcon direction="left" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => scrollCategory(category, "right")}
+                          aria-label={`Scroll ${category} videos right`}
+                          className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-white transition hover:border-red-500 hover:bg-red-600"
+                        >
+                          <ArrowIcon direction="right" />
+                        </button>
+                      </>
+                    )}
+
+                  </div>
+
                 </div>
 
                 <div
@@ -655,6 +857,7 @@ export default function WatchPage() {
                   }}
                   className="scrollbar-hide flex snap-x snap-mandatory gap-4 overflow-x-auto pb-5 sm:gap-5"
                 >
+
                   {categoryVideos.map((video) => (
                     <div
                       key={video.id}
@@ -663,15 +866,22 @@ export default function WatchPage() {
                       <VideoCard video={video} />
                     </div>
                   ))}
+
                 </div>
+
               </section>
             );
-          })
-        )}
+          })}
 
-        {/* EMPTY STATE */}
-        {!loadingVideos && !loadError && filteredVideos.length === 0 && (
+        </section>
+      )}
+
+      {/* EMPTY STATE */}
+      {!loadingVideos && !loadError && filteredVideos.length === 0 && (
+        <section className="mx-auto max-w-[1440px] px-5 pb-20 sm:px-10 lg:px-16">
+
           <div className="rounded-3xl border border-white/10 bg-white/[0.025] px-5 py-20 text-center">
+
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-zinc-400">
               <SearchIcon />
             </div>
@@ -685,50 +895,62 @@ export default function WatchPage() {
             <p className="mt-2 text-sm text-zinc-500">
               {libraryVideos.length === 0
                 ? "Videos added and made visible through Admin will appear here."
-                : "Try a different search or select another category."}
+                : "Try another search or select a different category."}
             </p>
 
             <button
               type="button"
-              onClick={() => {
-                setSearch("");
-                setActiveCategory("All");
-              }}
+              onClick={clearFilters}
               className="mt-6 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold transition hover:bg-red-500"
             >
               Show all videos
             </button>
-          </div>
-        )}
 
-        {/* BOTTOM DISCOVERY STRIP */}
-        <div className="mt-8 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#171010] via-[#101010] to-[#080808] p-6 sm:p-10">
-          <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
+          </div>
+
+        </section>
+      )}
+
+      {/* DISCOVER PALMYRA */}
+      <section className="mx-auto max-w-[1440px] px-5 pb-16 sm:px-10 lg:px-16">
+
+        <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#1a1010] via-[#101010] to-[#080808] p-7 sm:p-12">
+
+          <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-red-600/10 blur-3xl" />
+
+          <div className="relative flex flex-col justify-between gap-8 sm:flex-row sm:items-center">
+
             <div>
+
               <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-red-500">
                 Stay in the game
               </p>
 
-              <h3 className="mt-3 text-2xl font-black uppercase tracking-tight sm:text-3xl">
+              <h3 className="mt-3 text-2xl font-black uppercase tracking-tight sm:text-4xl">
                 Watch it. Live it. Wear it.
               </h3>
 
-              <p className="mt-3 max-w-xl text-sm leading-6 text-zinc-400">
-                Discover the Palmyra collection and bring your passion beyond
-                the screen.
+              <p className="mt-3 max-w-xl text-sm leading-7 text-zinc-400">
+                Discover the Palmyra collection and bring your passion
+                beyond the screen.
               </p>
+
             </div>
 
             <Link
               href="/store"
-              className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-bold !text-black transition hover:bg-red-500 hover:!text-white"
+              className="inline-flex min-h-12 shrink-0 items-center justify-center gap-3 rounded-xl bg-white px-6 py-3 text-sm font-bold text-black transition hover:bg-red-500 hover:text-white"
             >
               Explore the store
               <span aria-hidden="true">↗</span>
             </Link>
+
           </div>
+
         </div>
+
       </section>
+
     </main>
   );
 }
