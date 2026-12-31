@@ -3,6 +3,7 @@
 
 import Link from "next/link";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -145,7 +146,7 @@ function VideoCard({ video }: { video: ManagedVideo }) {
       aria-label={`Watch ${title}`}
       className="group block min-w-0"
     >
-      <div className="relative aspect-video overflow-hidden rounded-2xl border border-white/[0.08] bg-[#151515]">
+      <div className="relative aspect-video overflow-hidden rounded-2xl border border-white/[0.08] bg-[#151515] shadow-lg shadow-black/20">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={getThumbnail(video)}
@@ -162,9 +163,9 @@ function VideoCard({ video }: { video: ManagedVideo }) {
           }}
         />
 
-        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-black/20 opacity-90" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-black/20" />
 
-        <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full border border-white/10 bg-black/65 px-3 py-1.5 backdrop-blur-md">
+        <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full border border-white/10 bg-black/70 px-3 py-1.5 backdrop-blur-md">
           <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
           <span className="text-[9px] font-bold uppercase tracking-[0.15em] text-white">
             {isLocal ? "Palmyra Video" : "YouTube"}
@@ -172,13 +173,13 @@ function VideoCard({ video }: { video: ManagedVideo }) {
         </div>
 
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className="flex h-14 w-14 translate-y-2 items-center justify-center rounded-full border border-white/40 bg-black/50 text-white opacity-0 backdrop-blur-md transition duration-300 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
+          <span className="flex h-14 w-14 translate-y-2 items-center justify-center rounded-full border border-white/40 bg-black/60 text-white opacity-0 backdrop-blur-md transition duration-300 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
             <PlayIcon size={24} />
           </span>
         </div>
 
         <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between gap-2">
-          <span className="max-w-[75%] truncate rounded-md border border-white/10 bg-black/55 px-2.5 py-1.5 text-[10px] font-semibold text-white/90 backdrop-blur">
+          <span className="max-w-[75%] truncate rounded-md border border-white/10 bg-black/65 px-2.5 py-1.5 text-[10px] font-semibold text-white backdrop-blur">
             {video.category || "Videos"}
           </span>
 
@@ -205,11 +206,33 @@ function VideoCard({ video }: { video: ManagedVideo }) {
 
 function VideoSkeleton() {
   return (
-    <div className="min-w-0">
-      <div className="aspect-video animate-pulse rounded-2xl bg-white/[0.06]" />
-      <div className="mt-3 h-4 w-3/4 animate-pulse rounded bg-white/[0.06]" />
-      <div className="mt-2 h-3 w-1/2 animate-pulse rounded bg-white/[0.04]" />
+    <div className="min-w-0 animate-pulse">
+      <div className="aspect-video rounded-2xl bg-white/[0.07]" />
+      <div className="mt-3 h-4 w-3/4 rounded bg-white/[0.07]" />
+      <div className="mt-2 h-3 w-1/2 rounded bg-white/[0.04]" />
     </div>
+  );
+}
+
+function LoadingLibrary() {
+  return (
+    <section
+      className="mx-auto max-w-[1440px] px-5 pb-16 sm:px-10 lg:px-16"
+      aria-label="Loading video library"
+    >
+      <div className="mb-7 flex items-center gap-3">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-zinc-500">
+          Preparing your watch experience
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, index) => (
+          <VideoSkeleton key={index} />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -224,14 +247,13 @@ export default function WatchPage() {
   const [loadingVideos, setLoadingVideos] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [bannerError, setBannerError] = useState(false);
-
   const [retryCount, setRetryCount] = useState(0);
 
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Permanent Palmyra banner videos.
-  // These are separate from Admin-managed videos.
+  // These are the three permanent Palmyra banner videos.
+  // They remain separate from Admin-managed video content.
   const featuredVideos = useMemo(
     () =>
       videos.filter(
@@ -293,34 +315,48 @@ export default function WatchPage() {
           throw new Error("Invalid video response from server.");
         }
 
-        if (!cancelled) {
-          setAdminVideos([
-            ...youtubeResult.videos,
-            ...localResult.videos,
-          ]);
+        if (cancelled) return;
 
-          const categories: WatchCategory[] = Array.isArray(
-            youtubeResult.categories
-          )
+        setAdminVideos([
+          ...youtubeResult.videos,
+          ...localResult.videos,
+        ]);
+
+        // Merge category responses without duplicate names.
+        const receivedCategories: WatchCategory[] = [
+          ...(Array.isArray(youtubeResult.categories)
             ? youtubeResult.categories
-            : Array.isArray(localResult.categories)
-              ? localResult.categories
-              : [];
+            : []),
+          ...(Array.isArray(localResult.categories)
+            ? localResult.categories
+            : []),
+        ];
 
-          setAdminCategories(
-            categories
-              .filter(
-                (category) =>
-                  typeof category.name === "string" &&
-                  category.watch_enabled !== false
-              )
-              .sort(
-                (a, b) =>
-                  (a.watch_sort_order ?? 0) -
-                  (b.watch_sort_order ?? 0)
-              )
-          );
-        }
+        const uniqueCategories = new Map<string, WatchCategory>();
+
+        receivedCategories.forEach((category) => {
+          if (
+            typeof category.name !== "string" ||
+            !category.name.trim() ||
+            category.watch_enabled === false
+          ) {
+            return;
+          }
+
+          const key = category.name.trim().toLowerCase();
+
+          if (!uniqueCategories.has(key)) {
+            uniqueCategories.set(key, category);
+          }
+        });
+
+        setAdminCategories(
+          Array.from(uniqueCategories.values()).sort(
+            (a, b) =>
+              (a.watch_sort_order ?? 0) -
+              (b.watch_sort_order ?? 0)
+          )
+        );
       } catch (error) {
         console.error("Watch page video loading error:", error);
 
@@ -328,7 +364,7 @@ export default function WatchPage() {
           setLoadError(
             error instanceof Error
               ? error.message
-              : "Unable to load videos."
+              : "Unable to load videos. Please try again."
           );
         }
       } finally {
@@ -345,13 +381,13 @@ export default function WatchPage() {
     };
   }, [retryCount]);
 
-  // Reset banner error and attempt playback when the selected video changes.
+  // Attempt playback when the selected permanent banner changes.
   useEffect(() => {
     setBannerError(false);
 
     const player = videoRef.current;
 
-    if (!player) return;
+    if (!player || !featuredVideoUrl) return;
 
     player.load();
 
@@ -364,8 +400,7 @@ export default function WatchPage() {
     }
   }, [featuredIndex, featuredVideoUrl]);
 
-  // Only Admin-managed videos appear in the library.
-  // The three permanent banners are never added to these collections.
+  // Only Admin-managed videos are included in the video library.
   const libraryVideos = useMemo(
     () =>
       adminVideos.filter((video) =>
@@ -374,6 +409,8 @@ export default function WatchPage() {
     [adminVideos]
   );
 
+  // Preserve Admin category ordering and include any category
+  // returned by a video that is not in the category list.
   const categories = useMemo(() => {
     const availableCategories = new Set(
       libraryVideos
@@ -403,7 +440,6 @@ export default function WatchPage() {
     return [...orderedCategories, ...extraCategories];
   }, [libraryVideos, adminCategories]);
 
-  // Search and category filtering.
   const filteredVideos = useMemo(() => {
     const query = search.trim().toLowerCase();
 
@@ -431,7 +467,6 @@ export default function WatchPage() {
     });
   }, [libraryVideos, search, activeCategory]);
 
-  // Keep category collections in Admin-defined order.
   const visibleCategories = useMemo(
     () =>
       categories.filter((category) =>
@@ -444,28 +479,26 @@ export default function WatchPage() {
     [categories, filteredVideos]
   );
 
-  function scrollCategory(
-    category: string,
-    direction: "left" | "right"
-  ) {
-    const element = rowRefs.current[category];
+  const scrollCategory = useCallback(
+    (category: string, direction: "left" | "right") => {
+      const element = rowRefs.current[category];
 
-    if (!element) return;
+      if (!element) return;
 
-    element.scrollBy({
-      left:
-        direction === "left"
-          ? -element.clientWidth * 0.85
-          : element.clientWidth * 0.85,
-      behavior: "smooth",
-    });
-  }
-
-  function selectFeatured(index: number) {
-    setFeaturedIndex(index);
-  }
+      element.scrollBy({
+        left:
+          direction === "left"
+            ? -element.clientWidth * 0.85
+            : element.clientWidth * 0.85,
+        behavior: "smooth",
+      });
+    },
+    []
+  );
 
   function playNextFeatured() {
+    if (featuredVideos.length < 2) return;
+
     setFeaturedIndex((current) =>
       current >= featuredVideos.length - 1 ? 0 : current + 1
     );
@@ -512,8 +545,15 @@ export default function WatchPage() {
               src={featuredVideo.thumbnail || FALLBACK_THUMBNAIL}
               alt="Palmyra featured video"
               className="h-full w-full object-cover opacity-60"
+              onError={(event) => {
+                event.currentTarget.src = FALLBACK_THUMBNAIL;
+              }}
             />
           </div>
+        )}
+
+        {!featuredVideo && (
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(185,28,28,0.16),_transparent_50%)]" />
         )}
 
         <div className="absolute inset-0 bg-gradient-to-r from-black via-black/75 to-black/20" />
@@ -523,7 +563,7 @@ export default function WatchPage() {
 
           <div className="max-w-3xl">
 
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/40 px-4 py-2.5 backdrop-blur-xl">
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/50 px-4 py-2.5 backdrop-blur-xl">
               <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
               <span className="text-[10px] font-bold uppercase tracking-[0.23em] text-white/90">
                 The Palmyra streaming experience
@@ -551,7 +591,11 @@ export default function WatchPage() {
 
               <a
                 href="#video-library"
-                className="inline-flex min-h-12 items-center justify-center gap-3 rounded-xl bg-red-600 px-6 py-3 text-sm font-bold text-white transition hover:bg-red-500"
+                className="inline-flex min-h-12 items-center justify-center gap-3 rounded-xl px-6 py-3 text-sm font-bold transition hover:scale-[1.02]"
+                style={{
+                  backgroundColor: "#dc2626",
+                  color: "#ffffff",
+                }}
               >
                 <PlayIcon size={17} />
                 Start watching
@@ -559,7 +603,11 @@ export default function WatchPage() {
 
               <Link
                 href="/store"
-                className="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/25 bg-white/[0.07] px-6 py-3 text-sm font-semibold text-white backdrop-blur-md transition hover:bg-white hover:text-black"
+                className="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/25 px-6 py-3 text-sm font-semibold text-white backdrop-blur-md transition hover:border-red-500 hover:bg-red-600"
+                style={{
+                  backgroundColor: "rgba(255,255,255,0.07)",
+                  color: "#ffffff",
+                }}
               >
                 Explore Palmyra Store
                 <span className="ml-2">↗</span>
@@ -574,7 +622,7 @@ export default function WatchPage() {
                   <button
                     key={video.id}
                     type="button"
-                    onClick={() => selectFeatured(index)}
+                    onClick={() => setFeaturedIndex(index)}
                     aria-label={`Play featured video ${index + 1}`}
                     aria-pressed={index === featuredIndex}
                     className={`h-1.5 rounded-full transition-all duration-300 ${
@@ -623,7 +671,7 @@ export default function WatchPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.035] px-4 py-3 lg:w-[380px]">
+          <div className="flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.035] px-4 py-3 transition focus-within:border-red-500/50 lg:w-[380px]">
 
             <span className="text-zinc-500">
               <SearchIcon />
@@ -632,12 +680,10 @@ export default function WatchPage() {
             <input
               type="search"
               value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-              }}
+              onChange={(event) => setSearch(event.target.value)}
               placeholder="Search videos, creators..."
               aria-label="Search videos"
-              className="w-full bg-transparent text-sm text-white outline-none placeholder:text-zinc-600"
+              className="w-full min-w-0 bg-transparent text-sm text-white outline-none placeholder:text-zinc-600"
             />
 
             {search && (
@@ -645,7 +691,7 @@ export default function WatchPage() {
                 type="button"
                 onClick={() => setSearch("")}
                 aria-label="Clear search"
-                className="text-xs font-bold text-zinc-400 transition hover:text-white"
+                className="shrink-0 text-xs font-bold text-zinc-400 transition hover:text-red-400"
               >
                 Clear
               </button>
@@ -656,7 +702,7 @@ export default function WatchPage() {
         </div>
 
         {/* CATEGORY FILTERS */}
-        <div className="mt-9 flex gap-2 overflow-x-auto pb-3">
+        <div className="mt-9 flex gap-2 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 
           {["All", ...categories].map((category) => {
             const isActive = activeCategory === category;
@@ -669,7 +715,7 @@ export default function WatchPage() {
                 aria-pressed={isActive}
                 className={`shrink-0 rounded-full border px-5 py-2.5 text-xs font-bold transition ${
                   isActive
-                    ? "border-red-500 bg-red-600 text-white"
+                    ? "border-red-500 bg-red-600 text-white shadow-lg shadow-red-950/30"
                     : "border-white/10 bg-white/[0.025] text-zinc-400 hover:border-white/30 hover:text-white"
                 }`}
               >
@@ -721,19 +767,7 @@ export default function WatchPage() {
       </section>
 
       {/* LOADING STATE */}
-      {loadingVideos && (
-        <section className="mx-auto max-w-[1440px] px-5 pb-16 sm:px-10 lg:px-16">
-
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-
-            {Array.from({ length: 6 }).map((_, index) => (
-              <VideoSkeleton key={index} />
-            ))}
-
-          </div>
-
-        </section>
-      )}
+      {loadingVideos && <LoadingLibrary />}
 
       {/* ERROR STATE */}
       {!loadingVideos && loadError && (
@@ -741,18 +775,23 @@ export default function WatchPage() {
 
           <div className="rounded-3xl border border-red-500/20 bg-red-500/[0.05] px-5 py-16 text-center">
 
-            <h3 className="text-xl font-bold">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-red-500/20 bg-red-500/10 text-red-400">
+              <SearchIcon />
+            </div>
+
+            <h3 className="mt-5 text-xl font-bold">
               Unable to load videos
             </h3>
 
-            <p className="mt-2 text-sm text-zinc-400">
+            <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-zinc-400">
               {loadError}
             </p>
 
             <button
               type="button"
               onClick={() => setRetryCount((count) => count + 1)}
-              className="mt-6 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold transition hover:bg-red-500"
+              className="mt-6 rounded-xl px-5 py-3 text-sm font-bold text-white transition hover:bg-red-500"
+              style={{ backgroundColor: "#dc2626" }}
             >
               Try again
             </button>
@@ -800,7 +839,7 @@ export default function WatchPage() {
 
                 <div className="mb-5 flex items-end justify-between gap-4">
 
-                  <div>
+                  <div className="min-w-0">
 
                     <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-red-500">
                       Explore collection
@@ -823,31 +862,29 @@ export default function WatchPage() {
 
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
+                  {categoryVideos.length > 2 && (
+                    <div className="flex shrink-0 items-center gap-2">
 
-                    {categoryVideos.length > 2 && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => scrollCategory(category, "left")}
-                          aria-label={`Scroll ${category} videos left`}
-                          className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-white transition hover:border-red-500 hover:bg-red-600"
-                        >
-                          <ArrowIcon direction="left" />
-                        </button>
+                      <button
+                        type="button"
+                        onClick={() => scrollCategory(category, "left")}
+                        aria-label={`Scroll ${category} videos left`}
+                        className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-white transition hover:border-red-500 hover:bg-red-600"
+                      >
+                        <ArrowIcon direction="left" />
+                      </button>
 
-                        <button
-                          type="button"
-                          onClick={() => scrollCategory(category, "right")}
-                          aria-label={`Scroll ${category} videos right`}
-                          className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-white transition hover:border-red-500 hover:bg-red-600"
-                        >
-                          <ArrowIcon direction="right" />
-                        </button>
-                      </>
-                    )}
+                      <button
+                        type="button"
+                        onClick={() => scrollCategory(category, "right")}
+                        aria-label={`Scroll ${category} videos right`}
+                        className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-white transition hover:border-red-500 hover:bg-red-600"
+                      >
+                        <ArrowIcon direction="right" />
+                      </button>
 
-                  </div>
+                    </div>
+                  )}
 
                 </div>
 
@@ -855,7 +892,7 @@ export default function WatchPage() {
                   ref={(element) => {
                     rowRefs.current[category] = element;
                   }}
-                  className="scrollbar-hide flex snap-x snap-mandatory gap-4 overflow-x-auto pb-5 sm:gap-5"
+                  className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-5"
                 >
 
                   {categoryVideos.map((video) => (
@@ -892,7 +929,7 @@ export default function WatchPage() {
                 : "No videos found"}
             </h3>
 
-            <p className="mt-2 text-sm text-zinc-500">
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-zinc-500">
               {libraryVideos.length === 0
                 ? "Videos added and made visible through Admin will appear here."
                 : "Try another search or select a different category."}
@@ -901,7 +938,8 @@ export default function WatchPage() {
             <button
               type="button"
               onClick={clearFilters}
-              className="mt-6 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold transition hover:bg-red-500"
+              className="mt-6 rounded-xl px-5 py-3 text-sm font-bold text-white transition hover:bg-red-500"
+              style={{ backgroundColor: "#dc2626" }}
             >
               Show all videos
             </button>
@@ -917,10 +955,11 @@ export default function WatchPage() {
         <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#1a1010] via-[#101010] to-[#080808] p-7 sm:p-12">
 
           <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-red-600/10 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 -left-16 h-56 w-56 rounded-full bg-red-600/[0.06] blur-3xl" />
 
           <div className="relative flex flex-col justify-between gap-8 sm:flex-row sm:items-center">
 
-            <div>
+            <div className="max-w-2xl">
 
               <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-red-500">
                 Stay in the game
@@ -939,10 +978,17 @@ export default function WatchPage() {
 
             <Link
               href="/store"
-              className="inline-flex min-h-12 shrink-0 items-center justify-center gap-3 rounded-xl bg-white px-6 py-3 text-sm font-bold text-black transition hover:bg-red-500 hover:text-white"
+              className="inline-flex min-h-12 shrink-0 items-center justify-center gap-3 rounded-xl px-6 py-3 text-sm font-bold transition duration-200 hover:scale-[1.03] hover:shadow-lg hover:shadow-red-950/40"
+              style={{
+                backgroundColor: "#dc2626",
+                color: "#ffffff",
+                border: "1px solid #dc2626",
+              }}
             >
-              Explore the store
-              <span aria-hidden="true">↗</span>
+              <span style={{ color: "#ffffff" }}>Explore the store</span>
+              <span aria-hidden="true" style={{ color: "#ffffff" }}>
+                ↗
+              </span>
             </Link>
 
           </div>
