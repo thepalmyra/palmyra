@@ -1,4 +1,3 @@
-
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -25,7 +24,7 @@ export const metadata: Metadata = {
   },
   description:
     "Discover Palmyra — original videos, football culture, sportswear and accessories.",
-  metadataBase: new URL("https://palmyra.vercel.app"),
+  metadataBase: new URL("https://palmyras.vercel.app"),
   applicationName: "Palmyra",
   icons: {
     icon: "/favicon.ico",
