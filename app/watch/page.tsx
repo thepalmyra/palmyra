@@ -43,6 +43,33 @@ type WatchProduct = {
   is_out_of_stock: boolean;
 };
 
+const driveFeatures = [
+  {
+    title: "Football",
+    subtitle: "Feel the game.",
+    image:
+      "https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1200&q=85",
+  },
+  {
+    title: "Sports",
+    subtitle: "Push beyond limits.",
+    image:
+      "https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=1200&q=85",
+  },
+  {
+    title: "Lifestyle",
+    subtitle: "Live your identity.",
+    image:
+      "https://images.unsplash.com/photo-1523398002811-999ca8dec234?auto=format&fit=crop&w=1200&q=85",
+  },
+  {
+    title: "Gym",
+    subtitle: "Build your strength.",
+    image:
+      "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=1200&q=85",
+  },
+];
+
 function getBannerVideoUrl(videoId: string): string {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(
     /\/+$/,
@@ -225,6 +252,40 @@ function VideoCard({ video }: { video: ManagedVideo }) {
   );
 }
 
+function DriveFeatureCard({
+  feature,
+}: {
+  feature: (typeof driveFeatures)[number];
+}) {
+  return (
+    <article className="group relative aspect-[4/5] min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#151515]">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={feature.image}
+        alt={`${feature.title} — Palmyra`}
+        loading="lazy"
+        className="absolute inset-0 h-full w-full object-cover transition duration-700 ease-out group-hover:scale-105"
+      />
+
+      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent opacity-90" />
+
+      <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
+        <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-red-400">
+          Palmyra culture
+        </p>
+
+        <h3 className="palmyra-heading mt-2 text-2xl text-white sm:text-3xl">
+          {feature.title}
+        </h3>
+
+        <p className="mt-1 text-xs text-white/70">
+          {feature.subtitle}
+        </p>
+      </div>
+    </article>
+  );
+}
+
 function ProductCard({ product }: { product: WatchProduct }) {
   const [imageError, setImageError] = useState(false);
 
@@ -250,20 +311,20 @@ function ProductCard({ product }: { product: WatchProduct }) {
               onError={() => setImageError(true)}
             />
           ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#1b1b1b] to-[#0d0d0d]">
+            <div className="relative flex h-full w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#1b1b1b] to-[#0d0d0d]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={FALLBACK_PRODUCT_IMAGE}
                 alt=""
-                className="h-full w-full object-cover opacity-40"
+                className="absolute inset-0 h-full w-full object-cover opacity-40"
                 onError={(event) => {
                   event.currentTarget.style.display = "none";
                 }}
               />
-              <span className="palmyra-wordmark absolute text-3xl text-white/20">
+              <span className="palmyra-wordmark relative text-3xl text-white/20">
                 PALMYRA
               </span>
-              <span className="absolute bottom-5 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">
+              <span className="relative text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">
                 Product image
               </span>
             </div>
@@ -303,7 +364,7 @@ function ProductCard({ product }: { product: WatchProduct }) {
           </span>
         </div>
 
-        <div className="p-4 sm:p-5">
+        <div className="p-3 sm:p-4">
           <p className="mb-2 text-[9px] font-bold uppercase tracking-[0.2em] text-red-400">
             {product.category || "Palmyra Collection"}
           </p>
@@ -318,7 +379,7 @@ function ProductCard({ product }: { product: WatchProduct }) {
             </p>
           )}
 
-          <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-base font-extrabold text-white">
               {formatPrice(product.price)}
             </span>
@@ -330,7 +391,7 @@ function ProductCard({ product }: { product: WatchProduct }) {
             )}
           </div>
 
-          <div className="mt-4 flex min-h-10 items-center justify-center gap-2 rounded-lg bg-red-600 px-3 py-2.5 text-xs font-extrabold text-white transition group-hover:bg-red-500">
+          <div className="mt-3 flex min-h-9 items-center justify-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-xs font-extrabold text-white transition group-hover:bg-red-500">
             View product
             <ArrowIcon />
           </div>
@@ -766,12 +827,10 @@ export default function WatchPage() {
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(185,28,28,0.20),_transparent_50%)]" />
         )}
 
-        {/* CINEMATIC OVERLAYS */}
         <div className="absolute inset-0 bg-gradient-to-r from-black via-black/75 to-black/20" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#080808] via-black/10 to-black/30" />
         <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,0.35),transparent_75%)]" />
 
-        {/* HERO CONTENT */}
         <div className="relative z-10 mx-auto flex min-h-[690px] w-full max-w-[1440px] items-end px-5 pb-16 pt-28 sm:min-h-[720px] sm:px-10 sm:pb-20 lg:min-h-0 lg:items-center lg:px-16 lg:pb-16 lg:pt-20">
 
           <div className="w-full max-w-4xl">
@@ -849,7 +908,6 @@ export default function WatchPage() {
 
           </div>
 
-          {/* EDITORIAL HERO SIDE DETAIL */}
           <div className="absolute bottom-12 right-10 hidden max-w-[230px] border-l border-red-500/70 pl-5 xl:block">
             <p className="text-[9px] font-bold uppercase tracking-[0.25em] text-red-400">
               More than entertainment
@@ -1176,13 +1234,50 @@ export default function WatchPage() {
       )}
 
       {/* =========================================
-          PALMYRA STORE COLLECTION
+          PALMYRA FEATURED VISUAL COLLECTION
+          FOOTBALL / SPORTS / LIFESTYLE / GYM
       ========================================= */}
-      <section className="relative border-y border-white/[0.07] bg-[#0b0b0b]">
+      <section className="border-y border-white/[0.07] bg-[#0b0b0b]">
 
         <div className="mx-auto max-w-[1440px] px-5 py-16 sm:px-10 sm:py-20 lg:px-16">
 
-          <div className="mb-9 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+          <div className="mb-8">
+            <p className="palmyra-eyebrow text-red-500">
+              Find your passion
+            </p>
+
+            <h2 className="palmyra-heading mt-3 text-3xl sm:text-5xl">
+              Find your <span className="text-red-500">drive.</span>
+            </h2>
+
+            <p className="mt-3 max-w-xl text-sm leading-6 text-zinc-400">
+              From the pitch to the gym, discover the culture,
+              movement and lifestyle that drive you.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+            {driveFeatures.map((feature) => (
+              <DriveFeatureCard
+                key={feature.title}
+                feature={feature}
+              />
+            ))}
+          </div>
+
+        </div>
+
+      </section>
+
+      {/* =========================================
+          PALMYRA STORE COLLECTION
+          ONLY TWO PRODUCTS
+      ========================================= */}
+      <section className="relative border-b border-white/[0.07] bg-[#080808]">
+
+        <div className="mx-auto max-w-[1440px] px-5 py-16 sm:px-10 sm:py-20 lg:px-16">
+
+          <div className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
 
             <div>
               <p className="palmyra-eyebrow text-red-500">
@@ -1212,19 +1307,26 @@ export default function WatchPage() {
           </div>
 
           {loadingProducts ? (
-            <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-3">
-              {Array.from({ length: 6 }).map((_, index) => (
-                <ProductSkeleton key={index} />
-              ))}
+            <div className="flex gap-4 overflow-hidden sm:gap-5">
+              <div className="w-[48%] min-w-[48%] sm:w-[32%] sm:min-w-[32%]">
+                <ProductSkeleton />
+              </div>
+              <div className="w-[48%] min-w-[48%] sm:w-[32%] sm:min-w-[32%]">
+                <ProductSkeleton />
+              </div>
             </div>
           ) : products.length > 0 ? (
-            <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-3">
-              {products.map((product) => (
-                <ProductCard
+            <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-5">
+
+              {products.slice(0, 2).map((product) => (
+                <div
                   key={product.id}
-                  product={product}
-                />
+                  className="w-[48%] min-w-[48%] snap-start sm:w-[32%] sm:min-w-[32%]"
+                >
+                  <ProductCard product={product} />
+                </div>
               ))}
+
             </div>
           ) : (
             <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] px-5 py-12 text-center">
