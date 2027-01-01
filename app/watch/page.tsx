@@ -173,7 +173,7 @@ function VideoCard({ video }: { video: ManagedVideo }) {
           src={getThumbnail(video)}
           alt={title}
           loading="lazy"
-          className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+          className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-105"
           onError={(event) => {
             const image = event.currentTarget;
 
@@ -184,7 +184,7 @@ function VideoCard({ video }: { video: ManagedVideo }) {
           }}
         />
 
-        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-black/20" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-black/20 transition duration-500 group-hover:from-black/95" />
 
         <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full border border-white/10 bg-black/70 px-3 py-1.5 backdrop-blur-md">
           <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
@@ -204,7 +204,7 @@ function VideoCard({ video }: { video: ManagedVideo }) {
             {video.category || "Videos"}
           </span>
 
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-black transition group-hover:bg-red-600 group-hover:text-white">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-black transition duration-300 group-hover:bg-red-600 group-hover:text-white">
             <PlayIcon size={16} />
           </span>
         </div>
@@ -239,7 +239,6 @@ function ProductCard({ product }: { product: WatchProduct }) {
       className="group block min-w-0"
     >
       <article className="overflow-hidden rounded-2xl border border-white/[0.09] bg-[#111111] transition duration-300 hover:-translate-y-1 hover:border-red-500/40 hover:shadow-xl hover:shadow-red-950/10">
-        {/* PRODUCT IMAGE */}
         <div className="relative aspect-[4/5] overflow-hidden bg-[#191919]">
           {!imageError && product.image ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -252,10 +251,19 @@ function ProductCard({ product }: { product: WatchProduct }) {
             />
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#1b1b1b] to-[#0d0d0d]">
-              <span className="palmyra-wordmark text-3xl text-white/20">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={FALLBACK_PRODUCT_IMAGE}
+                alt=""
+                className="h-full w-full object-cover opacity-40"
+                onError={(event) => {
+                  event.currentTarget.style.display = "none";
+                }}
+              />
+              <span className="palmyra-wordmark absolute text-3xl text-white/20">
                 PALMYRA
               </span>
-              <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-600">
+              <span className="absolute bottom-5 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">
                 Product image
               </span>
             </div>
@@ -263,7 +271,6 @@ function ProductCard({ product }: { product: WatchProduct }) {
 
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-70" />
 
-          {/* PRODUCT STATUS */}
           <div className="absolute left-3 top-3 flex flex-wrap gap-2">
             {product.is_out_of_stock && (
               <span className="rounded-md border border-red-500/30 bg-red-600 px-2.5 py-1.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-lg">
@@ -291,13 +298,11 @@ function ProductCard({ product }: { product: WatchProduct }) {
               )}
           </div>
 
-          {/* VIEW PRODUCT ARROW */}
           <span className="absolute bottom-3 right-3 flex h-10 w-10 translate-y-2 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white opacity-0 backdrop-blur-md transition duration-300 group-hover:translate-y-0 group-hover:opacity-100">
             <ArrowIcon />
           </span>
         </div>
 
-        {/* PRODUCT DETAILS */}
         <div className="p-4 sm:p-5">
           <p className="mb-2 text-[9px] font-bold uppercase tracking-[0.2em] text-red-400">
             {product.category || "Palmyra Collection"}
@@ -397,8 +402,8 @@ export default function WatchPage() {
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  // These are the three permanent Palmyra banner videos.
-  // They remain separate from Admin-managed video content.
+  // These three permanent Palmyra banner videos remain independent
+  // of Admin-managed video content.
   const featuredVideos = useMemo(
     () =>
       videos.filter(
@@ -518,7 +523,7 @@ export default function WatchPage() {
       }
     }
 
-    loadVideos();
+    void loadVideos();
 
     return () => {
       cancelled = true;
@@ -607,7 +612,7 @@ export default function WatchPage() {
     }
   }, [featuredIndex, featuredVideoUrl]);
 
-  // Only Admin-managed videos are included in the video library.
+  // Only Admin-managed videos appear in the video library.
   const libraryVideos = useMemo(
     () =>
       adminVideos.filter((video) =>
@@ -717,8 +722,8 @@ export default function WatchPage() {
   return (
     <main className="min-h-screen overflow-hidden bg-[#080808] text-white">
 
-      {/* CINEMATIC HERO */}
-      <section className="relative isolate min-h-[620px] overflow-hidden bg-[#090909] sm:min-h-[700px] lg:min-h-[790px]">
+      {/* CINEMATIC RESPONSIVE HERO */}
+      <section className="watch-hero relative isolate flex min-h-[690px] overflow-hidden bg-[#080808] sm:min-h-[720px] lg:min-h-0 lg:aspect-[12/5] lg:max-h-[850px]">
 
         {featuredVideo && featuredVideoUrl && !bannerError && (
           <video
@@ -737,7 +742,7 @@ export default function WatchPage() {
               setBannerError(true);
             }}
             aria-label="Featured Palmyra banner video"
-            className="absolute inset-0 h-full w-full object-cover"
+            className="absolute inset-0 h-full w-full object-cover object-center"
           >
             <source src={featuredVideoUrl} type="video/mp4" />
           </video>
@@ -749,7 +754,7 @@ export default function WatchPage() {
             <img
               src={featuredVideo.thumbnail || FALLBACK_THUMBNAIL}
               alt="Palmyra featured video"
-              className="h-full w-full object-cover opacity-60"
+              className="h-full w-full object-cover object-center opacity-60"
               onError={(event) => {
                 event.currentTarget.src = FALLBACK_THUMBNAIL;
               }}
@@ -758,19 +763,22 @@ export default function WatchPage() {
         )}
 
         {!featuredVideo && (
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(185,28,28,0.16),_transparent_50%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(185,28,28,0.20),_transparent_50%)]" />
         )}
 
+        {/* CINEMATIC OVERLAYS */}
         <div className="absolute inset-0 bg-gradient-to-r from-black via-black/75 to-black/20" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#080808] via-black/10 to-black/30" />
+        <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,0.35),transparent_75%)]" />
 
-        <div className="relative z-10 mx-auto flex min-h-[620px] max-w-[1440px] items-end px-5 pb-16 pt-28 sm:min-h-[700px] sm:px-10 sm:pb-20 lg:min-h-[790px] lg:px-16 lg:pb-24">
+        {/* HERO CONTENT */}
+        <div className="relative z-10 mx-auto flex min-h-[690px] w-full max-w-[1440px] items-end px-5 pb-16 pt-28 sm:min-h-[720px] sm:px-10 sm:pb-20 lg:min-h-0 lg:items-center lg:px-16 lg:pb-16 lg:pt-20">
 
-          <div className="max-w-3xl">
+          <div className="w-full max-w-4xl">
 
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/50 px-4 py-2.5 backdrop-blur-xl">
               <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
-              <span className="text-[10px] font-bold uppercase tracking-[0.23em] text-white/90">
+              <span className="text-[9px] font-bold uppercase tracking-[0.23em] text-white/90 sm:text-[10px]">
                 The Palmyra streaming experience
               </span>
             </div>
@@ -779,28 +787,24 @@ export default function WatchPage() {
               Culture. Sport. Identity.
             </p>
 
-            <h1 className="palmyra-heading text-5xl leading-[0.91] sm:text-7xl lg:text-[88px]">
-              Your world.
+            <h1 className="palmyra-heading max-w-4xl text-[clamp(3.1rem,8vw,7rem)] leading-[0.9] tracking-tight">
+              YOUR WORLD.
               <br />
-              Your <span className="text-red-500">game.</span>
+              YOUR <span className="text-red-500">GAME.</span>
               <br />
-              Your stories.
+              YOUR STORIES.
             </h1>
 
-            <p className="mt-6 max-w-xl text-sm leading-7 text-zinc-300 sm:text-base sm:leading-8">
-              From football skills to Palmyra originals, discover
-              the videos that move your world.
+            <p className="mt-6 max-w-xl text-sm leading-7 text-zinc-200 sm:text-base sm:leading-8">
+              Discover the moments, people and stories that move
+              culture forward.
             </p>
 
-            <div className="mt-8 flex flex-wrap gap-3">
+            <div className="mt-8 flex flex-col gap-3 min-[420px]:flex-row">
 
               <a
                 href="#video-library"
-                className="inline-flex min-h-12 items-center justify-center gap-3 rounded-xl px-6 py-3 text-sm font-bold transition hover:scale-[1.02]"
-                style={{
-                  backgroundColor: "#dc2626",
-                  color: "#ffffff",
-                }}
+                className="group inline-flex min-h-12 items-center justify-center gap-3 rounded-xl bg-red-600 px-6 py-3 text-xs font-extrabold uppercase tracking-[0.12em] text-white shadow-lg shadow-red-950/30 transition duration-300 hover:scale-[1.02] hover:bg-red-500"
               >
                 <PlayIcon size={17} />
                 Start watching
@@ -808,14 +812,10 @@ export default function WatchPage() {
 
               <Link
                 href="/store"
-                className="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/25 px-6 py-3 text-sm font-semibold text-white backdrop-blur-md transition hover:border-red-500 hover:bg-red-600"
-                style={{
-                  backgroundColor: "rgba(255,255,255,0.07)",
-                  color: "#ffffff",
-                }}
+                className="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/25 bg-white/[0.07] px-6 py-3 text-xs font-bold uppercase tracking-[0.12em] text-white backdrop-blur-md transition duration-300 hover:border-red-500 hover:bg-red-600"
               >
-                Explore Palmyra Store
-                <span className="ml-2">↗</span>
+                Explore Store
+                <span className="ml-3 text-base">↗</span>
               </Link>
 
             </div>
@@ -848,9 +848,31 @@ export default function WatchPage() {
             )}
 
           </div>
+
+          {/* EDITORIAL HERO SIDE DETAIL */}
+          <div className="absolute bottom-12 right-10 hidden max-w-[230px] border-l border-red-500/70 pl-5 xl:block">
+            <p className="text-[9px] font-bold uppercase tracking-[0.25em] text-red-400">
+              More than entertainment
+            </p>
+            <p className="mt-3 text-sm font-semibold leading-6 text-white/80">
+              Stories that inspire.
+              <br />
+              Moments that connect.
+              <br />
+              A culture that moves.
+            </p>
+          </div>
+
         </div>
 
         <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-32 bg-gradient-to-t from-[#080808] to-transparent" />
+
+        <div className="pointer-events-none absolute right-5 top-1/2 z-10 hidden -translate-y-1/2 select-none lg:block">
+          <span className="palmyra-heading text-[10px] uppercase tracking-[0.45em] text-white/35 [writing-mode:vertical-rl]">
+            PALMYRA WATCH
+          </span>
+        </div>
+
       </section>
 
       {/* DISCOVERY INTRO */}
@@ -910,7 +932,8 @@ export default function WatchPage() {
         <div className="mt-9 flex gap-2 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 
           {["All", ...categories].map((category) => {
-            const isActive = activeCategory === category;
+            const isActive =
+              activeCategory.toLowerCase() === category.toLowerCase();
 
             return (
               <button
@@ -918,7 +941,7 @@ export default function WatchPage() {
                 type="button"
                 onClick={() => setActiveCategory(category)}
                 aria-pressed={isActive}
-                className={`shrink-0 rounded-full border px-5 py-2.5 text-xs font-bold transition ${
+                className={`shrink-0 rounded-full border px-5 py-2.5 text-xs font-bold transition duration-300 ${
                   isActive
                     ? "border-red-500 bg-red-600 text-white shadow-lg shadow-red-950/30"
                     : "border-white/10 bg-white/[0.025] text-zinc-400 hover:border-white/30 hover:text-white"
@@ -935,7 +958,7 @@ export default function WatchPage() {
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-5">
 
           <div>
-            <h3 className="text-lg font-bold">
+            <h3 className="palmyra-section-title text-lg">
               {activeCategory === "All" ? "All videos" : activeCategory}
             </h3>
 
@@ -995,8 +1018,7 @@ export default function WatchPage() {
             <button
               type="button"
               onClick={() => setRetryCount((count) => count + 1)}
-              className="mt-6 rounded-xl px-5 py-3 text-sm font-bold text-white transition hover:bg-red-500"
-              style={{ backgroundColor: "#dc2626" }}
+              className="mt-6 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-red-500"
             >
               Try again
             </button>
@@ -1103,7 +1125,7 @@ export default function WatchPage() {
                   {categoryVideos.map((video) => (
                     <div
                       key={video.id}
-                      className="w-[82%] min-w-[82%] snap-start sm:w-[48%] sm:min-w-[48%] lg:w-[32%] lg:min-w-[32%]"
+                      className="w-[86%] min-w-[86%] snap-start min-[480px]:w-[70%] min-[480px]:min-w-[70%] sm:w-[48%] sm:min-w-[48%] lg:w-[32%] lg:min-w-[32%]"
                     >
                       <VideoCard video={video} />
                     </div>
@@ -1143,8 +1165,7 @@ export default function WatchPage() {
             <button
               type="button"
               onClick={clearFilters}
-              className="mt-6 rounded-xl px-5 py-3 text-sm font-bold text-white transition hover:bg-red-500"
-              style={{ backgroundColor: "#dc2626" }}
+              className="mt-6 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-red-500"
             >
               Show all videos
             </button>
@@ -1253,17 +1274,10 @@ export default function WatchPage() {
 
             <Link
               href="/store"
-              className="inline-flex min-h-12 shrink-0 items-center justify-center gap-3 rounded-xl px-6 py-3 text-sm font-bold transition duration-200 hover:scale-[1.03] hover:shadow-lg hover:shadow-red-950/40"
-              style={{
-                backgroundColor: "#dc2626",
-                color: "#ffffff",
-                border: "1px solid #dc2626",
-              }}
+              className="inline-flex min-h-12 shrink-0 items-center justify-center gap-3 rounded-xl border border-red-600 bg-red-600 px-6 py-3 text-sm font-bold text-white transition duration-200 hover:scale-[1.03] hover:border-red-500 hover:bg-red-500 hover:shadow-lg hover:shadow-red-950/40"
             >
-              <span style={{ color: "#ffffff" }}>Explore the store</span>
-              <span aria-hidden="true" style={{ color: "#ffffff" }}>
-                ↗
-              </span>
+              Explore the store
+              <span aria-hidden="true">↗</span>
             </Link>
 
           </div>
