@@ -239,10 +239,8 @@ function ProductCard({ product }: { product: WatchProduct }) {
       className="group block min-w-0"
     >
       <article className="overflow-hidden rounded-2xl border border-white/[0.09] bg-[#111111] transition duration-300 hover:-translate-y-1 hover:border-red-500/40 hover:shadow-xl hover:shadow-red-950/10">
-
         {/* PRODUCT IMAGE */}
         <div className="relative aspect-[4/5] overflow-hidden bg-[#191919]">
-
           {!imageError && product.image ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -267,7 +265,6 @@ function ProductCard({ product }: { product: WatchProduct }) {
 
           {/* PRODUCT STATUS */}
           <div className="absolute left-3 top-3 flex flex-wrap gap-2">
-
             {product.is_out_of_stock && (
               <span className="rounded-md border border-red-500/30 bg-red-600 px-2.5 py-1.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-lg">
                 Out of Stock
@@ -292,19 +289,16 @@ function ProductCard({ product }: { product: WatchProduct }) {
                   % OFF
                 </span>
               )}
-
           </div>
 
           {/* VIEW PRODUCT ARROW */}
           <span className="absolute bottom-3 right-3 flex h-10 w-10 translate-y-2 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white opacity-0 backdrop-blur-md transition duration-300 group-hover:translate-y-0 group-hover:opacity-100">
             <ArrowIcon />
           </span>
-
         </div>
 
         {/* PRODUCT DETAILS */}
         <div className="p-4 sm:p-5">
-
           <p className="mb-2 text-[9px] font-bold uppercase tracking-[0.2em] text-red-400">
             {product.category || "Palmyra Collection"}
           </p>
@@ -320,7 +314,6 @@ function ProductCard({ product }: { product: WatchProduct }) {
           )}
 
           <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1">
-
             <span className="text-base font-extrabold text-white">
               {formatPrice(product.price)}
             </span>
@@ -330,14 +323,12 @@ function ProductCard({ product }: { product: WatchProduct }) {
                 {formatPrice(product.original_price!)}
               </span>
             )}
-
           </div>
 
           <div className="mt-4 flex min-h-10 items-center justify-center gap-2 rounded-lg bg-red-600 px-3 py-2.5 text-xs font-extrabold text-white transition group-hover:bg-red-500">
             View product
             <ArrowIcon />
           </div>
-
         </div>
       </article>
     </Link>
@@ -1200,14 +1191,14 @@ export default function WatchPage() {
           </div>
 
           {loadingProducts ? (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              {Array.from({ length: 4 }).map((_, index) => (
+            <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-3">
+              {Array.from({ length: 6 }).map((_, index) => (
                 <ProductSkeleton key={index} />
               ))}
             </div>
           ) : products.length > 0 ? (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
-              {products.slice(0, 8).map((product) => (
+            <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-3">
+              {products.map((product) => (
                 <ProductCard
                   key={product.id}
                   product={product}
@@ -1224,18 +1215,6 @@ export default function WatchPage() {
                 className="mt-4 inline-flex items-center gap-2 text-xs font-bold text-red-400 transition hover:text-red-300"
               >
                 Visit Store
-                <span>↗</span>
-              </Link>
-            </div>
-          )}
-
-          {products.length > 8 && (
-            <div className="mt-8 text-center">
-              <Link
-                href="/store"
-                className="inline-flex min-h-12 items-center justify-center gap-3 rounded-xl bg-red-600 px-7 py-3 text-sm font-extrabold text-white transition hover:bg-red-500"
-              >
-                View all products
                 <span>↗</span>
               </Link>
             </div>
