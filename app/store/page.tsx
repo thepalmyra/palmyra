@@ -1,7 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { createClient } from "@/lib/supabase/client";
 
 type Product = {
@@ -42,10 +47,91 @@ type StoreVideo = {
   type: string;
 };
 
-const formatPrice = (price: number) =>
-  `₹${price.toLocaleString("en-IN", {
-    maximumFractionDigits: 0,
-  })}`;
+type CampaignSlide = {
+  number: string;
+  eyebrow: string;
+  lineOne: string;
+  lineTwo: string;
+  highlight: string;
+  description: string;
+  image: string;
+  imageAlt: string;
+  panelEyebrow: string;
+  panelTitle: string[];
+  panelDescription: string;
+  panelFooter: string;
+};
+
+const campaignSlides: CampaignSlide[] = [
+  {
+    number: "01",
+    eyebrow: "BEYOND THE ORDINARY",
+    lineOne: "BUILT TO",
+    lineTwo: "MOVE.",
+    highlight: "MADE TO MATTER.",
+    description:
+      "Sport-inspired essentials. Everyday versatility. Discover apparel and accessories designed to move with your life and express who you are.",
+    image:
+      "https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=2400&q=90",
+    imageAlt: "Athlete training in a high-performance sports environment",
+    panelEyebrow: "THE EVERYDAY STANDARD",
+    panelTitle: ["MOVE", "WITH", "PURPOSE."],
+    panelDescription:
+      "Sport. Culture. Identity. A collection built around the way you move through life.",
+    panelFooter: "Wear your passion.",
+  },
+  {
+    number: "02",
+    eyebrow: "MADE FOR THE MOMENT",
+    lineOne: "PUSH",
+    lineTwo: "FURTHER.",
+    highlight: "GO BEYOND.",
+    description:
+      "Built around movement, ambition and the everyday pursuit of something better. Find essentials that keep up with your journey.",
+    image:
+      "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=2400&q=90",
+    imageAlt: "Modern athletic training environment",
+    panelEyebrow: "THE PERFORMANCE MINDSET",
+    panelTitle: ["FOCUS", "ON", "FORWARD."],
+    panelDescription:
+      "Every step has direction. Every effort has purpose. Keep moving beyond limits.",
+    panelFooter: "Own your journey.",
+  },
+  {
+    number: "03",
+    eyebrow: "YOUR EVERYDAY. YOUR IDENTITY.",
+    lineOne: "OWN",
+    lineTwo: "YOUR",
+    highlight: "EVERYDAY.",
+    description:
+      "From active moments to everyday life, discover versatile apparel and accessories made to become part of your personal style.",
+    image:
+      "https://images.unsplash.com/photo-1552674605-db6ffd4facb5?auto=format&fit=crop&w=2400&q=90",
+    imageAlt: "Runner moving through an outdoor training route",
+    panelEyebrow: "EVERYDAY ESSENTIALS",
+    panelTitle: ["STYLE", "IN", "MOTION."],
+    panelDescription:
+      "A confident approach to everyday movement, personal expression and modern sports culture.",
+    panelFooter: "Live your style.",
+  },
+  {
+    number: "04",
+    eyebrow: "SPORT. CULTURE. IDENTITY.",
+    lineOne: "MORE",
+    lineTwo: "THAN",
+    highlight: "A LOOK.",
+    description:
+      "Palmyra brings sport-inspired design and everyday versatility together. Discover a collection with a mindset of its own.",
+    image:
+      "https://images.unsplash.com/photo-1538805060514-97d9cc17730c?auto=format&fit=crop&w=2400&q=90",
+    imageAlt: "Athlete running during an outdoor workout",
+    panelEyebrow: "THE PALMYRA MINDSET",
+    panelTitle: ["WEAR", "YOUR", "IDENTITY."],
+    panelDescription:
+      "More than what you wear. A reflection of your passion, your energy and your everyday.",
+    panelFooter: "Be unmistakably you.",
+  },
+];
 
 const lifestyleImages = [
   {
@@ -53,46 +139,49 @@ const lifestyleImages = [
     subtitle: "Football. Focus. Fire.",
     image:
       "https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1100&q=85",
-    position: "center",
   },
   {
     title: "THE GRIND",
     subtitle: "Built through discipline.",
     image:
       "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=1100&q=85",
-    position: "center",
   },
   {
     title: "THE TRAINING",
     subtitle: "Every rep has a purpose.",
     image:
       "https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=1100&q=85",
-    position: "center",
   },
   {
     title: "THE RUN",
     subtitle: "Find your own pace.",
     image:
       "https://images.unsplash.com/photo-1552674605-db6ffd4facb5?auto=format&fit=crop&w=1100&q=85",
-    position: "center",
   },
   {
     title: "THE CULTURE",
     subtitle: "A lifestyle in motion.",
     image:
       "https://images.unsplash.com/photo-1518611012118-696072aa579a?auto=format&fit=crop&w=1100&q=85",
-    position: "center",
   },
   {
     title: "THE ENERGY",
     subtitle: "Move beyond limits.",
     image:
       "https://images.unsplash.com/photo-1538805060514-97d9cc17730c?auto=format&fit=crop&w=1100&q=85",
-    position: "center",
   },
 ];
 
-function ArrowIcon({ className = "h-4 w-4" }: { className?: string }) {
+const formatPrice = (price: number) =>
+  `₹${price.toLocaleString("en-IN", {
+    maximumFractionDigits: 0,
+  })}`;
+
+function ArrowIcon({
+  className = "h-4 w-4",
+}: {
+  className?: string;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -136,7 +225,13 @@ function PlayIcon() {
   );
 }
 
-function ProductImage({ src, alt }: { src: string; alt: string }) {
+function ProductImage({
+  src,
+  alt,
+}: {
+  src: string;
+  alt: string;
+}) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -179,11 +274,16 @@ function getDiscount(product: Product) {
   }
 
   return Math.round(
-    ((product.originalPrice - product.price) / product.originalPrice) * 100
+    ((product.originalPrice - product.price) /
+      product.originalPrice) *
+      100
   );
 }
 
-function normalizeVideo(value: any, type: string): StoreVideo | null {
+function normalizeVideo(
+  value: any,
+  type: string
+): StoreVideo | null {
   if (!value || typeof value !== "object") return null;
 
   const youtubeId =
@@ -192,9 +292,13 @@ function normalizeVideo(value: any, type: string): StoreVideo | null {
     value.youtubeID ||
     "";
 
-  const id = String(value.id || youtubeId || value.video_id || "");
+  const id = String(
+    value.id || youtubeId || value.video_id || ""
+  );
 
-  const title = String(value.title || value.name || "Palmyra video");
+  const title = String(
+    value.title || value.name || "Palmyra video"
+  );
 
   const thumbnail =
     value.thumbnail ||
@@ -223,6 +327,366 @@ function getVideoArray(payload: any): any[] {
   if (Array.isArray(payload?.data)) return payload.data;
   if (Array.isArray(payload?.items)) return payload.items;
   return [];
+}
+
+function CampaignHero() {
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  const currentSlide = campaignSlides[activeSlide];
+
+  const nextSlide = useCallback(() => {
+    setActiveSlide((current) =>
+      (current + 1) % campaignSlides.length
+    );
+  }, []);
+
+  const previousSlide = useCallback(() => {
+    setActiveSlide((current) =>
+      (current - 1 + campaignSlides.length) %
+      campaignSlides.length
+    );
+  }, []);
+
+  useEffect(() => {
+    if (paused) return;
+
+    const timer = window.setInterval(() => {
+      setActiveSlide((current) =>
+        (current + 1) % campaignSlides.length
+      );
+    }, 6000);
+
+    return () => window.clearInterval(timer);
+  }, [paused]);
+
+  return (
+    <section
+      className="store-campaign relative isolate min-h-[790px] overflow-hidden border-b border-white/10 bg-[#080808] sm:min-h-[820px] lg:aspect-[12/5] lg:min-h-[650px] lg:h-auto"
+      aria-label="Palmyra collection campaigns"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+    >
+      {campaignSlides.map((slide, index) => (
+        <div
+          key={slide.number}
+          className={`store-campaign-background absolute inset-0 -z-30 ${
+            activeSlide === index
+              ? "store-campaign-background-active"
+              : "store-campaign-background-hidden"
+          }`}
+          aria-hidden="true"
+        >
+          <img
+            src={slide.image}
+            alt=""
+            fetchPriority={index === 0 ? "high" : "auto"}
+            onError={(event) => {
+              event.currentTarget.style.opacity = "0";
+            }}
+            className="h-full w-full object-cover object-center"
+          />
+        </div>
+      ))}
+
+      <div className="absolute inset-0 -z-20 bg-gradient-to-r from-black via-black/85 to-black/30" />
+      <div className="absolute inset-0 -z-20 bg-gradient-to-t from-[#080808] via-black/25 to-black/35" />
+      <div className="absolute inset-0 -z-20 bg-[radial-gradient(ellipse_at_78%_45%,rgba(180,15,35,0.18),transparent_50%)]" />
+
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 opacity-[0.055]"
+        style={{
+          backgroundImage:
+            "linear-gradient(rgba(255,255,255,.2) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.2) 1px, transparent 1px)",
+          backgroundSize: "90px 90px",
+          maskImage:
+            "linear-gradient(to right, black, transparent 85%)",
+        }}
+      />
+
+      <div className="relative mx-auto flex min-h-[790px] max-w-7xl flex-col justify-center px-5 pb-24 pt-10 sm:min-h-[820px] sm:px-8 sm:pb-28 sm:pt-12 md:px-12 lg:min-h-0 lg:h-full lg:pb-24 lg:pt-10">
+        <div className="grid w-full items-center gap-8 lg:grid-cols-[1.12fr_0.88fr] lg:gap-10">
+          <div
+            key={currentSlide.number}
+            className="store-campaign-copy relative z-10 max-w-3xl"
+          >
+            <div className="mb-6 flex flex-wrap items-center gap-3 sm:mb-8">
+              <div className="inline-flex items-center gap-3 rounded-full border border-white/15 bg-black/55 px-3 py-2 shadow-2xl backdrop-blur-xl sm:px-4 sm:py-2.5">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-sm font-black text-white sm:h-8 sm:w-8">
+                  P.
+                </span>
+                <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-white sm:text-xs sm:tracking-[0.22em]">
+                  The Palmyra Collection
+                </span>
+              </div>
+
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3 py-2.5 text-[9px] font-semibold uppercase tracking-[0.17em] text-zinc-300 backdrop-blur-lg sm:text-[10px]">
+                <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+                Made to move
+              </span>
+            </div>
+
+            <p className="mb-4 flex items-center gap-3 text-[9px] font-bold uppercase tracking-[0.27em] text-red-400 sm:mb-5 sm:text-xs sm:tracking-[0.34em]">
+              <span className="h-px w-7 bg-red-500 sm:w-8" />
+              {currentSlide.eyebrow}
+            </p>
+
+            <h1 className="max-w-3xl text-[clamp(3.1rem,8.2vw,7.6rem)] font-black leading-[0.83] tracking-[-0.078em]">
+              <span className="block text-white">
+                {currentSlide.lineOne}
+              </span>
+              <span className="block text-white">
+                {currentSlide.lineTwo}
+              </span>
+              <span className="mt-1 block text-red-500">
+                {currentSlide.highlight}
+              </span>
+            </h1>
+
+            <div className="mt-4 h-1 w-36 rounded-full bg-gradient-to-r from-red-600 via-red-400 to-transparent sm:mt-5 sm:w-64" />
+
+            <p className="mt-5 max-w-xl text-xs leading-6 text-zinc-300 sm:mt-7 sm:text-sm sm:leading-7 lg:text-base">
+              {currentSlide.description}
+            </p>
+
+            <div className="mt-7 flex flex-col gap-3 min-[420px]:flex-row sm:mt-9">
+              <a
+                href="#products"
+                onClick={(event) => {
+                  event.preventDefault();
+                  document
+                    .getElementById("products")
+                    ?.scrollIntoView({
+                      behavior: window.matchMedia(
+                        "(prefers-reduced-motion: reduce)"
+                      ).matches
+                        ? "auto"
+                        : "smooth",
+                      block: "start",
+                    });
+
+                  window.history.replaceState(
+                    null,
+                    "",
+                    `${window.location.pathname}${window.location.search}#products`
+                  );
+                }}
+                className="group inline-flex min-h-12 items-center justify-center gap-4 rounded-xl bg-red-600 px-6 py-3 text-xs font-extrabold text-white shadow-xl shadow-red-950/30 transition duration-300 hover:-translate-y-1 hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black sm:min-h-14 sm:px-7 sm:text-sm"
+              >
+                Explore the collection
+                <ArrowIcon className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-1.5" />
+              </a>
+
+              <Link
+                href="/cart"
+                className="group inline-flex min-h-12 items-center justify-center gap-3 rounded-xl border border-white/25 bg-black/45 px-6 py-3 text-xs font-bold text-white backdrop-blur-xl transition duration-300 hover:-translate-y-1 hover:border-white/60 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:min-h-14 sm:px-7 sm:text-sm"
+              >
+                View shopping cart
+                <ArrowIcon className="h-4 w-4 text-zinc-400 transition group-hover:translate-x-1 group-hover:text-white" />
+              </Link>
+            </div>
+
+            <div className="mt-8 grid max-w-xl grid-cols-3 border-t border-white/15 pt-5 sm:mt-10 sm:pt-6">
+              <div className="pr-2">
+                <p className="text-2xl font-black tracking-tight sm:text-3xl">
+                  06<span className="text-red-500">.</span>
+                </p>
+                <p className="mt-2 text-[8px] font-bold uppercase tracking-[0.15em] text-zinc-400 sm:text-[9px] sm:tracking-[0.2em]">
+                  Collection
+                </p>
+              </div>
+
+              <div className="border-l border-white/15 px-3 sm:px-4">
+                <p className="text-2xl font-black tracking-tight sm:text-3xl">
+                  04<span className="text-red-500">.</span>
+                </p>
+                <p className="mt-2 text-[8px] font-bold uppercase tracking-[0.15em] text-zinc-400 sm:text-[9px] sm:tracking-[0.2em]">
+                  Campaigns
+                </p>
+              </div>
+
+              <div className="border-l border-white/15 pl-3 sm:pl-4">
+                <p className="text-lg font-black tracking-[-0.04em] sm:text-2xl">
+                  EVERYDAY<span className="text-red-500">.</span>
+                </p>
+                <p className="mt-2 text-[8px] font-bold uppercase tracking-[0.15em] text-zinc-400 sm:text-[9px] sm:tracking-[0.2em]">
+                  Made for life
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div
+            key={`panel-${currentSlide.number}`}
+            className="store-campaign-panel relative z-10 mx-auto w-full max-w-[410px] lg:mx-0 lg:ml-auto"
+          >
+            <div className="absolute -inset-3 rotate-3 rounded-[2rem] border border-white/10 bg-white/[0.025]" />
+            <div className="absolute -inset-1 -rotate-2 rounded-[1.8rem] border border-red-500/20" />
+
+            <div className="relative overflow-hidden rounded-[1.5rem] border border-white/15 bg-gradient-to-br from-[#222326]/95 via-[#111113]/95 to-[#10090c]/95 p-5 shadow-2xl shadow-black/60 backdrop-blur-xl sm:rounded-[1.7rem] sm:p-7 lg:p-8">
+              <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-red-700/20 blur-3xl" />
+              <div className="absolute -bottom-20 -left-16 h-48 w-48 rounded-full bg-white/10 blur-3xl" />
+
+              <div className="relative">
+                <div className="flex items-center justify-between border-b border-white/10 pb-4 sm:pb-5">
+                  <span className="text-[9px] font-bold uppercase tracking-[0.25em] text-zinc-400 sm:text-[10px]">
+                    PALMYRA / {currentSlide.number}
+                  </span>
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full border border-red-500/30 bg-red-500/10 text-sm font-black text-red-400">
+                    P.
+                  </span>
+                </div>
+
+                <div className="py-6 sm:py-8">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.25em] text-red-400 sm:text-[10px] sm:tracking-[0.3em]">
+                    {currentSlide.panelEyebrow}
+                  </p>
+
+                  <h2 className="mt-5 text-4xl font-black leading-[0.9] tracking-[-0.065em] sm:text-5xl">
+                    {currentSlide.panelTitle.map(
+                      (line, index) => (
+                        <span
+                          key={`${currentSlide.number}-${line}`}
+                          className={`block ${
+                            index === 2
+                              ? "text-zinc-500"
+                              : "text-white"
+                          }`}
+                        >
+                          {line}
+                        </span>
+                      )
+                    )}
+                  </h2>
+
+                  <div className="mt-6 h-px w-full bg-gradient-to-r from-red-500 via-white/20 to-transparent sm:mt-7" />
+
+                  <p className="mt-5 max-w-[280px] text-xs leading-6 text-zinc-400">
+                    {currentSlide.panelDescription}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between border-t border-white/10 pt-4 sm:pt-5">
+                  <div>
+                    <p className="text-[8px] font-bold uppercase tracking-[0.2em] text-zinc-500 sm:text-[9px] sm:tracking-[0.22em]">
+                      Palmyra essentials
+                    </p>
+                    <p className="mt-1 text-xs font-semibold text-white">
+                      {currentSlide.panelFooter}
+                    </p>
+                  </div>
+
+                  <a
+                    href="#products"
+                    aria-label="Explore Palmyra products"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      document
+                        .getElementById("products")
+                        ?.scrollIntoView({
+                          behavior: "smooth",
+                          block: "start",
+                        });
+                      window.history.replaceState(
+                        null,
+                        "",
+                        `${window.location.pathname}${window.location.search}#products`
+                      );
+                    }}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-600 text-white transition duration-300 hover:scale-110 hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  >
+                    <ArrowIcon className="h-5 w-5" />
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Slider controls */}
+        <div className="absolute bottom-5 left-5 right-5 z-20 flex items-center justify-between gap-3 sm:bottom-7 sm:left-8 sm:right-8 md:left-12 md:right-12 lg:bottom-7">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <span className="text-xs font-black tabular-nums text-white sm:text-sm">
+              {currentSlide.number}
+            </span>
+            <span className="h-px w-8 bg-white/30 sm:w-12" />
+            <span className="text-[10px] font-semibold tabular-nums text-zinc-500">
+              04
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              {campaignSlides.map((slide, index) => (
+                <button
+                  key={slide.number}
+                  type="button"
+                  onClick={() => setActiveSlide(index)}
+                  aria-label={`Show campaign slide ${index + 1}`}
+                  aria-current={
+                    activeSlide === index ? "true" : undefined
+                  }
+                  className={`h-1.5 rounded-full transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                    activeSlide === index
+                      ? "w-8 bg-red-500 sm:w-10"
+                      : "w-3 bg-white/30 hover:bg-white/70 sm:w-4"
+                  }`}
+                />
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setPaused((current) => !current)}
+              aria-label={
+                paused ? "Resume automatic slides" : "Pause automatic slides"
+              }
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition hover:border-red-500 hover:bg-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              {paused ? (
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  className="h-3.5 w-3.5"
+                  aria-hidden="true"
+                >
+                  <path d="M8 5.8c0-.8.9-1.3 1.6-.9l9 5.2a1 1 0 0 1 0 1.8l-9 5.2c-.7.4-1.6-.1-1.6-.9V5.8Z" />
+                </svg>
+              ) : (
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  className="h-3.5 w-3.5"
+                  aria-hidden="true"
+                >
+                  <path d="M7 5h3v14H7zM14 5h3v14h-3z" />
+                </svg>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={previousSlide}
+              aria-label="Previous campaign"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition hover:border-red-500 hover:bg-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:h-10 sm:w-10"
+            >
+              <ArrowIcon className="h-4 w-4 rotate-180" />
+            </button>
+
+            <button
+              type="button"
+              onClick={nextSlide}
+              aria-label="Next campaign"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition hover:border-red-500 hover:bg-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:h-10 sm:w-10"
+            >
+              <ArrowIcon className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export default function StorePage() {
@@ -269,8 +733,12 @@ export default function StorePage() {
         category: product.category?.trim() || "Collection",
         description: product.description ?? "",
         image: product.image ?? "",
-        images: Array.isArray(product.images) ? product.images : [],
-        colors: Array.isArray(product.colors) ? product.colors : [],
+        images: Array.isArray(product.images)
+          ? product.images
+          : [],
+        colors: Array.isArray(product.colors)
+          ? product.colors
+          : [],
         isOnSale: product.is_on_sale === true,
         isOutOfStock: product.is_out_of_stock === true,
       }));
@@ -278,7 +746,8 @@ export default function StorePage() {
       setProducts(
         mappedProducts.filter(
           (product) =>
-            Number.isFinite(product.price) && product.price >= 0
+            Number.isFinite(product.price) &&
+            product.price >= 0
         )
       );
     } catch (error) {
@@ -458,7 +927,10 @@ export default function StorePage() {
   }
 
   function scrollLifestyle(direction: "left" | "right") {
-    const element = document.getElementById("store-lifestyle-track");
+    const element = document.getElementById(
+      "store-lifestyle-track"
+    );
+
     if (!element) return;
 
     element.scrollBy({
@@ -477,217 +949,8 @@ export default function StorePage() {
         </div>
       </div>
 
-      {/* Responsive Store campaign hero */}
-      <section className="store-hero relative isolate aspect-[4/3] w-full overflow-hidden border-b border-white/10 bg-[#080808] lg:aspect-[12/5]">
-        <img
-          src="https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=2400&q=90"
-          alt="Athlete training in a high-performance sports environment"
-          fetchPriority="high"
-          onError={(event) => {
-            event.currentTarget.style.display = "none";
-          }}
-          className="store-hero-image absolute inset-0 -z-30 h-full w-full object-cover object-[58%_center]"
-        />
-
-        <div className="absolute inset-0 -z-20 bg-gradient-to-r from-black via-black/85 to-black/25" />
-        <div className="absolute inset-0 -z-20 bg-gradient-to-t from-[#080808] via-black/10 to-black/30" />
-        <div className="absolute inset-0 -z-20 bg-[radial-gradient(ellipse_at_75%_45%,rgba(125,20,35,0.22),transparent_48%)]" />
-
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10 opacity-[0.08]"
-          style={{
-            backgroundImage:
-              "linear-gradient(rgba(255,255,255,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.16) 1px, transparent 1px)",
-            backgroundSize: "90px 90px",
-            maskImage: "linear-gradient(to right, black, transparent 75%)",
-          }}
-        />
-
-        <div className="relative mx-auto flex h-full max-w-7xl items-center px-5 py-8 sm:px-8 md:px-12 lg:py-12">
-          <div className="grid w-full items-center gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-8">
-            <div className="store-hero-copy relative z-10 max-w-3xl">
-              <div className="mb-5 flex flex-wrap items-center gap-3 sm:mb-8">
-                <div className="inline-flex items-center gap-3 rounded-full border border-white/15 bg-black/45 px-3 py-2 shadow-2xl backdrop-blur-xl sm:px-4 sm:py-2.5">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-sm font-black text-white sm:h-8 sm:w-8">
-                    P.
-                  </span>
-                  <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-white sm:text-xs sm:tracking-[0.22em]">
-                    The Palmyra Collection
-                  </span>
-                </div>
-
-                <span className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3.5 py-2.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-300 backdrop-blur-lg sm:inline-flex">
-                  <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
-                  Made to move
-                </span>
-              </div>
-
-              <p className="mb-3 flex items-center gap-3 text-[9px] font-bold uppercase tracking-[0.27em] text-red-400 sm:mb-5 sm:text-xs sm:tracking-[0.34em]">
-                <span className="h-px w-7 bg-red-500 sm:w-8" />
-                Beyond the ordinary
-              </p>
-
-              <h1 className="text-[clamp(2.8rem,8.5vw,7.8rem)] font-black leading-[0.85] tracking-[-0.075em]">
-                BUILT TO
-                <br />
-                MOVE.
-                <br />
-                <span className="relative inline-block text-red-500">
-                  MADE TO
-                  <br className="lg:hidden" /> MATTER
-                  <span className="text-white">.</span>
-                  <span
-                    aria-hidden="true"
-                    className="absolute -bottom-2 left-1 h-1 w-[58%] origin-left rounded-full bg-gradient-to-r from-red-600 via-red-400 to-transparent sm:-bottom-3"
-                  />
-                </span>
-              </h1>
-
-              <p className="mt-5 max-w-lg text-xs leading-6 text-zinc-300 sm:mt-8 sm:text-base sm:leading-8">
-                Sport-inspired essentials. Everyday versatility.
-                Discover apparel and accessories designed to move
-                with your life and express who you are.
-              </p>
-
-              <div className="mt-6 flex flex-col gap-3 min-[420px]:flex-row sm:mt-9">
-                <a
-                  href="#products"
-                  className="group inline-flex min-h-12 items-center justify-center gap-4 rounded-xl bg-red-600 px-6 py-3 text-xs font-extrabold text-white shadow-xl shadow-red-950/30 transition duration-300 hover:-translate-y-1 hover:bg-red-700 sm:min-h-14 sm:px-7 sm:py-4 sm:text-sm"
-                >
-                  Explore the collection
-                  <ArrowIcon className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-1.5" />
-                </a>
-
-                <Link
-                  href="/cart"
-                  className="group inline-flex min-h-12 items-center justify-center gap-3 rounded-xl border border-white/25 bg-black/35 px-6 py-3 text-xs font-bold text-white backdrop-blur-xl transition duration-300 hover:-translate-y-1 hover:border-white/60 hover:bg-white/10 sm:min-h-14 sm:px-7 sm:py-4 sm:text-sm"
-                >
-                  View shopping cart
-                  <ArrowIcon className="h-4 w-4 text-zinc-400 transition group-hover:translate-x-1 group-hover:text-white" />
-                </Link>
-              </div>
-
-              <div className="mt-7 hidden max-w-xl grid-cols-3 border-t border-white/15 pt-5 sm:mt-10 sm:grid sm:pt-6">
-                <div className="pr-3">
-                  <p className="text-2xl font-black tracking-tight sm:text-3xl">
-                    {loading
-                      ? "—"
-                      : products.length.toString().padStart(2, "0")}
-                    <span className="text-red-500">.</span>
-                  </p>
-                  <p className="mt-2 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-400">
-                    Products
-                  </p>
-                </div>
-
-                <div className="border-l border-white/15 px-4">
-                  <p className="text-2xl font-black tracking-tight sm:text-3xl">
-                    {loading
-                      ? "—"
-                      : availableProductCount.toString().padStart(2, "0")}
-                    <span className="text-red-500">.</span>
-                  </p>
-                  <p className="mt-2 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-400">
-                    Available
-                  </p>
-                </div>
-
-                <div className="border-l border-white/15 pl-4">
-                  <p className="text-xl font-black tracking-tight sm:text-2xl">
-                    EVERYDAY<span className="text-red-500">.</span>
-                  </p>
-                  <p className="mt-2 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-400">
-                    Made for life
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="store-hero-side relative hidden min-h-[300px] items-center justify-center lg:flex">
-              <div className="relative w-full max-w-[350px] xl:max-w-[390px]">
-                <div className="absolute -inset-5 rotate-3 rounded-[2rem] border border-white/10 bg-white/[0.025]" />
-                <div className="absolute -inset-2 -rotate-2 rounded-[1.8rem] border border-red-500/20" />
-
-                <div className="relative overflow-hidden rounded-[1.6rem] border border-white/15 bg-gradient-to-br from-[#222326]/95 via-[#111113]/95 to-[#10090c]/95 p-8 shadow-2xl shadow-black/50 backdrop-blur-xl">
-                  <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-red-700/20 blur-3xl" />
-                  <div className="absolute -bottom-20 -left-16 h-48 w-48 rounded-full bg-white/10 blur-3xl" />
-
-                  <div className="relative">
-                    <div className="flex items-center justify-between border-b border-white/10 pb-5">
-                      <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-zinc-400">
-                        PALMYRA / 001
-                      </span>
-                      <span className="flex h-9 w-9 items-center justify-center rounded-full border border-red-500/30 bg-red-500/10 text-sm font-black text-red-400">
-                        P.
-                      </span>
-                    </div>
-
-                    <div className="py-9">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-red-400">
-                        The everyday standard
-                      </p>
-
-                      <h2 className="mt-5 text-4xl font-black leading-[0.95] tracking-[-0.065em] text-white">
-                        MOVE
-                        <br />
-                        WITH
-                        <br />
-                        <span className="text-zinc-500">PURPOSE.</span>
-                      </h2>
-
-                      <div className="mt-7 h-px w-full bg-gradient-to-r from-red-500 via-white/20 to-transparent" />
-
-                      <p className="mt-6 max-w-[260px] text-xs leading-6 text-zinc-400">
-                        Sport. Culture. Identity. A collection built
-                        around the way you move through life.
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between border-t border-white/10 pt-5">
-                      <div>
-                        <p className="text-[9px] font-bold uppercase tracking-[0.22em] text-zinc-500">
-                          Palmyra essentials
-                        </p>
-                        <p className="mt-1 text-xs font-semibold text-white">
-                          Wear your passion.
-                        </p>
-                      </div>
-
-                      <a
-                        href="#products"
-                        aria-label="Explore Palmyra products"
-                        className="flex h-11 w-11 items-center justify-center rounded-full bg-red-600 text-white transition duration-300 hover:scale-110 hover:bg-red-700"
-                      >
-                        <ArrowIcon className="h-5 w-5" />
-                      </a>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <a
-          href="#products"
-          className="absolute bottom-5 left-1/2 hidden -translate-x-1/2 items-center gap-3 text-[9px] font-bold uppercase tracking-[0.25em] text-zinc-400 transition hover:text-white sm:flex"
-        >
-          Discover the collection
-          <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              className="h-3.5 w-3.5"
-              aria-hidden="true"
-            >
-              <path d="m7 10 5 5 5-5" />
-            </svg>
-          </span>
-        </a>
-      </section>
+      {/* Four-slide responsive campaign banner */}
+      <CampaignHero />
 
       {/* Collection introduction */}
       <section
@@ -714,7 +977,10 @@ export default function StorePage() {
                 <p className="text-3xl font-black tabular-nums">
                   {loading
                     ? "—"
-                    : String(filteredProducts.length).padStart(2, "0")}
+                    : String(filteredProducts.length).padStart(
+                        2,
+                        "0"
+                      )}
                 </p>
                 <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-500">
                   Products
@@ -741,7 +1007,9 @@ export default function StorePage() {
                 <input
                   type="search"
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) =>
+                    setSearch(event.target.value)
+                  }
                   placeholder="Search products, categories..."
                   aria-label="Search products"
                   className="w-full rounded-xl border border-white/10 bg-black py-3.5 pl-12 pr-11 text-sm text-white outline-none transition placeholder:text-zinc-600 focus:border-red-500/70 focus:ring-2 focus:ring-red-500/10"
@@ -761,7 +1029,9 @@ export default function StorePage() {
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setSaleOnly((current) => !current)}
+                  onClick={() =>
+                    setSaleOnly((current) => !current)
+                  }
                   aria-pressed={saleOnly}
                   className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold transition ${
                     saleOnly
@@ -796,7 +1066,9 @@ export default function StorePage() {
                 >
                   <span
                     className={`h-2 w-2 rounded-full ${
-                      availableOnly ? "bg-black" : "bg-zinc-500"
+                      availableOnly
+                        ? "bg-black"
+                        : "bg-zinc-500"
                     }`}
                   />
                   Available
@@ -811,13 +1083,19 @@ export default function StorePage() {
                 <select
                   id="store-sort"
                   value={sortBy}
-                  onChange={(event) => setSortBy(event.target.value)}
+                  onChange={(event) =>
+                    setSortBy(event.target.value)
+                  }
                   className="min-h-11 rounded-xl border border-white/10 bg-black px-3 py-3 text-xs text-white outline-none transition focus:border-red-500/70 sm:text-sm"
                 >
                   <option value="featured">Featured</option>
                   <option value="sale">Sale products first</option>
-                  <option value="price-low">Price: low to high</option>
-                  <option value="price-high">Price: high to low</option>
+                  <option value="price-low">
+                    Price: low to high
+                  </option>
+                  <option value="price-high">
+                    Price: high to low
+                  </option>
                   <option value="name">Name: A to Z</option>
                 </select>
               </div>
@@ -895,7 +1173,9 @@ export default function StorePage() {
               </p>
               <button
                 type="button"
-                onClick={() => setRetryCount((count) => count + 1)}
+                onClick={() =>
+                  setRetryCount((count) => count + 1)
+                }
                 className="mt-6 inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold transition hover:bg-red-700"
               >
                 Try again <ArrowIcon />
@@ -931,7 +1211,9 @@ export default function StorePage() {
                   <span className="font-semibold text-zinc-300">
                     {filteredProducts.length}
                   </span>{" "}
-                  {filteredProducts.length === 1 ? "product" : "products"}
+                  {filteredProducts.length === 1
+                    ? "product"
+                    : "products"}
                 </p>
                 <p className="hidden text-[10px] font-semibold uppercase tracking-[0.22em] text-zinc-600 sm:block">
                   Palmyra / Essentials
@@ -940,8 +1222,10 @@ export default function StorePage() {
 
               <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 lg:gap-6 xl:grid-cols-4">
                 {filteredProducts.map((product) => {
-                  const discountPercentage = getDiscount(product);
-                  const hasDiscount = discountPercentage > 0;
+                  const discountPercentage =
+                    getDiscount(product);
+                  const hasDiscount =
+                    discountPercentage > 0;
 
                   return (
                     <article
@@ -1025,12 +1309,16 @@ export default function StorePage() {
                             {hasDiscount && (
                               <>
                                 <span className="text-[10px] text-zinc-500 line-through sm:text-xs">
-                                  MRP {formatPrice(product.originalPrice!)}
+                                  MRP{" "}
+                                  {formatPrice(
+                                    product.originalPrice!
+                                  )}
                                 </span>
                                 <span className="text-[10px] font-bold text-red-400 sm:text-xs">
                                   Save{" "}
                                   {formatPrice(
-                                    product.originalPrice! - product.price
+                                    product.originalPrice! -
+                                      product.price
                                   )}
                                 </span>
                               </>
@@ -1040,7 +1328,9 @@ export default function StorePage() {
                           {product.colors.length > 0 && (
                             <span className="text-[10px] text-zinc-500 sm:text-xs">
                               {product.colors.length} colour
-                              {product.colors.length === 1 ? "" : "s"}
+                              {product.colors.length === 1
+                                ? ""
+                                : "s"}
                             </span>
                           )}
                         </div>
@@ -1115,6 +1405,9 @@ export default function StorePage() {
                 src={item.image}
                 alt={`${item.title} - Palmyra sport and lifestyle`}
                 loading="lazy"
+                onError={(event) => {
+                  event.currentTarget.style.opacity = "0";
+                }}
                 className="absolute inset-0 h-full w-full object-cover transition duration-700 ease-out group-hover:scale-110"
               />
 
@@ -1150,6 +1443,9 @@ export default function StorePage() {
             src="https://images.unsplash.com/photo-1530549387789-4c1017266635?auto=format&fit=crop&w=1800&q=85"
             alt="Athletic lifestyle and movement"
             loading="lazy"
+            onError={(event) => {
+              event.currentTarget.style.opacity = "0";
+            }}
             className="absolute inset-0 h-full w-full object-cover object-center"
           />
 
@@ -1192,7 +1488,7 @@ export default function StorePage() {
         </div>
       </section>
 
-      {/* Palmyra video discovery - secondary to shopping */}
+      {/* Palmyra video discovery */}
       <section className="border-y border-white/10 bg-[#0d0d0d] px-5 py-16 sm:px-8 sm:py-20 md:px-12">
         <div className="mx-auto max-w-7xl">
           <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
@@ -1298,7 +1594,7 @@ export default function StorePage() {
               alt="Active lifestyle and training"
               loading="lazy"
               onError={(event) => {
-                event.currentTarget.style.display = "none";
+                event.currentTarget.style.opacity = "0";
               }}
               className="absolute inset-0 h-full w-full object-cover transition duration-700 hover:scale-105"
             />
@@ -1382,13 +1678,13 @@ export default function StorePage() {
         </div>
       </footer>
 
-      {/* Store entrance and campaign animations */}
+      {/* Campaign and Store animations */}
       <style jsx global>{`
         @keyframes palmyraStoreReveal {
           from {
             opacity: 0;
-            transform: translate3d(0, 28px, 0);
-            filter: blur(4px);
+            transform: translate3d(0, 24px, 0);
+            filter: blur(3px);
           }
 
           to {
@@ -1398,10 +1694,10 @@ export default function StorePage() {
           }
         }
 
-        @keyframes palmyraStoreHeroImage {
+        @keyframes palmyraCampaignImage {
           from {
             opacity: 0;
-            transform: scale(1.08);
+            transform: scale(1.07);
           }
 
           to {
@@ -1410,22 +1706,24 @@ export default function StorePage() {
           }
         }
 
-        @keyframes palmyraStoreHeroText {
+        @keyframes palmyraCampaignCopy {
           from {
             opacity: 0;
-            transform: translate3d(0, 22px, 0);
+            transform: translate3d(0, 20px, 0);
+            filter: blur(3px);
           }
 
           to {
             opacity: 1;
             transform: translate3d(0, 0, 0);
+            filter: blur(0);
           }
         }
 
-        @keyframes palmyraStoreSidePanel {
+        @keyframes palmyraCampaignPanel {
           from {
             opacity: 0;
-            transform: translate3d(25px, 0, 0) rotate(1deg);
+            transform: translate3d(20px, 0, 0) rotate(1deg);
           }
 
           to {
@@ -1438,52 +1736,66 @@ export default function StorePage() {
           animation: palmyraStoreReveal 0.65s ease-out both;
         }
 
-        .store-page-enter > section {
-          animation: palmyraStoreReveal 0.8s
+        .store-campaign-background {
+          opacity: 0;
+          visibility: hidden;
+          transition:
+            opacity 1s ease,
+            visibility 1s ease;
+        }
+
+        .store-campaign-background-active {
+          opacity: 1;
+          visibility: visible;
+        }
+
+        .store-campaign-background-active img {
+          animation: palmyraCampaignImage 6.5s ease-out both;
+        }
+
+        .store-campaign-background-hidden {
+          opacity: 0;
+          visibility: hidden;
+        }
+
+        .store-campaign-copy {
+          animation: palmyraCampaignCopy 0.75s
             cubic-bezier(0.2, 0.7, 0.2, 1) both;
         }
 
-        .store-page-enter .store-hero-image {
-          animation: palmyraStoreHeroImage 1.5s
+        .store-campaign-panel {
+          animation: palmyraCampaignPanel 0.85s
             cubic-bezier(0.2, 0.7, 0.2, 1) both;
         }
 
-        .store-page-enter .store-hero-copy {
-          animation: palmyraStoreHeroText 0.95s ease-out 0.2s both;
-        }
-
-        .store-page-enter .store-hero-side {
-          animation: palmyraStoreSidePanel 1s ease-out 0.4s both;
-        }
-
-        .store-page-enter .store-product-card {
+        .store-product-card {
           animation: palmyraStoreReveal 0.7s
             cubic-bezier(0.2, 0.7, 0.2, 1) both;
         }
 
-        .store-page-enter .store-product-card:nth-child(4n + 1) {
+        .store-product-card:nth-child(4n + 1) {
           animation-delay: 0.06s;
         }
 
-        .store-page-enter .store-product-card:nth-child(4n + 2) {
+        .store-product-card:nth-child(4n + 2) {
           animation-delay: 0.12s;
         }
 
-        .store-page-enter .store-product-card:nth-child(4n + 3) {
+        .store-product-card:nth-child(4n + 3) {
           animation-delay: 0.18s;
         }
 
-        .store-page-enter .store-product-card:nth-child(4n + 4) {
+        .store-product-card:nth-child(4n + 4) {
           animation-delay: 0.24s;
         }
 
-        .store-page-enter .store-product-card img {
+        .store-product-card img {
           transition:
             filter 0.5s ease,
             object-position 0.7s ease;
         }
 
-        .store-page-enter .store-product-card:hover img {
+        .store-product-card:hover img {
           filter: brightness(1.08);
         }
 
@@ -1514,17 +1826,27 @@ export default function StorePage() {
           transform: scale(1.035);
         }
 
-        .store-page-enter footer {
-          animation: palmyraStoreReveal 0.8s ease-out 0.4s both;
-        }
-
         @media (max-width: 639px) {
-          .store-page-enter .store-hero-copy {
-            animation-delay: 0.15s;
+          .store-campaign {
+            min-height: 0;
           }
 
-          .store-page-enter .store-hero-image {
-            object-position: 60% center;
+          .store-campaign-background img {
+            object-position: 58% center;
+          }
+
+          .store-campaign-copy {
+            animation-duration: 0.65s;
+          }
+
+          .store-campaign-panel {
+            animation-duration: 0.7s;
+          }
+        }
+
+        @media (min-width: 640px) and (max-width: 1023px) {
+          .store-campaign-background img {
+            object-position: 58% center;
           }
         }
 
@@ -1532,7 +1854,8 @@ export default function StorePage() {
           .store-page-enter,
           .store-page-enter *,
           .store-page-enter *::before,
-          .store-page-enter *::after {
+          .store-page-enter *::after,
+          .store-campaign-background-active img {
             animation: none !important;
             transition: none !important;
             scroll-behavior: auto !important;
