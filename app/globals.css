@@ -24,7 +24,7 @@
   box-sizing: border-box;
 }
 
-/* Page scrolling and background */
+/* Global typography */
 html {
   min-height: 100%;
   scroll-behavior: smooth;
@@ -38,9 +38,18 @@ body {
   overflow-x: hidden;
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/* Standalone Palmyra brand lettering */
+.palmyra-wordmark {
+  font-family: var(--font-palmyra-display), sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.055em;
+  line-height: 1;
+  text-transform: uppercase;
 }
 
 /* Images and video elements */
@@ -106,8 +115,6 @@ a {
 
 /* =========================================
    PALMYRA ADMIN NAVIGATION
-   YouTube Video Manager
-   Business Analytics
 ========================================= */
 
 nav.navigation {
@@ -136,7 +143,7 @@ nav.navigation > a.nav-link {
   border-radius: 9px !important;
   background: #19191b !important;
   color: #e9e9ec !important;
-  font-family: Arial, Helvetica, sans-serif !important;
+  font-family: var(--font-geist-sans), sans-serif !important;
   font-size: 12px !important;
   font-weight: 700 !important;
   line-height: 1.4 !important;
@@ -164,7 +171,6 @@ nav.navigation > a.nav-link.active {
   color: #ff555c !important;
 }
 
-/* Admin navigation on smaller screens */
 @media (max-width: 650px) {
   nav.navigation {
     display: grid !important;

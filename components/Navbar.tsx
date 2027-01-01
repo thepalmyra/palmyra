@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -331,7 +330,7 @@ export default function Navbar() {
               className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9"
             />
 
-            <span className="truncate text-lg font-black tracking-[0.07em] text-white sm:text-2xl sm:tracking-[0.1em]">
+            <span className="palmyra-wordmark truncate text-2xl text-white sm:text-3xl">
               PALMYRA<span className="text-red-500">.</span>
             </span>
           </Link>
@@ -591,7 +590,7 @@ export default function Navbar() {
             />
 
             <div>
-              <p className="text-lg font-black tracking-[0.08em]">
+              <p className="palmyra-wordmark text-2xl">
                 PALMYRA<span className="text-red-500">.</span>
               </p>
               <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-[0.22em] text-zinc-500">
