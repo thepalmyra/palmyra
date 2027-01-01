@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -10,8 +9,10 @@ import {
   useState,
 } from "react";
 import { videos, type VideoItem } from "@/lib/videos";
+import { createClient } from "@/lib/supabase/client";
 
 const FALLBACK_THUMBNAIL = "/images/video-placeholder.jpg";
+const FALLBACK_PRODUCT_IMAGE = "/images/product-placeholder.jpg";
 const BANNER_VIDEO_BUCKET = "original-home-watch-banners";
 
 type ManagedVideo = VideoItem & {
@@ -28,6 +29,18 @@ type WatchCategory = {
   description?: string | null;
   watch_enabled?: boolean;
   watch_sort_order?: number;
+};
+
+type WatchProduct = {
+  id: string;
+  name: string;
+  price: number;
+  original_price: number | null;
+  category: string;
+  description: string | null;
+  image: string | null;
+  is_on_sale: boolean;
+  is_out_of_stock: boolean;
 };
 
 function getBannerVideoUrl(videoId: string): string {
@@ -77,6 +90,14 @@ function getThumbnail(video: ManagedVideo): string {
   }
 
   return video.thumbnailUrl || video.thumbnail || FALLBACK_THUMBNAIL;
+}
+
+function formatPrice(price: number): string {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(price);
 }
 
 function PlayIcon({ size = 20 }: { size?: number }) {
@@ -204,12 +225,142 @@ function VideoCard({ video }: { video: ManagedVideo }) {
   );
 }
 
+function ProductCard({ product }: { product: WatchProduct }) {
+  const [imageError, setImageError] = useState(false);
+
+  const hasDiscount =
+    product.original_price !== null &&
+    product.original_price > product.price;
+
+  return (
+    <Link
+      href={`/store/${product.id}`}
+      aria-label={`View ${product.name}`}
+      className="group block min-w-0"
+    >
+      <article className="overflow-hidden rounded-2xl border border-white/[0.09] bg-[#111111] transition duration-300 hover:-translate-y-1 hover:border-red-500/40 hover:shadow-xl hover:shadow-red-950/10">
+
+        {/* PRODUCT IMAGE */}
+        <div className="relative aspect-[4/5] overflow-hidden bg-[#191919]">
+
+          {!imageError && product.image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={product.image}
+              alt={product.name}
+              loading="lazy"
+              className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+              onError={() => setImageError(true)}
+            />
+          ) : (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#1b1b1b] to-[#0d0d0d]">
+              <span className="palmyra-wordmark text-3xl text-white/20">
+                PALMYRA
+              </span>
+              <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-600">
+                Product image
+              </span>
+            </div>
+          )}
+
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-70" />
+
+          {/* PRODUCT STATUS */}
+          <div className="absolute left-3 top-3 flex flex-wrap gap-2">
+
+            {product.is_out_of_stock && (
+              <span className="rounded-md border border-red-500/30 bg-red-600 px-2.5 py-1.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-lg">
+                Out of Stock
+              </span>
+            )}
+
+            {!product.is_out_of_stock && product.is_on_sale && (
+              <span className="rounded-md border border-red-500/30 bg-red-600 px-2.5 py-1.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-lg">
+                On Sale
+              </span>
+            )}
+
+            {!product.is_out_of_stock &&
+              !product.is_on_sale &&
+              hasDiscount && (
+                <span className="rounded-md border border-red-500/30 bg-red-600 px-2.5 py-1.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-lg">
+                  {Math.round(
+                    ((product.original_price! - product.price) /
+                      product.original_price!) *
+                      100
+                  )}
+                  % OFF
+                </span>
+              )}
+
+          </div>
+
+          {/* VIEW PRODUCT ARROW */}
+          <span className="absolute bottom-3 right-3 flex h-10 w-10 translate-y-2 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white opacity-0 backdrop-blur-md transition duration-300 group-hover:translate-y-0 group-hover:opacity-100">
+            <ArrowIcon />
+          </span>
+
+        </div>
+
+        {/* PRODUCT DETAILS */}
+        <div className="p-4 sm:p-5">
+
+          <p className="mb-2 text-[9px] font-bold uppercase tracking-[0.2em] text-red-400">
+            {product.category || "Palmyra Collection"}
+          </p>
+
+          <h3 className="line-clamp-2 min-h-[40px] text-sm font-extrabold leading-5 text-white transition group-hover:text-red-400 sm:text-base">
+            {product.name}
+          </h3>
+
+          {product.description && (
+            <p className="mt-2 line-clamp-2 text-xs leading-5 text-zinc-500">
+              {product.description}
+            </p>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1">
+
+            <span className="text-base font-extrabold text-white">
+              {formatPrice(product.price)}
+            </span>
+
+            {hasDiscount && (
+              <span className="text-xs text-zinc-500 line-through">
+                {formatPrice(product.original_price!)}
+              </span>
+            )}
+
+          </div>
+
+          <div className="mt-4 flex min-h-10 items-center justify-center gap-2 rounded-lg bg-red-600 px-3 py-2.5 text-xs font-extrabold text-white transition group-hover:bg-red-500">
+            View product
+            <ArrowIcon />
+          </div>
+
+        </div>
+      </article>
+    </Link>
+  );
+}
+
 function VideoSkeleton() {
   return (
     <div className="min-w-0 animate-pulse">
       <div className="aspect-video rounded-2xl bg-white/[0.07]" />
       <div className="mt-3 h-4 w-3/4 rounded bg-white/[0.07]" />
       <div className="mt-2 h-3 w-1/2 rounded bg-white/[0.04]" />
+    </div>
+  );
+}
+
+function ProductSkeleton() {
+  return (
+    <div className="animate-pulse">
+      <div className="aspect-[4/5] rounded-2xl bg-white/[0.07]" />
+      <div className="mt-4 h-3 w-1/3 rounded bg-white/[0.07]" />
+      <div className="mt-3 h-4 w-3/4 rounded bg-white/[0.07]" />
+      <div className="mt-4 h-4 w-1/2 rounded bg-white/[0.07]" />
     </div>
   );
 }
@@ -243,6 +394,9 @@ export default function WatchPage() {
 
   const [adminVideos, setAdminVideos] = useState<ManagedVideo[]>([]);
   const [adminCategories, setAdminCategories] = useState<WatchCategory[]>([]);
+
+  const [products, setProducts] = useState<WatchProduct[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
 
   const [loadingVideos, setLoadingVideos] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -322,7 +476,6 @@ export default function WatchPage() {
           ...localResult.videos,
         ]);
 
-        // Merge category responses without duplicate names.
         const receivedCategories: WatchCategory[] = [
           ...(Array.isArray(youtubeResult.categories)
             ? youtubeResult.categories
@@ -381,6 +534,69 @@ export default function WatchPage() {
     };
   }, [retryCount]);
 
+  // Load active Store products.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProducts() {
+      try {
+        setLoadingProducts(true);
+
+        const supabase = createClient();
+
+        const { data, error } = await supabase
+          .from("products")
+          .select(
+            "id, name, price, original_price, category, description, image, is_on_sale, is_out_of_stock"
+          )
+          .eq("is_active", true)
+          .order("created_at", { ascending: true });
+
+        if (error) {
+          throw error;
+        }
+
+        if (cancelled) return;
+
+        const mappedProducts: WatchProduct[] = (data ?? []).map(
+          (item) => ({
+            id: String(item.id),
+            name: item.name ?? "Palmyra Product",
+            price: Number(item.price ?? 0),
+            original_price:
+              item.original_price === null ||
+              item.original_price === undefined
+                ? null
+                : Number(item.original_price),
+            category: item.category ?? "Accessories",
+            description: item.description ?? null,
+            image: item.image ?? null,
+            is_on_sale: item.is_on_sale === true,
+            is_out_of_stock: item.is_out_of_stock === true,
+          })
+        );
+
+        setProducts(mappedProducts);
+      } catch (error) {
+        console.error("Watch page product loading error:", error);
+
+        if (!cancelled) {
+          setProducts([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingProducts(false);
+        }
+      }
+    }
+
+    void loadProducts();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Attempt playback when the selected permanent banner changes.
   useEffect(() => {
     setBannerError(false);
@@ -409,8 +625,6 @@ export default function WatchPage() {
     [adminVideos]
   );
 
-  // Preserve Admin category ordering and include any category
-  // returned by a video that is not in the category list.
   const categories = useMemo(() => {
     const availableCategories = new Set(
       libraryVideos
@@ -574,7 +788,7 @@ export default function WatchPage() {
               Culture. Sport. Identity.
             </p>
 
-            <h1 className="text-5xl font-black uppercase leading-[0.91] tracking-[-0.065em] sm:text-7xl lg:text-[88px]">
+            <h1 className="palmyra-heading text-5xl leading-[0.91] sm:text-7xl lg:text-[88px]">
               Your world.
               <br />
               Your <span className="text-red-500">game.</span>
@@ -657,11 +871,11 @@ export default function WatchPage() {
         <div className="flex flex-col justify-between gap-7 lg:flex-row lg:items-end">
 
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.32em] text-red-500">
+            <p className="palmyra-eyebrow text-red-500">
               Made for your next watch
             </p>
 
-            <h2 className="mt-3 text-3xl font-black uppercase tracking-[-0.04em] sm:text-5xl">
+            <h2 className="palmyra-heading mt-3 text-3xl sm:text-5xl">
               Discover <span className="text-red-500">more.</span>
             </h2>
 
@@ -841,11 +1055,11 @@ export default function WatchPage() {
 
                   <div className="min-w-0">
 
-                    <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-red-500">
+                    <p className="palmyra-eyebrow text-red-500">
                       Explore collection
                     </p>
 
-                    <h3 className="mt-2 text-2xl font-black uppercase tracking-tight sm:text-3xl">
+                    <h3 className="palmyra-section-title mt-2 text-2xl sm:text-3xl">
                       {category}
                     </h3>
 
@@ -880,7 +1094,7 @@ export default function WatchPage() {
                         aria-label={`Scroll ${category} videos right`}
                         className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-white transition hover:border-red-500 hover:bg-red-600"
                       >
-                        <ArrowIcon direction="right" />
+                        <ArrowIcon />
                       </button>
 
                     </div>
@@ -913,9 +1127,9 @@ export default function WatchPage() {
         </section>
       )}
 
-      {/* EMPTY STATE */}
+      {/* EMPTY VIDEO STATE */}
       {!loadingVideos && !loadError && filteredVideos.length === 0 && (
-        <section className="mx-auto max-w-[1440px] px-5 pb-20 sm:px-10 lg:px-16">
+        <section className="mx-auto max-w-[1440px] px-5 pb-16 sm:px-10 lg:px-16">
 
           <div className="rounded-3xl border border-white/10 bg-white/[0.025] px-5 py-20 text-center">
 
@@ -949,8 +1163,90 @@ export default function WatchPage() {
         </section>
       )}
 
+      {/* =========================================
+          PALMYRA STORE COLLECTION
+      ========================================= */}
+      <section className="relative border-y border-white/[0.07] bg-[#0b0b0b]">
+
+        <div className="mx-auto max-w-[1440px] px-5 py-16 sm:px-10 sm:py-20 lg:px-16">
+
+          <div className="mb-9 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+
+            <div>
+              <p className="palmyra-eyebrow text-red-500">
+                Beyond the collection
+              </p>
+
+              <h2 className="palmyra-heading mt-3 text-3xl sm:text-5xl">
+                Wear <span className="text-red-500">Palmyra.</span>
+              </h2>
+
+              <p className="mt-3 max-w-xl text-sm leading-6 text-zinc-400">
+                Discover the latest Palmyra sportswear and accessories.
+                Take your identity beyond the screen.
+              </p>
+            </div>
+
+            <Link
+              href="/store"
+              className="group inline-flex min-h-12 shrink-0 items-center justify-center gap-3 self-start rounded-xl border border-white/15 bg-white/[0.035] px-5 py-3 text-sm font-bold text-white transition hover:border-red-500/50 hover:bg-red-600 sm:self-auto"
+            >
+              Explore Store
+              <span className="transition-transform group-hover:translate-x-1">
+                →
+              </span>
+            </Link>
+
+          </div>
+
+          {loadingProducts ? (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <ProductSkeleton key={index} />
+              ))}
+            </div>
+          ) : products.length > 0 ? (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+              {products.slice(0, 8).map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] px-5 py-12 text-center">
+              <p className="text-sm font-semibold text-zinc-400">
+                The Palmyra collection is coming soon.
+              </p>
+              <Link
+                href="/store"
+                className="mt-4 inline-flex items-center gap-2 text-xs font-bold text-red-400 transition hover:text-red-300"
+              >
+                Visit Store
+                <span>↗</span>
+              </Link>
+            </div>
+          )}
+
+          {products.length > 8 && (
+            <div className="mt-8 text-center">
+              <Link
+                href="/store"
+                className="inline-flex min-h-12 items-center justify-center gap-3 rounded-xl bg-red-600 px-7 py-3 text-sm font-extrabold text-white transition hover:bg-red-500"
+              >
+                View all products
+                <span>↗</span>
+              </Link>
+            </div>
+          )}
+
+        </div>
+
+      </section>
+
       {/* DISCOVER PALMYRA */}
-      <section className="mx-auto max-w-[1440px] px-5 pb-16 sm:px-10 lg:px-16">
+      <section className="mx-auto max-w-[1440px] px-5 py-16 sm:px-10 lg:px-16">
 
         <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#1a1010] via-[#101010] to-[#080808] p-7 sm:p-12">
 
@@ -961,11 +1257,11 @@ export default function WatchPage() {
 
             <div className="max-w-2xl">
 
-              <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-red-500">
+              <p className="palmyra-eyebrow text-red-500">
                 Stay in the game
               </p>
 
-              <h3 className="mt-3 text-2xl font-black uppercase tracking-tight sm:text-4xl">
+              <h3 className="palmyra-heading mt-3 text-2xl sm:text-4xl">
                 Watch it. Live it. Wear it.
               </h3>
 
