@@ -12,6 +12,7 @@ type HomepageProduct = {
   original_price: number | null;
   category: string;
   image: string;
+  is_on_sale: boolean;
   is_out_of_stock: boolean;
 };
 
@@ -200,12 +201,6 @@ function VideoCard({ video }: { video: ManagedVideo }) {
       <h3 className="mt-3 line-clamp-2 text-sm font-semibold leading-5 text-white transition group-hover:text-red-400 sm:text-base">
         {title}
       </h3>
-
-      {video.description && (
-        <p className="mt-1 line-clamp-2 text-xs leading-5 text-zinc-500 sm:text-sm">
-          {video.description}
-        </p>
-      )}
     </Link>
   );
 }
@@ -358,7 +353,8 @@ function ProductCard({ product }: { product: HomepageProduct }) {
     ? Math.round(((originalPrice! - price) / originalPrice!) * 100)
     : 0;
 
-  // Use the same explicit availability field as Admin Products.
+  // Both statuses are controlled directly by Admin Products.
+  const onSale = product.is_on_sale === true;
   const outOfStock = product.is_out_of_stock === true;
 
   return (
@@ -384,11 +380,19 @@ function ProductCard({ product }: { product: HomepageProduct }) {
 
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent opacity-70" />
 
-        {hasDiscount && (
-          <span className="absolute left-2 top-2 rounded bg-red-600 px-2 py-1 text-[9px] font-bold uppercase tracking-wider sm:left-3 sm:top-3 sm:text-[10px]">
-            {discount}% off
-          </span>
-        )}
+        <div className="absolute left-2 top-2 flex max-w-[calc(100%-1rem)] flex-col items-start gap-1.5 sm:left-3 sm:top-3 sm:gap-2">
+          {onSale && (
+            <span className="rounded bg-red-600 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-white sm:text-[10px]">
+              On Sale
+            </span>
+          )}
+
+          {hasDiscount && (
+            <span className="rounded border border-white/20 bg-white px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-black sm:text-[10px]">
+              {discount}% off
+            </span>
+          )}
+        </div>
 
         {outOfStock && (
           <span className="absolute right-2 top-2 rounded border border-white/20 bg-black/80 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-white sm:right-3 sm:top-3 sm:text-[10px]">
@@ -456,7 +460,7 @@ export default function HomePage() {
     setBannerError(false);
   }, [featuredVideo?.id]);
 
-  // Load active products from Supabase.
+  // Load active products and both Admin-managed status fields from Supabase.
   useEffect(() => {
     const supabase = createClient();
     let cancelled = false;
@@ -466,7 +470,7 @@ export default function HomePage() {
         const { data, error } = await supabase
           .from("products")
           .select(
-            "id, name, price, original_price, category, image, is_out_of_stock"
+            "id, name, price, original_price, category, image, is_on_sale, is_out_of_stock"
           )
           .eq("is_active", true)
           .order("created_at", { ascending: false });
@@ -476,7 +480,7 @@ export default function HomePage() {
         }
 
         if (!cancelled) {
-          const validProducts = (data || [])
+          const validProducts: HomepageProduct[] = (data || [])
             .filter(
               (item) =>
                 typeof item.id === "string" &&
@@ -493,7 +497,8 @@ export default function HomePage() {
               category: item.category || "Palmyra",
               image: item.image || "",
 
-              // Admin controls this field directly.
+              // Match the Store page's exact Boolean mapping.
+              is_on_sale: item.is_on_sale === true,
               is_out_of_stock: item.is_out_of_stock === true,
             }));
 
