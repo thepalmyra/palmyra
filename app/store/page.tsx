@@ -357,7 +357,7 @@ function CampaignHero() {
 
   return (
     <section
-      className="store-campaign relative isolate aspect-[16/9] max-h-[440px] min-h-[245px] overflow-hidden border-b border-white/10 bg-[#080808] sm:min-h-[300px] lg:min-h-[360px]"
+      className="store-campaign relative isolate aspect-[16/9] w-full overflow-hidden border-b border-white/10 bg-[#080808]"
       aria-label="Palmyra collection campaigns"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
@@ -576,7 +576,11 @@ export default function StorePage() {
             : Number(product.original_price),
         category: product.category?.trim() || "Collection",
         description: product.description ?? "",
-        image: product.image ?? "",
+        image:
+          product.image ||
+          (Array.isArray(product.images)
+            ? product.images[0] ?? ""
+            : ""),
         images: Array.isArray(product.images)
           ? product.images
           : [],
@@ -1355,7 +1359,7 @@ export default function StorePage() {
           </div>
 
           {videosLoading ? (
-            <div className="store-video-track mt-7 grid grid-flow-col auto-cols-[calc((100%-0.75rem)/2)] gap-3 overflow-x-auto pb-2 sm:mt-9 sm:grid-flow-row sm:grid-cols-3 sm:auto-cols-auto sm:gap-5">
+            <div className="store-video-track mt-7 grid grid-flow-col auto-cols-[calc((100%_-_0.75rem)/2)] gap-3 overflow-x-auto pb-2 sm:mt-9 sm:grid-flow-row sm:grid-cols-3 sm:auto-cols-auto sm:gap-5">
               {Array.from({ length: 3 }).map((_, index) => (
                 <div
                   key={index}
@@ -1364,7 +1368,7 @@ export default function StorePage() {
               ))}
             </div>
           ) : videos.length > 0 ? (
-            <div className="store-video-track mt-7 grid grid-flow-col auto-cols-[calc((100%-0.75rem)/2)] gap-3 overflow-x-auto pb-2 sm:mt-9 sm:grid-flow-row sm:grid-cols-3 sm:auto-cols-auto sm:gap-5">
+            <div className="store-video-track mt-7 grid grid-flow-col auto-cols-[calc((100%_-_0.75rem)/2)] gap-3 overflow-x-auto pb-2 sm:mt-9 sm:grid-flow-row sm:grid-cols-3 sm:auto-cols-auto sm:gap-5">
               {videos.slice(0, 3).map((video) => (
                 <Link
                   key={`${video.type}-${video.id}`}
