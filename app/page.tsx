@@ -17,6 +17,7 @@ type HomepageProduct = {
 };
 
 type ManagedVideo = VideoItem & {
+  name?: string;
   thumbnailUrl?: string;
   videoUrl?: string;
   show_on_home?: boolean;
@@ -72,6 +73,10 @@ function thumbnail(video: ManagedVideo): string {
   }
 
   return video.thumbnailUrl || video.thumbnail || FALLBACK_THUMBNAIL;
+}
+
+function getChannelName(video: ManagedVideo): string {
+  return video.name?.trim() || "Palmyra";
 }
 
 function productImage(name: string): string {
@@ -142,13 +147,14 @@ function ArrowIcon({
 
 function VideoCard({ video }: { video: ManagedVideo }) {
   const title = video.title || "Palmyra Original";
+  const channelName = getChannelName(video);
   const youtubeId = getYoutubeId(video);
 
   return (
     <Link
       href={`/watch/${video.id}`}
       className="group block w-[78vw] max-w-[320px] shrink-0 snap-start sm:w-[300px] lg:w-[340px]"
-      aria-label={`Watch ${title}`}
+      aria-label={`Watch ${title} by ${channelName}`}
     >
       <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -201,6 +207,17 @@ function VideoCard({ video }: { video: ManagedVideo }) {
       <h3 className="mt-3 line-clamp-2 text-sm font-semibold leading-5 text-white transition group-hover:text-red-400 sm:text-base">
         {title}
       </h3>
+
+      {/* Channel name displayed below every video title */}
+      <div className="mt-2 flex min-w-0 items-center gap-2">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-red-500/30 bg-red-500/10 text-[9px] font-black uppercase text-red-400">
+          {channelName.charAt(0).toUpperCase()}
+        </span>
+
+        <span className="truncate text-xs font-medium text-zinc-400 transition group-hover:text-white">
+          {channelName}
+        </span>
+      </div>
     </Link>
   );
 }
@@ -353,7 +370,6 @@ function ProductCard({ product }: { product: HomepageProduct }) {
     ? Math.round(((originalPrice! - price) / originalPrice!) * 100)
     : 0;
 
-  // Both statuses are controlled directly by Admin Products.
   const onSale = product.is_on_sale === true;
   const outOfStock = product.is_out_of_stock === true;
 
@@ -496,8 +512,6 @@ export default function HomePage() {
                   : Number(item.original_price),
               category: item.category || "Palmyra",
               image: item.image || "",
-
-              // Match the Store page's exact Boolean mapping.
               is_on_sale: item.is_on_sale === true,
               is_out_of_stock: item.is_out_of_stock === true,
             }));
@@ -578,7 +592,6 @@ export default function HomePage() {
             ? localResult.videos
             : [];
 
-        // Keep successful results even if the other endpoint fails.
         const uniqueVideos = new Map<string, ManagedVideo>();
 
         for (const video of [...youtubeVideos, ...localVideos]) {
@@ -695,8 +708,8 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* HERO — THREE PERMANENT BANNER VIDEOS ONLY */}
-      <section className="relative isolate min-h-[600px] overflow-hidden bg-black sm:min-h-[680px] lg:min-h-[740px]">
+      {/* HOME HERO — SAME DIMENSIONS AS WATCH, DISTINCT HOME DESIGN */}
+      <section className="relative isolate min-h-[600px] overflow-hidden bg-black sm:min-h-[690px] lg:min-h-[760px]">
         {featuredVideo && featuredVideoUrl && !bannerError && (
           <video
             key={featuredVideo.id}
@@ -728,10 +741,12 @@ export default function HomePage() {
           />
         )}
 
+        {/* Distinct Home-page cinematic treatment */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black via-black/75 to-black/15" />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#080808] via-transparent to-black/25" />
+        <div className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-red-600/80" />
 
-        <div className="relative mx-auto flex min-h-[600px] w-full max-w-7xl items-center px-5 pb-20 pt-24 sm:min-h-[680px] sm:px-8 lg:min-h-[740px] lg:px-12">
+        <div className="relative mx-auto flex min-h-[600px] w-full max-w-7xl items-center px-5 pb-20 pt-24 sm:min-h-[690px] sm:px-8 lg:min-h-[760px] lg:px-12">
           <div className="max-w-3xl">
             <div className="mb-6 flex items-center gap-3">
               <span className="h-px w-10 bg-red-500" />
