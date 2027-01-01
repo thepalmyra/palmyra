@@ -438,7 +438,7 @@ export default function Navbar() {
                       </span>
                     </div>
 
-                    <h2 className="text-2xl font-black tracking-tight text-white sm:text-3xl lg:text-4xl">
+                    <h2 className="palmyra-heading text-3xl text-white sm:text-4xl lg:text-5xl">
                       What are you looking for?
                     </h2>
 

@@ -1,27 +1,22 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Bebas_Neue } from "next/font/google";
+import { Manrope, Oswald } from "next/font/google";
 import "./globals.css";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import { CartProvider } from "@/components/CartContext";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const palmyraSans = Manrope({
+  variable: "--font-palmyra-sans",
   subsets: ["latin"],
   display: "swap",
+  weight: ["400", "500", "600", "700", "800"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-  display: "swap",
-});
-
-const palmyraDisplay = Bebas_Neue({
-  weight: "400",
+const palmyraDisplay = Oswald({
   variable: "--font-palmyra-display",
   subsets: ["latin"],
   display: "swap",
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
@@ -53,7 +48,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${palmyraDisplay.variable} h-full antialiased`}
+      className={`${palmyraSans.variable} ${palmyraDisplay.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-[#080808] font-sans text-white">
         <CartProvider>
