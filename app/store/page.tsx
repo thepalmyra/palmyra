@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -306,7 +305,7 @@ function getVideoArray(payload: any): any[] {
   return [];
 }
 
-/* Compact landscape campaign banner */
+/* Adaptive 16:9 campaign banner */
 function CampaignHero() {
   const [activeSlide, setActiveSlide] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -357,7 +356,7 @@ function CampaignHero() {
 
   return (
     <section
-      className="store-campaign relative isolate aspect-[16/9] w-full overflow-hidden border-b border-white/10 bg-[#080808]"
+      className="store-campaign relative isolate aspect-video w-full overflow-hidden border-b border-white/10 bg-[#080808]"
       aria-label="Palmyra collection campaigns"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
@@ -388,53 +387,53 @@ function CampaignHero() {
       <div className="absolute inset-0 -z-20 bg-gradient-to-t from-black/70 via-transparent to-black/20" />
       <div className="absolute inset-0 -z-20 bg-[radial-gradient(ellipse_at_75%_45%,rgba(180,15,35,0.2),transparent_55%)]" />
 
-      <div className="relative mx-auto flex h-full max-w-7xl items-center px-5 pb-10 pt-4 sm:px-8 sm:pb-12 md:px-12">
+      <div className="store-campaign-content relative mx-auto flex h-full max-w-7xl items-center">
         <div
           key={currentSlide.number}
-          className="store-campaign-copy w-full max-w-3xl"
+          className="store-campaign-copy w-full"
         >
-          <div className="mb-3 flex flex-wrap items-center gap-2 sm:mb-4 sm:gap-3">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/50 px-2.5 py-1.5 backdrop-blur-xl sm:gap-3 sm:px-3 sm:py-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-xs font-black text-white sm:h-7 sm:w-7">
+          <div className="store-campaign-brand flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/50 px-2.5 py-1.5 backdrop-blur-xl">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-xs font-black text-white">
                 P.
               </span>
-              <span className="text-[8px] font-bold uppercase tracking-[0.16em] text-white sm:text-[10px] sm:tracking-[0.2em]">
+              <span className="text-[8px] font-bold uppercase tracking-[0.16em] text-white">
                 The Palmyra Collection
               </span>
             </div>
 
-            <span className="inline-flex items-center gap-1.5 text-[8px] font-semibold uppercase tracking-[0.16em] text-zinc-300 sm:text-[9px]">
+            <span className="inline-flex items-center gap-1.5 text-[8px] font-semibold uppercase tracking-[0.16em] text-zinc-300">
               <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
               Made to move
             </span>
           </div>
 
-          <p className="mb-2 flex items-center gap-2 text-[8px] font-bold uppercase tracking-[0.24em] text-red-400 sm:mb-3 sm:text-[10px] sm:tracking-[0.3em]">
-            <span className="h-px w-5 bg-red-500 sm:w-7" />
+          <p className="store-campaign-eyebrow flex items-center gap-2 font-bold uppercase tracking-[0.24em] text-red-400">
+            <span className="h-px w-5 shrink-0 bg-red-500" />
             {currentSlide.eyebrow}
           </p>
 
-          <h1 className="max-w-3xl text-[clamp(2rem,6.2vw,5.2rem)] font-black leading-[0.84] tracking-[-0.075em]">
+          <h1 className="store-campaign-heading font-black leading-[0.84] tracking-[-0.075em]">
             <span className="mr-2 text-white">
               {currentSlide.lineOne}
             </span>
             <span className="text-white">
               {currentSlide.lineTwo}
             </span>
-            <span className="mt-1 block text-red-500">
+            <span className="store-campaign-highlight block text-red-500">
               {currentSlide.highlight}
             </span>
           </h1>
 
-          <p className="mt-3 hidden max-w-lg text-xs leading-5 text-zinc-300 sm:mt-4 sm:block sm:text-sm sm:leading-6">
+          <p className="store-campaign-description max-w-lg text-zinc-300">
             {currentSlide.description}
           </p>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2 sm:mt-5 sm:gap-3">
+          <div className="store-campaign-actions flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={scrollToProducts}
-              className="group inline-flex min-h-9 items-center justify-center gap-3 rounded-lg bg-red-600 px-4 py-2 text-[10px] font-extrabold text-white shadow-lg shadow-red-950/30 transition hover:-translate-y-0.5 hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:min-h-11 sm:rounded-xl sm:px-5 sm:text-xs"
+              className="group inline-flex items-center justify-center gap-3 rounded-lg bg-red-600 font-extrabold text-white shadow-lg shadow-red-950/30 transition hover:-translate-y-0.5 hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               Explore collection
               <ArrowIcon className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -442,7 +441,7 @@ function CampaignHero() {
 
             <Link
               href="/cart"
-              className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-white/25 bg-black/40 px-4 py-2 text-[10px] font-bold text-white backdrop-blur-xl transition hover:border-white/60 hover:bg-white/10 sm:min-h-11 sm:rounded-xl sm:px-5 sm:text-xs"
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/25 bg-black/40 font-bold text-white backdrop-blur-xl transition hover:border-white/60 hover:bg-white/10"
             >
               Shopping cart
               <ArrowIcon className="h-3.5 w-3.5 text-zinc-400" />
@@ -450,19 +449,19 @@ function CampaignHero() {
           </div>
         </div>
 
-        {/* Compact campaign controls */}
-        <div className="absolute bottom-2.5 left-5 right-5 z-20 flex items-center justify-between sm:bottom-4 sm:left-8 sm:right-8 md:left-12 md:right-12">
+        {/* Campaign controls */}
+        <div className="store-campaign-controls absolute bottom-0 left-0 right-0 z-20 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="text-[10px] font-black tabular-nums text-white sm:text-xs">
+            <span className="text-[10px] font-black tabular-nums text-white">
               {currentSlide.number}
             </span>
-            <span className="h-px w-5 bg-white/30 sm:w-8" />
+            <span className="h-px w-5 bg-white/30" />
             <span className="text-[9px] font-semibold tabular-nums text-zinc-500">
               04
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5">
             {campaignSlides.map((slide, index) => (
               <button
                 key={slide.number}
@@ -474,8 +473,8 @@ function CampaignHero() {
                 }
                 className={`h-1.5 rounded-full transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
                   activeSlide === index
-                    ? "w-6 bg-red-500 sm:w-8"
-                    : "w-2.5 bg-white/35 hover:bg-white/70 sm:w-3"
+                    ? "w-6 bg-red-500"
+                    : "w-2.5 bg-white/35 hover:bg-white/70"
                 }`}
               />
             ))}
@@ -484,9 +483,11 @@ function CampaignHero() {
               type="button"
               onClick={() => setPaused((current) => !current)}
               aria-label={
-                paused ? "Resume automatic slides" : "Pause automatic slides"
+                paused
+                  ? "Resume automatic slides"
+                  : "Pause automatic slides"
               }
-              className="ml-1 flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition hover:border-red-500 hover:bg-red-600 sm:h-8 sm:w-8"
+              className="ml-1 flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition hover:border-red-500 hover:bg-red-600"
             >
               {paused ? (
                 <svg
@@ -513,7 +514,7 @@ function CampaignHero() {
               type="button"
               onClick={previousSlide}
               aria-label="Previous campaign"
-              className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition hover:border-red-500 hover:bg-red-600 sm:h-8 sm:w-8"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition hover:border-red-500 hover:bg-red-600"
             >
               <ArrowIcon className="h-3.5 w-3.5 rotate-180" />
             </button>
@@ -522,7 +523,7 @@ function CampaignHero() {
               type="button"
               onClick={nextSlide}
               aria-label="Next campaign"
-              className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition hover:border-red-500 hover:bg-red-600 sm:h-8 sm:w-8"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition hover:border-red-500 hover:bg-red-600"
             >
               <ArrowIcon className="h-3.5 w-3.5" />
             </button>
@@ -793,7 +794,7 @@ export default function StorePage() {
         </div>
       </div>
 
-      {/* Compact 16:9 landscape campaign banner */}
+      {/* Adaptive 16:9 campaign banner */}
       <CampaignHero />
 
       {/* Collection introduction */}
@@ -1568,6 +1569,16 @@ export default function StorePage() {
           }
         }
 
+        /*
+         * The banner is a size container.
+         * Its contents respond to the actual 16:9 banner dimensions.
+         */
+        .store-campaign {
+          container-type: size;
+          container-name: palmyra-campaign;
+          isolation: isolate;
+        }
+
         .store-campaign-background {
           opacity: 0;
           visibility: hidden;
@@ -1590,9 +1601,166 @@ export default function StorePage() {
           visibility: hidden;
         }
 
+        .store-campaign-content {
+          padding:
+            clamp(12px, 3.5cqh, 40px)
+            clamp(16px, 5cqw, 76px)
+            clamp(48px, 11cqh, 92px);
+        }
+
         .store-campaign-copy {
+          max-width: 1050px;
           animation: palmyraCampaignCopy 0.65s
             cubic-bezier(0.2, 0.7, 0.2, 1) both;
+        }
+
+        .store-campaign-brand {
+          margin-bottom: clamp(7px, 1.5cqh, 18px);
+        }
+
+        .store-campaign-brand > div:first-child > span:first-child {
+          flex-shrink: 0;
+        }
+
+        .store-campaign-eyebrow {
+          margin-bottom: clamp(6px, 1.2cqh, 14px);
+          font-size: clamp(8px, 1.1cqw, 13px);
+        }
+
+        .store-campaign-heading {
+          font-size: clamp(
+            23px,
+            min(7cqw, 13cqh),
+            80px
+          );
+          max-width: 100%;
+          overflow-wrap: anywhere;
+        }
+
+        .store-campaign-highlight {
+          margin-top: clamp(2px, 0.5cqh, 6px);
+        }
+
+        .store-campaign-description {
+          margin-top: clamp(7px, 1.7cqh, 18px);
+          font-size: clamp(10px, 1.15cqw, 15px);
+          line-height: 1.6;
+        }
+
+        .store-campaign-actions {
+          margin-top: clamp(10px, 2cqh, 22px);
+        }
+
+        .store-campaign-actions a,
+        .store-campaign-actions button {
+          min-height: clamp(30px, 5.5cqh, 46px);
+          padding:
+            clamp(7px, 1.2cqh, 12px)
+            clamp(12px, 1.8cqw, 22px);
+          font-size: clamp(9px, 0.9cqw, 12px);
+        }
+
+        .store-campaign-controls {
+          padding:
+            0
+            clamp(16px, 5cqw, 76px)
+            clamp(8px, 1.8cqh, 16px);
+        }
+
+        /*
+         * Short banners:
+         * Keep the headline and actions readable without crowding.
+         */
+        @container palmyra-campaign (max-height: 280px) {
+          .store-campaign-content {
+            padding-bottom: 42px;
+          }
+
+          .store-campaign-brand {
+            margin-bottom: 5px;
+          }
+
+          .store-campaign-brand > div {
+            padding: 4px 8px;
+            gap: 7px;
+          }
+
+          .store-campaign-brand > div > span:first-child {
+            width: 21px;
+            height: 21px;
+          }
+
+          .store-campaign-eyebrow {
+            margin-bottom: 5px;
+            font-size: 8px;
+          }
+
+          .store-campaign-heading {
+            font-size: clamp(
+              21px,
+              min(6.5cqw, 12cqh),
+              42px
+            );
+          }
+
+          .store-campaign-highlight {
+            margin-top: 2px;
+          }
+
+          .store-campaign-description {
+            display: none;
+          }
+
+          .store-campaign-actions {
+            margin-top: 9px;
+            gap: 7px;
+          }
+
+          .store-campaign-actions a,
+          .store-campaign-actions button {
+            min-height: 30px;
+            padding: 6px 11px;
+            font-size: 9px;
+          }
+
+          .store-campaign-controls {
+            padding-bottom: 7px;
+          }
+
+          .store-campaign-controls button {
+            height: 25px;
+            width: 25px;
+          }
+        }
+
+        /*
+         * Medium banner dimensions:
+         * Restore the description with compact typography.
+         */
+        @container palmyra-campaign (min-height: 281px) and (max-height: 400px) {
+          .store-campaign-content {
+            padding-bottom: 50px;
+          }
+
+          .store-campaign-description {
+            max-width: 440px;
+            font-size: 11px;
+            line-height: 1.45;
+          }
+        }
+
+        /*
+         * Larger banner dimensions:
+         * Allow the copy to breathe without losing the composition.
+         */
+        @container palmyra-campaign (min-width: 900px) and (min-height: 401px) {
+          .store-campaign-copy {
+            max-width: 850px;
+          }
+
+          .store-campaign-description {
+            max-width: 540px;
+          }
         }
 
         .store-product-card {
@@ -1657,7 +1825,7 @@ export default function StorePage() {
 
         @media (max-width: 639px) {
           .store-campaign-background img {
-            object-position: 58% center;
+            object-position: 62% center;
           }
 
           .store-campaign-copy {
