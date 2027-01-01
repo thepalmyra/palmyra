@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -13,7 +12,7 @@ type HomepageProduct = {
   original_price: number | null;
   category: string;
   image: string;
-  stock: number | null;
+  is_out_of_stock: boolean;
 };
 
 type ManagedVideo = VideoItem & {
@@ -348,6 +347,7 @@ function ProductCard({ product }: { product: HomepageProduct }) {
       : Number(product.original_price);
 
   const validPrice = Number.isFinite(price) && price >= 0;
+
   const hasDiscount =
     validPrice &&
     originalPrice !== null &&
@@ -358,10 +358,8 @@ function ProductCard({ product }: { product: HomepageProduct }) {
     ? Math.round(((originalPrice! - price) / originalPrice!) * 100)
     : 0;
 
-  const outOfStock =
-    product.stock !== null &&
-    Number.isFinite(product.stock) &&
-    product.stock <= 0;
+  // Use the same explicit availability field as Admin Products.
+  const outOfStock = product.is_out_of_stock === true;
 
   return (
     <Link href={`/store/${product.id}`} className="group min-w-0">
@@ -468,7 +466,7 @@ export default function HomePage() {
         const { data, error } = await supabase
           .from("products")
           .select(
-            "id, name, price, original_price, category, image, stock"
+            "id, name, price, original_price, category, image, is_out_of_stock"
           )
           .eq("is_active", true)
           .order("created_at", { ascending: false });
@@ -494,10 +492,9 @@ export default function HomePage() {
                   : Number(item.original_price),
               category: item.category || "Palmyra",
               image: item.image || "",
-              stock:
-                item.stock === null || item.stock === undefined
-                  ? null
-                  : Number(item.stock),
+
+              // Admin controls this field directly.
+              is_out_of_stock: item.is_out_of_stock === true,
             }));
 
           setProducts(validProducts);
