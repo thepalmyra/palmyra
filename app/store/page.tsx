@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -55,6 +56,7 @@ type CampaignSlide = {
   highlight: string;
   description: string;
   image: string;
+  mobileImage: string;
   imageAlt: string;
 };
 
@@ -69,6 +71,8 @@ const campaignSlides: CampaignSlide[] = [
       "Sport-inspired essentials. Everyday versatility. Discover apparel and accessories designed to move with your life.",
     image:
       "https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=2400&q=90",
+    mobileImage:
+      "https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=900&h=1125&q=90",
     imageAlt: "Athlete training in a high-performance sports environment",
   },
   {
@@ -81,6 +85,8 @@ const campaignSlides: CampaignSlide[] = [
       "Built around movement, ambition and the everyday pursuit of something better.",
     image:
       "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=2400&q=90",
+    mobileImage:
+      "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=900&h=1125&q=90",
     imageAlt: "Modern athletic training environment",
   },
   {
@@ -93,6 +99,8 @@ const campaignSlides: CampaignSlide[] = [
       "Discover versatile apparel and accessories made to become part of your personal style.",
     image:
       "https://images.unsplash.com/photo-1552674605-db6ffd4facb5?auto=format&fit=crop&w=2400&q=90",
+    mobileImage:
+      "https://images.unsplash.com/photo-1552674605-db6ffd4facb5?auto=format&fit=crop&w=900&h=1125&q=90",
     imageAlt: "Runner moving through an outdoor training route",
   },
   {
@@ -105,6 +113,8 @@ const campaignSlides: CampaignSlide[] = [
       "Palmyra brings sport-inspired design and everyday versatility together.",
     image:
       "https://images.unsplash.com/photo-1538805060514-97d9cc17730c?auto=format&fit=crop&w=2400&q=90",
+    mobileImage:
+      "https://images.unsplash.com/photo-1538805060514-97d9cc17730c?auto=format&fit=crop&w=900&h=1125&q=90",
     imageAlt: "Athlete running during an outdoor workout",
   },
 ];
@@ -305,7 +315,7 @@ function getVideoArray(payload: any): any[] {
   return [];
 }
 
-/* Adaptive 16:9 campaign banner */
+/* Responsive premium campaign banner */
 function CampaignHero() {
   const [activeSlide, setActiveSlide] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -356,7 +366,7 @@ function CampaignHero() {
 
   return (
     <section
-      className="store-campaign relative isolate aspect-video w-full overflow-hidden border-b border-white/10 bg-[#080808]"
+      className="store-campaign relative isolate aspect-[4/5] w-full overflow-hidden border-b border-white/10 bg-[#080808] sm:aspect-video"
       aria-label="Palmyra collection campaigns"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
@@ -371,20 +381,26 @@ function CampaignHero() {
           }`}
           aria-hidden="true"
         >
-          <img
-            src={slide.image}
-            alt=""
-            fetchPriority={index === 0 ? "high" : "auto"}
-            onError={(event) => {
-              event.currentTarget.style.opacity = "0";
-            }}
-            className="h-full w-full object-cover object-center"
-          />
+          <picture>
+            <source
+              media="(max-width: 639px)"
+              srcSet={slide.mobileImage}
+            />
+            <img
+              src={slide.image}
+              alt=""
+              fetchPriority={index === 0 ? "high" : "auto"}
+              onError={(event) => {
+                event.currentTarget.style.opacity = "0";
+              }}
+              className="h-full w-full object-cover object-center"
+            />
+          </picture>
         </div>
       ))}
 
-      <div className="absolute inset-0 -z-20 bg-gradient-to-r from-black/95 via-black/75 to-black/20" />
-      <div className="absolute inset-0 -z-20 bg-gradient-to-t from-black/70 via-transparent to-black/20" />
+      {/* Desktop and mobile image overlays */}
+      <div className="store-campaign-overlay absolute inset-0 -z-20" />
       <div className="absolute inset-0 -z-20 bg-[radial-gradient(ellipse_at_75%_45%,rgba(180,15,35,0.2),transparent_55%)]" />
 
       <div className="store-campaign-content relative mx-auto flex h-full max-w-7xl items-center">
@@ -456,7 +472,7 @@ function CampaignHero() {
               {currentSlide.number}
             </span>
             <span className="h-px w-5 bg-white/30" />
-            <span className="text-[9px] font-semibold tabular-nums text-zinc-500">
+            <span className="text-[9px] font-semibold tabular-nums text-zinc-400">
               04
             </span>
           </div>
@@ -474,7 +490,7 @@ function CampaignHero() {
                 className={`h-1.5 rounded-full transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
                   activeSlide === index
                     ? "w-6 bg-red-500"
-                    : "w-2.5 bg-white/35 hover:bg-white/70"
+                    : "w-2.5 bg-white/45 hover:bg-white/70"
                 }`}
               />
             ))}
@@ -487,7 +503,7 @@ function CampaignHero() {
                   ? "Resume automatic slides"
                   : "Pause automatic slides"
               }
-              className="ml-1 flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition hover:border-red-500 hover:bg-red-600"
+              className="ml-1 flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/50 text-white transition hover:border-red-500 hover:bg-red-600"
             >
               {paused ? (
                 <svg
@@ -514,7 +530,7 @@ function CampaignHero() {
               type="button"
               onClick={previousSlide}
               aria-label="Previous campaign"
-              className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition hover:border-red-500 hover:bg-red-600"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/50 text-white transition hover:border-red-500 hover:bg-red-600"
             >
               <ArrowIcon className="h-3.5 w-3.5 rotate-180" />
             </button>
@@ -523,7 +539,7 @@ function CampaignHero() {
               type="button"
               onClick={nextSlide}
               aria-label="Next campaign"
-              className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition hover:border-red-500 hover:bg-red-600"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/50 text-white transition hover:border-red-500 hover:bg-red-600"
             >
               <ArrowIcon className="h-3.5 w-3.5" />
             </button>
@@ -794,7 +810,7 @@ export default function StorePage() {
         </div>
       </div>
 
-      {/* Adaptive 16:9 campaign banner */}
+      {/* Responsive campaign banner */}
       <CampaignHero />
 
       {/* Collection introduction */}
@@ -1569,10 +1585,6 @@ export default function StorePage() {
           }
         }
 
-        /*
-         * The banner is a size container.
-         * Its contents respond to the actual 16:9 banner dimensions.
-         */
         .store-campaign {
           container-type: size;
           container-name: palmyra-campaign;
@@ -1599,6 +1611,12 @@ export default function StorePage() {
         .store-campaign-background-hidden {
           opacity: 0;
           visibility: hidden;
+        }
+
+        .store-campaign-background picture {
+          display: block;
+          width: 100%;
+          height: 100%;
         }
 
         .store-campaign-content {
@@ -1667,10 +1685,7 @@ export default function StorePage() {
             clamp(8px, 1.8cqh, 16px);
         }
 
-        /*
-         * Short banners:
-         * Keep the headline and actions readable without crowding.
-         */
+        /* Compact desktop banner */
         @container palmyra-campaign (max-height: 280px) {
           .store-campaign-content {
             padding-bottom: 42px;
@@ -1733,10 +1748,6 @@ export default function StorePage() {
           }
         }
 
-        /*
-         * Medium banner dimensions:
-         * Restore the description with compact typography.
-         */
         @container palmyra-campaign (min-height: 281px) and (max-height: 400px) {
           .store-campaign-content {
             padding-bottom: 50px;
@@ -1749,10 +1760,6 @@ export default function StorePage() {
           }
         }
 
-        /*
-         * Larger banner dimensions:
-         * Allow the copy to breathe without losing the composition.
-         */
         @container palmyra-campaign (min-width: 900px) and (min-height: 401px) {
           .store-campaign-copy {
             max-width: 850px;
@@ -1760,6 +1767,199 @@ export default function StorePage() {
 
           .store-campaign-description {
             max-width: 540px;
+          }
+        }
+
+        /* Mobile portrait campaign art direction */
+        @media (max-width: 639px) {
+          .store-campaign {
+            aspect-ratio: 4 / 5;
+            min-height: 0;
+            max-height: 620px;
+          }
+
+          .store-campaign-background img {
+            object-position: center center;
+          }
+
+          .store-campaign-overlay {
+            background:
+              linear-gradient(
+                180deg,
+                rgba(0, 0, 0, 0.32) 0%,
+                rgba(0, 0, 0, 0.03) 23%,
+                rgba(0, 0, 0, 0.12) 42%,
+                rgba(0, 0, 0, 0.78) 72%,
+                rgba(0, 0, 0, 0.98) 100%
+              );
+          }
+
+          .store-campaign-content {
+            align-items: flex-end;
+            padding: 26px 21px 65px;
+          }
+
+          .store-campaign-copy {
+            max-width: 100%;
+            animation-duration: 0.55s;
+          }
+
+          .store-campaign-brand {
+            margin-bottom: 19px;
+          }
+
+          .store-campaign-brand > div:first-child {
+            gap: 8px;
+            padding: 6px 10px 6px 7px;
+            border-color: rgba(255, 255, 255, 0.22);
+            background: rgba(0, 0, 0, 0.56);
+          }
+
+          .store-campaign-brand > div:first-child > span:first-child {
+            width: 27px;
+            height: 27px;
+            font-size: 13px;
+          }
+
+          .store-campaign-brand > div:first-child > span:last-child {
+            font-size: 9px;
+            letter-spacing: 0.13em;
+          }
+
+          .store-campaign-brand > span:last-child {
+            font-size: 8px;
+            letter-spacing: 0.13em;
+          }
+
+          .store-campaign-eyebrow {
+            margin-bottom: 12px;
+            gap: 8px;
+            font-size: 9px;
+            letter-spacing: 0.2em;
+          }
+
+          .store-campaign-eyebrow > span {
+            width: 20px;
+          }
+
+          .store-campaign-heading {
+            max-width: 100%;
+            font-size: clamp(39px, 11.4vw, 58px);
+            line-height: 0.88;
+            letter-spacing: -0.075em;
+          }
+
+          .store-campaign-heading > span:first-child {
+            margin-right: 5px;
+          }
+
+          .store-campaign-highlight {
+            margin-top: 5px;
+            font-size: 0.82em;
+            line-height: 0.95;
+            letter-spacing: -0.065em;
+          }
+
+          .store-campaign-description {
+            display: block;
+            max-width: 340px;
+            margin-top: 15px;
+            font-size: 11px;
+            line-height: 1.65;
+            color: rgba(255, 255, 255, 0.78);
+          }
+
+          .store-campaign-actions {
+            display: flex;
+            flex-wrap: nowrap;
+            gap: 8px;
+            margin-top: 19px;
+          }
+
+          .store-campaign-actions button,
+          .store-campaign-actions a {
+            min-height: 44px;
+            padding: 0 13px;
+            border-radius: 9px;
+            font-size: 10px;
+            white-space: nowrap;
+          }
+
+          .store-campaign-actions button {
+            flex: 1 1 auto;
+          }
+
+          .store-campaign-actions a {
+            flex: 0 0 auto;
+          }
+
+          .store-campaign-controls {
+            align-items: center;
+            padding: 0 19px 16px;
+          }
+
+          .store-campaign-controls > div:first-child {
+            gap: 7px;
+          }
+
+          .store-campaign-controls > div:first-child > span:first-child {
+            font-size: 11px;
+          }
+
+          .store-campaign-controls > div:last-child {
+            gap: 5px;
+          }
+
+          .store-campaign-controls button {
+            width: 28px;
+            height: 28px;
+          }
+
+          .store-campaign-controls button[aria-label^="Show campaign"] {
+            width: 8px;
+            height: 6px;
+          }
+
+          .store-campaign-controls button[aria-current="true"] {
+            width: 21px;
+          }
+        }
+
+        @media (max-width: 380px) {
+          .store-campaign-content {
+            padding-right: 16px;
+            padding-left: 16px;
+          }
+
+          .store-campaign-heading {
+            font-size: clamp(36px, 10.8vw, 43px);
+          }
+
+          .store-campaign-description {
+            max-width: 300px;
+            font-size: 10px;
+          }
+
+          .store-campaign-actions {
+            gap: 6px;
+          }
+
+          .store-campaign-actions button,
+          .store-campaign-actions a {
+            padding-right: 10px;
+            padding-left: 10px;
+            font-size: 9px;
+          }
+
+          .store-campaign-controls {
+            padding-right: 14px;
+            padding-left: 14px;
+          }
+        }
+
+        @media (min-width: 640px) and (max-width: 1023px) {
+          .store-campaign-background img {
+            object-position: 58% center;
           }
         }
 
@@ -1821,22 +2021,6 @@ export default function StorePage() {
 
         .store-promo:hover img {
           transform: scale(1.035);
-        }
-
-        @media (max-width: 639px) {
-          .store-campaign-background img {
-            object-position: 62% center;
-          }
-
-          .store-campaign-copy {
-            animation-duration: 0.55s;
-          }
-        }
-
-        @media (min-width: 640px) and (max-width: 1023px) {
-          .store-campaign-background img {
-            object-position: 58% center;
-          }
         }
 
         @media (prefers-reduced-motion: reduce) {
