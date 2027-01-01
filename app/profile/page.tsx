@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Archivo_Black, Manrope } from "next/font/google";
+import { Bebas_Neue, DM_Sans } from "next/font/google";
 import { createClient } from "@/lib/supabase/client";
 
-const brandFont = Archivo_Black({
+const brandFont = Bebas_Neue({
   weight: "400",
   subsets: ["latin"],
   display: "swap",
   variable: "--font-palmyra-brand",
 });
 
-const interfaceFont = Manrope({
+const interfaceFont = DM_Sans({
+  weight: ["400", "500", "600", "700", "800"],
   subsets: ["latin"],
   display: "swap",
   variable: "--font-palmyra-ui",
@@ -57,6 +58,18 @@ type SavedVideo = {
   unavailable?: boolean;
 };
 
+type VideoSource = {
+  id?: string;
+  title?: string;
+  name?: string;
+  category?: string;
+  youtube_id?: string;
+  youtubeId?: string;
+  thumbnailUrl?: string;
+  thumbnail?: string;
+  image?: string;
+};
+
 const AVATARS = [
   { id: "red-1", emoji: "🔴", label: "Red" },
   { id: "black-1", emoji: "⚫", label: "Black" },
@@ -80,7 +93,9 @@ function getAvatar(id?: string | null) {
 
 function formatDate(value?: string | null) {
   if (!value) return "—";
+
   const date = new Date(value);
+
   return Number.isNaN(date.getTime())
     ? "—"
     : date.toLocaleDateString("en-IN", {
@@ -92,44 +107,70 @@ function formatDate(value?: string | null) {
 
 function formatAmount(value: number | string | null) {
   const amount = Number(value ?? 0);
-  return `₹${(Number.isFinite(amount) ? amount : 0).toLocaleString("en-IN", {
-    maximumFractionDigits: 2,
-  })}`;
+
+  return `₹${(Number.isFinite(amount) ? amount : 0).toLocaleString(
+    "en-IN",
+    {
+      maximumFractionDigits: 2,
+    }
+  )}`;
 }
 
 function statusClass(status?: string | null) {
   const value = (status ?? "").toLowerCase();
+
   if (value === "delivered") return "status delivered";
   if (value === "cancelled") return "status cancelled";
   if (value === "shipped") return "status shipped";
   if (value === "processing") return "status processing";
+
   return "status pending";
 }
 
-function getVideoList(payload: any): any[] {
-  if (Array.isArray(payload)) return payload;
-  return payload?.videos ?? payload?.data ?? payload?.items ?? [];
+function getVideoList(payload: unknown): VideoSource[] {
+  if (Array.isArray(payload)) return payload as VideoSource[];
+
+  if (payload && typeof payload === "object") {
+    const data = payload as Record<string, unknown>;
+    const videos = data.videos ?? data.data ?? data.items;
+
+    return Array.isArray(videos) ? (videos as VideoSource[]) : [];
+  }
+
+  return [];
 }
 
-function getVideoTitle(video: any) {
-  return video?.title || video?.name || "Untitled video";
+function getVideoTitle(video: VideoSource) {
+  return video.title || video.name || "Untitled video";
 }
 
-function getVideoCategory(video: any) {
-  return video?.category || "Palmyra";
+function getVideoCategory(video: VideoSource) {
+  return video.category || "Palmyra";
 }
 
-function getVideoThumbnail(video: any, type: "local" | "youtube") {
+function getVideoThumbnail(
+  video: VideoSource,
+  type: "local" | "youtube"
+) {
   if (type === "youtube") {
-    const id = video?.youtubeId || video?.youtube_id || video?.id;
+    const id = video.youtubeId || video.youtube_id || video.id;
+
     return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : "";
   }
-  return video?.thumbnailUrl || video?.thumbnail || video?.image || "";
+
+  return video.thumbnailUrl || video.thumbnail || video.image || "";
 }
 
-function getVideoHref(video: any) {
-  const id = String(video?.id || video?.youtube_id || video?.youtubeId || "");
-  return id ? `/watch/${encodeURIComponent(id)}` : "/watch";
+function getVideoHref(
+  video: VideoSource,
+  type: "local" | "youtube"
+) {
+  const id =
+    type === "youtube"
+      ? video.youtube_id || video.youtubeId || video.id
+      : video.id;
+
+  return id ? `/watch/${encodeURIComponent(String(id))}` : "/watch";
 }
 
 export default function ProfilePage() {
@@ -150,7 +191,9 @@ export default function ProfilePage() {
 
   const [savedVideos, setSavedVideos] = useState<SavedVideo[]>([]);
   const [loadingSavedVideos, setLoadingSavedVideos] = useState(true);
-  const [removingVideoId, setRemovingVideoId] = useState<string | null>(null);
+  const [removingVideoId, setRemovingVideoId] = useState<string | null>(
+    null
+  );
 
   const [selectedAvatar, setSelectedAvatar] = useState("red-1");
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
@@ -163,11 +206,15 @@ export default function ProfilePage() {
 
   const [deletionLoading, setDeletionLoading] = useState(false);
 
-  const avatar = useMemo(() => getAvatar(selectedAvatar), [selectedAvatar]);
+  const avatar = useMemo(
+    () => getAvatar(selectedAvatar),
+    [selectedAvatar]
+  );
 
   const showNotice = useCallback(
     (type: "success" | "error", message: string) => {
       setNotice({ type, message });
+
       window.setTimeout(() => {
         setNotice((current) =>
           current?.message === message ? null : current
@@ -210,11 +257,17 @@ export default function ProfilePage() {
       setOrders((ordersResult.value.data ?? []) as Order[]);
     }
 
-    if (addressesResult.status === "fulfilled" && !addressesResult.value.error) {
+    if (
+      addressesResult.status === "fulfilled" &&
+      !addressesResult.value.error
+    ) {
       setAddresses((addressesResult.value.data ?? []) as Address[]);
     }
 
-    if (deletionResult.status === "fulfilled" && !deletionResult.value.error) {
+    if (
+      deletionResult.status === "fulfilled" &&
+      !deletionResult.value.error
+    ) {
       setDeletionRequest(
         (deletionResult.value.data?.[0] as DeletionRequest) ?? null
       );
@@ -251,8 +304,8 @@ export default function ProfilePage() {
           fetch("/api/local-videos?page=watch", { cache: "no-store" }),
         ]);
 
-        let youtubeVideos: any[] = [];
-        let localVideos: any[] = [];
+        let youtubeVideos: VideoSource[] = [];
+        let localVideos: VideoSource[] = [];
 
         if (responses[0].status === "fulfilled" && responses[0].value.ok) {
           youtubeVideos = getVideoList(await responses[0].value.json());
@@ -262,18 +315,20 @@ export default function ProfilePage() {
           localVideos = getVideoList(await responses[1].value.json());
         }
 
-        const youtubeMap = new Map<string, any>();
-        const localMap = new Map<string, any>();
+        const youtubeMap = new Map<string, VideoSource>();
+        const localMap = new Map<string, VideoSource>();
 
         youtubeVideos.forEach((video) => {
           const id = String(
-            video?.youtube_id || video?.youtubeId || video?.id || ""
+            video.youtube_id || video.youtubeId || video.id || ""
           );
+
           if (id) youtubeMap.set(id, video);
         });
 
         localVideos.forEach((video) => {
-          const id = String(video?.id || "");
+          const id = String(video.id || "");
+
           if (id) localMap.set(id, video);
         });
 
@@ -300,13 +355,14 @@ export default function ProfilePage() {
               title: getVideoTitle(source),
               category: getVideoCategory(source),
               thumbnail: getVideoThumbnail(source, saved.video_type),
-              href: getVideoHref(source),
+              href: getVideoHref(source, saved.video_type),
               unavailable: false,
             };
           })
         );
       } catch (error) {
         console.error("Watch Later loading error:", error);
+
         showNotice(
           "error",
           "Could not load your Watch Later videos. Please try again."
@@ -341,12 +397,14 @@ export default function ProfilePage() {
       setUser(currentUser);
 
       const metadata = currentUser.user_metadata ?? {};
+
       setFullName(
         metadata.full_name ||
           metadata.name ||
           currentUser.email?.split("@")[0] ||
           ""
       );
+
       setPhone(metadata.phone || "");
       setSelectedAvatar(metadata.avatar_id || "red-1");
 
@@ -408,7 +466,11 @@ export default function ProfilePage() {
       showNotice("success", "Your profile has been updated.");
     } catch (error: any) {
       console.error("Profile update error:", error);
-      showNotice("error", error?.message || "Could not update your profile.");
+
+      showNotice(
+        "error",
+        error?.message || "Could not update your profile."
+      );
     } finally {
       setSaving(false);
     }
@@ -432,8 +494,13 @@ export default function ProfilePage() {
       showNotice("success", "Your avatar has been updated.");
     } catch (error: any) {
       console.error("Avatar update error:", error);
+
       setSelectedAvatar(user.user_metadata?.avatar_id || "red-1");
-      showNotice("error", error?.message || "Could not update your avatar.");
+
+      showNotice(
+        "error",
+        error?.message || "Could not update your avatar."
+      );
     } finally {
       setSaving(false);
     }
@@ -460,7 +527,11 @@ export default function ProfilePage() {
       showNotice("success", "Video removed from Watch Later.");
     } catch (error: any) {
       console.error("Remove Watch Later error:", error);
-      showNotice("error", error?.message || "Could not remove this video.");
+
+      showNotice(
+        "error",
+        error?.message || "Could not remove this video."
+      );
     } finally {
       setRemovingVideoId(null);
     }
@@ -501,7 +572,11 @@ export default function ProfilePage() {
       );
     } catch (error: any) {
       console.error("Account deletion request error:", error);
-      showNotice("error", error?.message || "Could not submit your request.");
+
+      showNotice(
+        "error",
+        error?.message || "Could not submit your request."
+      );
     } finally {
       setDeletionLoading(false);
     }
@@ -514,12 +589,14 @@ export default function ProfilePage() {
 
     try {
       const { error } = await supabase.auth.signOut({ scope: "local" });
+
       if (error) throw error;
 
       router.replace("/login");
       router.refresh();
     } catch (error: any) {
       console.error("Sign out error:", error);
+
       showNotice("error", error?.message || "Could not sign out.");
       setSigningOut(false);
     }
@@ -533,6 +610,7 @@ export default function ProfilePage() {
         <div className="loading-mark">P</div>
         <div className="loading-line" />
         <p>Loading your Palmyra account...</p>
+
         <style jsx>{`
           .profile-loading {
             min-height: 100vh;
@@ -545,6 +623,7 @@ export default function ProfilePage() {
             color: #999;
             font-family: var(--font-palmyra-ui), sans-serif;
           }
+
           .loading-mark {
             width: 58px;
             height: 58px;
@@ -557,6 +636,7 @@ export default function ProfilePage() {
             font-size: 30px;
             animation: pulse 1.3s infinite;
           }
+
           .loading-line {
             width: 120px;
             height: 3px;
@@ -564,6 +644,7 @@ export default function ProfilePage() {
             background: #242424;
             border-radius: 10px;
           }
+
           .loading-line:after {
             content: "";
             display: block;
@@ -572,9 +653,11 @@ export default function ProfilePage() {
             background: #e32636;
             animation: loading 1s infinite ease-in-out;
           }
+
           p {
             font-size: 13px;
           }
+
           @keyframes loading {
             from {
               transform: translateX(-100%);
@@ -583,6 +666,7 @@ export default function ProfilePage() {
               transform: translateX(300%);
             }
           }
+
           @keyframes pulse {
             50% {
               opacity: 0.55;
@@ -611,6 +695,7 @@ export default function ProfilePage() {
           <Link href="/" className="brand">
             PALMYRA<span>.</span>
           </Link>
+
           <nav className="top-links">
             <Link href="/store">Store</Link>
             <Link href="/watch">Watch</Link>
@@ -628,6 +713,7 @@ export default function ProfilePage() {
               Manage your account, orders and saved videos.
             </p>
           </div>
+
           <button
             type="button"
             className="signout-button"
@@ -646,6 +732,7 @@ export default function ProfilePage() {
           >
             <span>{notice.type === "success" ? "✓" : "!"}</span>
             {notice.message}
+
             <button
               type="button"
               onClick={() => setNotice(null)}
@@ -667,10 +754,12 @@ export default function ProfilePage() {
               <span className="avatar-emoji">{avatar.emoji}</span>
               <span className="avatar-edit">EDIT</span>
             </button>
+
             <div className="identity-details">
               <p className="eyebrow">WELCOME BACK</p>
               <h2>{displayName}</h2>
               <p className="account-email">{user.email}</p>
+
               <span className="member-label">
                 <span className="member-dot" />
                 PALMYRA MEMBER
@@ -683,12 +772,16 @@ export default function ProfilePage() {
               <strong>{orders.length}</strong>
               <span>RECENT ORDERS</span>
             </div>
+
             <div className="stat-divider" />
+
             <div className="stat">
               <strong>{savedVideos.length}</strong>
               <span>WATCH LATER</span>
             </div>
+
             <div className="stat-divider" />
+
             <div className="stat">
               <strong>{addresses.length}</strong>
               <span>ADDRESSES</span>
@@ -716,6 +809,7 @@ export default function ProfilePage() {
                   <p className="eyebrow">MAKE IT YOURS</p>
                   <h2 id="avatar-heading">Choose your avatar</h2>
                 </div>
+
                 <button
                   type="button"
                   className="modal-close"
@@ -742,6 +836,7 @@ export default function ProfilePage() {
                   </button>
                 ))}
               </div>
+
               <p className="modal-footnote">
                 Your selection is saved to your Palmyra account.
               </p>
@@ -756,6 +851,7 @@ export default function ProfilePage() {
                 <p className="eyebrow">ACCOUNT DETAILS</p>
                 <h2>Personal information</h2>
               </div>
+
               {!editing && (
                 <button
                   type="button"
@@ -786,6 +882,7 @@ export default function ProfilePage() {
                     required
                   />
                 </label>
+
                 <label>
                   Phone number
                   <input
@@ -796,6 +893,7 @@ export default function ProfilePage() {
                     maxLength={20}
                   />
                 </label>
+
                 <label>
                   Email address
                   <input type="email" value={user.email || ""} disabled />
@@ -803,6 +901,7 @@ export default function ProfilePage() {
                     Your email is managed through account authentication.
                   </small>
                 </label>
+
                 <div className="form-actions">
                   <button
                     type="button"
@@ -822,6 +921,7 @@ export default function ProfilePage() {
                   >
                     Cancel
                   </button>
+
                   <button
                     type="submit"
                     className="primary-button"
@@ -837,14 +937,17 @@ export default function ProfilePage() {
                   <span>Full name</span>
                   <strong>{displayName}</strong>
                 </div>
+
                 <div className="detail-row">
                   <span>Email address</span>
                   <strong className="detail-value">{user.email}</strong>
                 </div>
+
                 <div className="detail-row">
                   <span>Phone number</span>
                   <strong>{phone || "Not added"}</strong>
                 </div>
+
                 <div className="detail-row">
                   <span>Account created</span>
                   <strong>{formatDate(user.created_at)}</strong>
@@ -859,15 +962,19 @@ export default function ProfilePage() {
                 <p className="eyebrow">ACCOUNT PROTECTION</p>
                 <h2>Security</h2>
               </div>
+
               <span className="security-icon">⌑</span>
             </div>
+
             <p className="panel-description">
               Manage your password and account security settings.
             </p>
+
             <Link href="/profile/security" className="action-link">
               <span>Manage security</span>
               <span>↗</span>
             </Link>
+
             <div className="security-note">
               <span>●</span>
               Keep your sign-in details private and secure.
@@ -881,6 +988,7 @@ export default function ProfilePage() {
               <p className="eyebrow">YOUR PURCHASES</p>
               <h2>Recent orders</h2>
             </div>
+
             <Link href="/orders" className="text-button">
               VIEW ALL ORDERS <span>↗</span>
             </Link>
@@ -891,15 +999,19 @@ export default function ProfilePage() {
               {orders.map((order) => (
                 <div className="order-row" key={order.id}>
                   <div className="order-symbol">P</div>
+
                   <div className="order-info">
                     <strong>
-                      {order.order_number || `Order ${order.id.slice(0, 8)}`}
+                      {order.order_number ||
+                        `Order ${order.id.slice(0, 8)}`}
                     </strong>
                     <span>{formatDate(order.created_at)}</span>
                   </div>
+
                   <span className={statusClass(order.status)}>
                     {order.status || "Pending"}
                   </span>
+
                   <strong className="order-amount">
                     {formatAmount(order.total_amount)}
                   </strong>
@@ -927,6 +1039,7 @@ export default function ProfilePage() {
                 Videos you have saved to watch again.
               </p>
             </div>
+
             <Link href="/watch" className="text-button">
               EXPLORE WATCH <span>↗</span>
             </Link>
@@ -950,11 +1063,17 @@ export default function ProfilePage() {
                         loading="lazy"
                       />
                     ) : (
-                      <div className="thumbnail-placeholder">PALMYRA</div>
+                      <div className="thumbnail-placeholder">
+                        PALMYRA
+                      </div>
                     )}
+
                     <span className="saved-type">
-                      {video.video_type === "youtube" ? "YOUTUBE" : "PALMYRA"}
+                      {video.video_type === "youtube"
+                        ? "YOUTUBE"
+                        : "PALMYRA"}
                     </span>
+
                     {!video.unavailable && (
                       <Link
                         href={video.href}
@@ -965,6 +1084,7 @@ export default function ProfilePage() {
                       </Link>
                     )}
                   </div>
+
                   <div className="saved-video-details">
                     <div className="saved-video-copy">
                       <h3>{video.title}</h3>
@@ -974,6 +1094,7 @@ export default function ProfilePage() {
                           : video.category}
                       </p>
                     </div>
+
                     <button
                       type="button"
                       className="remove-saved"
@@ -985,6 +1106,7 @@ export default function ProfilePage() {
                       {removingVideoId === video.id ? "…" : "×"}
                     </button>
                   </div>
+
                   {video.unavailable && (
                     <button
                       type="button"
@@ -1019,6 +1141,7 @@ export default function ProfilePage() {
               <p className="eyebrow">DELIVERY INFORMATION</p>
               <h2>Saved addresses</h2>
             </div>
+
             <Link href="/addresses" className="text-button">
               MANAGE ADDRESSES <span>↗</span>
             </Link>
@@ -1030,19 +1153,26 @@ export default function ProfilePage() {
                 <article className="address-card" key={address.id}>
                   <div className="address-card-heading">
                     <strong>{address.full_name || "Saved address"}</strong>
+
                     {address.is_default && (
                       <span className="default-label">DEFAULT</span>
                     )}
                   </div>
+
                   <p>{address.address}</p>
+
                   <p>
                     {[address.city, address.state, address.pincode]
                       .filter(Boolean)
                       .join(", ")}
                   </p>
+
                   <p>{address.country}</p>
+
                   {address.phone && (
-                    <span className="address-phone">{address.phone}</span>
+                    <span className="address-phone">
+                      {address.phone}
+                    </span>
                   )}
                 </article>
               ))}
@@ -1067,19 +1197,24 @@ export default function ProfilePage() {
               Find account information, policies and support.
             </p>
           </div>
+
           <div className="support-links">
             <Link href="/shipping-policy">
               Shipping policy <span>↗</span>
             </Link>
+
             <Link href="/returns-refund">
               Returns & refunds <span>↗</span>
             </Link>
+
             <Link href="/privacy-policy">
               Privacy policy <span>↗</span>
             </Link>
+
             <Link href="/terms-and-conditions">
               Terms & conditions <span>↗</span>
             </Link>
+
             <a
               href="https://www.instagram.com/palmyraofficial/"
               target="_blank"
@@ -1094,12 +1229,16 @@ export default function ProfilePage() {
           <div>
             <p className="eyebrow">ACCOUNT CONTROL</p>
             <h2>Account deletion</h2>
+
             {deletionRequest ? (
               <>
                 <p>
                   Your account deletion request is currently{" "}
-                  <strong>{deletionRequest.status || "under review"}</strong>.
+                  <strong>
+                    {deletionRequest.status || "under review"}
+                  </strong>.
                 </p>
+
                 <small>
                   Requested on {formatDate(deletionRequest.requested_at)}.
                   Palmyra will review this request manually.
@@ -1107,11 +1246,13 @@ export default function ProfilePage() {
               </>
             ) : (
               <p>
-                You can request account deletion. Requests are reviewed manually
-                by the Palmyra team before any account action is taken.
+                You can request account deletion. Requests are reviewed
+                manually by the Palmyra team before any account action is
+                taken.
               </p>
             )}
           </div>
+
           {!deletionRequest && (
             <button
               type="button"
@@ -1130,7 +1271,9 @@ export default function ProfilePage() {
           <Link href="/" className="footer-brand">
             PALMYRA<span>.</span>
           </Link>
+
           <p>Culture. Sport. Identity.</p>
+
           <span>
             © {new Date().getFullYear()} Palmyra. All rights reserved.
           </span>
@@ -1174,7 +1317,7 @@ export default function ProfilePage() {
           color: #fff;
           text-decoration: none;
           font-family: var(--font-palmyra-brand), sans-serif;
-          font-size: 23px;
+          font-size: 25px;
           font-weight: 400;
           letter-spacing: 1.2px;
         }
@@ -1221,10 +1364,10 @@ export default function ProfilePage() {
         .page-heading h1 {
           margin: 0;
           font-family: var(--font-palmyra-brand), sans-serif;
-          font-size: clamp(32px, 5vw, 46px);
+          font-size: clamp(42px, 5vw, 58px);
           font-weight: 400;
-          line-height: 1.2;
-          letter-spacing: 0.3px;
+          line-height: 1;
+          letter-spacing: 0.5px;
         }
 
         .page-heading h1 span {
@@ -1232,7 +1375,7 @@ export default function ProfilePage() {
         }
 
         .heading-description {
-          margin: 10px 0 0;
+          margin: 12px 0 0;
           color: #999;
           font-size: 13px;
           line-height: 1.7;
@@ -1286,10 +1429,7 @@ export default function ProfilePage() {
           animation: appear 0.25s ease;
         }
 
-        .notice.success {
-          border-color: rgba(53, 180, 105, 0.45);
-        }
-
+        .notice.success,
         .notice.error {
           border-color: rgba(227, 38, 54, 0.55);
         }
@@ -1370,15 +1510,15 @@ export default function ProfilePage() {
         .identity-details h2 {
           margin: 0;
           font-family: var(--font-palmyra-brand), sans-serif;
-          font-size: 21px;
+          font-size: 27px;
           font-weight: 400;
-          line-height: 1.4;
+          line-height: 1.2;
           letter-spacing: 0;
           overflow-wrap: anywhere;
         }
 
         .account-email {
-          margin: 6px 0 12px;
+          margin: 7px 0 12px;
           color: #999;
           font-size: 12px;
           overflow-wrap: anywhere;
@@ -1420,7 +1560,7 @@ export default function ProfilePage() {
 
         .stat strong {
           font-family: var(--font-palmyra-brand), sans-serif;
-          font-size: 23px;
+          font-size: 29px;
           font-weight: 400;
         }
 
@@ -1470,9 +1610,9 @@ export default function ProfilePage() {
         .deletion-panel h2 {
           margin: 0;
           font-family: var(--font-palmyra-brand), sans-serif;
-          font-size: 17px;
+          font-size: 22px;
           font-weight: 400;
-          line-height: 1.5;
+          line-height: 1.25;
           letter-spacing: 0;
         }
 
@@ -1707,7 +1847,7 @@ export default function ProfilePage() {
           background: #1c1113;
           color: #e32636;
           font-family: var(--font-palmyra-brand), sans-serif;
-          font-size: 15px;
+          font-size: 19px;
         }
 
         .order-info {
@@ -1739,24 +1879,13 @@ export default function ProfilePage() {
           white-space: nowrap;
         }
 
-        .status.delivered {
-          border-color: #28513a;
-          color: #75d59b;
-        }
-
-        .status.cancelled {
+        .status.delivered,
+        .status.cancelled,
+        .status.shipped,
+        .status.processing,
+        .status.pending {
           border-color: #57252b;
           color: #ef7a83;
-        }
-
-        .status.shipped {
-          border-color: #29445d;
-          color: #83b9e7;
-        }
-
-        .status.processing {
-          border-color: #665027;
-          color: #e8c27a;
         }
 
         .order-amount {
@@ -1814,7 +1943,7 @@ export default function ProfilePage() {
           height: 100%;
           color: #e32636;
           font-family: var(--font-palmyra-brand), sans-serif;
-          font-size: 13px;
+          font-size: 18px;
           letter-spacing: 1px;
         }
 
@@ -2054,7 +2183,7 @@ export default function ProfilePage() {
         }
 
         .deletion-panel h2 {
-          font-size: 16px;
+          font-size: 22px;
         }
 
         .deletion-panel p {
@@ -2104,7 +2233,7 @@ export default function ProfilePage() {
         }
 
         .footer-brand {
-          font-size: 17px;
+          font-size: 21px;
         }
 
         .profile-footer p {
@@ -2146,9 +2275,9 @@ export default function ProfilePage() {
         .modal-heading h2 {
           margin: 0;
           font-family: var(--font-palmyra-brand), sans-serif;
-          font-size: 17px;
+          font-size: 24px;
           font-weight: 400;
-          line-height: 1.5;
+          line-height: 1.3;
         }
 
         .modal-close {
@@ -2271,7 +2400,7 @@ export default function ProfilePage() {
           }
 
           .brand {
-            font-size: 18px;
+            font-size: 21px;
             letter-spacing: 0.8px;
           }
 
@@ -2290,7 +2419,7 @@ export default function ProfilePage() {
           }
 
           .page-heading h1 {
-            font-size: 31px;
+            font-size: 42px;
             letter-spacing: 0;
           }
 
@@ -2317,7 +2446,7 @@ export default function ProfilePage() {
           }
 
           .identity-details h2 {
-            font-size: 16px;
+            font-size: 22px;
           }
 
           .account-email {
@@ -2334,7 +2463,7 @@ export default function ProfilePage() {
           }
 
           .stat strong {
-            font-size: 19px;
+            font-size: 23px;
           }
 
           .stat span {
@@ -2360,7 +2489,7 @@ export default function ProfilePage() {
           .section-heading h2,
           .support-panel h2,
           .deletion-panel h2 {
-            font-size: 15px;
+            font-size: 20px;
           }
 
           .text-button {
